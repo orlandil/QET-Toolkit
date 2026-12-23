@@ -1,0 +1,25 @@
+﻿Apparecchio;Tensione V;Valore;Unita;Fusibile A;Nota
+inverter;;0,37;kW;10;Danfoss VLT FC 302 Operating Guide, tab. 43 (380-500 V), fusibile gG consigliato
+inverter;;0,55;kW;10;
+inverter;;0,75;kW;10;
+inverter;;1,1;kW;10;
+inverter;;1,5;kW;10;
+inverter;;2,2;kW;10;
+inverter;;3;kW;10;
+inverter;;4;kW;16;
+inverter;;5,5;kW;16;
+inverter;;7,5;kW;16;
+inverter;;11;kW;40;
+inverter;;15;kW;40;
+inverter;;18,5;kW;50;
+inverter;;22;kW;63;
+inverter;;30;kW;80;
+inverter;;37;kW;100;
+inverter;;45;kW;160;
+inverter;;55;kW;200;Danfoss FC 302: fusibile aR
+inverter;;75;kW;250;Danfoss FC 302: fusibile aR
+alimentatore;230;5;A;6;Manuale Siemens SITOP PSU8200 1ph (6EP3333): magnetotermico C 6 A
+alimentatore;230;10;A;10;Manuale Siemens SITOP PSU8200 1ph (6EP3334): magnetotermico C 10 A
+alimentatore;230;20;A;10;Manuale Siemens SITOP PSU8200 1ph (6EP1336-3BA10): magnetotermico C 10 A
+alimentatore;400;20;A;6;Manuale Siemens SITOP PSU8200 3ph (6EP3436): magnetotermico C 6...16 A, qui il minimo
+alimentatore;400;40;A;10;Manuale Siemens SITOP PSU8200 3ph (6EP1437-3BA10): magnetotermico C 10...16 A, qui il minimo

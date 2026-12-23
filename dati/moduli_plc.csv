@@ -1,0 +1,75 @@
+﻿Codice;Marca;Descrizione;Tipo;Canali;Pin;Passo;Alimentazioni;Fonte pin
+6ES7214-1AG40-0XB0;SIEMENS;CPU 1214C DC/DC/DC;DI;14;X10.7 X10.8 X10.9 X10.10 X10.11 X10.12 X10.13 X10.14 X10.15 X10.16 X10.17 X10.18 X10.19 X10.20;8;X10.1:L+:+ X10.2:M:- X10.6:1M:- X10.3:PE:PE;Manuale Siemens S7-1200, tabella pin
+6ES7214-1AG40-0XB0;SIEMENS;CPU 1214C DC/DC/DC;DO;10;X12.3 X12.4 X12.5 X12.6 X12.7 X12.8 X12.9 X12.10 X12.11 X12.12;8;X12.1:3L+:+ X12.2:3M:-;Manuale Siemens S7-1200, tabella pin
+6ES7214-1HG40-0XB0;SIEMENS;CPU 1214C DC/DC/Rele;DI;14;X10.7 X10.8 X10.9 X10.10 X10.11 X10.12 X10.13 X10.14 X10.15 X10.16 X10.17 X10.18 X10.19 X10.20;8;X10.1:L+:+ X10.2:M:- X10.6:1M:- X10.3:PE:PE;Manuale Siemens S7-1200, tabella pin
+6ES7214-1HG40-0XB0;SIEMENS;CPU 1214C DC/DC/Rele;DO;10;X12.2 X12.3 X12.4 X12.5 X12.6 X12.8 X12.9 X12.10 X12.11 X12.12;8;X12.1:1L:+ X12.7:2L:+;Manuale Siemens S7-1200, tabella pin
+6ES7221-1BF32-0XB0;SIEMENS;SM 1221 8 ingressi 24Vdc;DI;8;X10.4 X10.5 X10.6 X10.7 X11.4 X11.5 X11.6 X11.7;8;X10.3:1M:- X11.3:2M:- X10.1:PE:PE;Manuale Siemens S7-1200, tabella pin
+6ES7221-1BH32-0XB0;SIEMENS;SM 1221 16 ingressi 24Vdc;DI;16;X10.4 X10.5 X10.6 X10.7 X11.4 X11.5 X11.6 X11.7 X12.4 X12.5 X12.6 X12.7 X13.4 X13.5 X13.6 X13.7;8;X10.3:1M:- X11.3:2M:- X12.3:3M:- X13.3:4M:- X11.1:PE:PE;Manuale Siemens S7-1200, tabella pin
+6ES7222-1BF32-0XB0;SIEMENS;SM 1222 8 uscite 24Vdc;DO;8;X10.4 X10.5 X10.6 X10.7 X11.4 X11.5 X11.6 X11.7;8;X10.1:L+:+ X10.2:M:- X10.3:PE:PE;Manuale Siemens S7-1200, tabella pin
+6ES7222-1BH32-0XB0;SIEMENS;SM 1222 16 uscite 24Vdc;DO;16;X10.4 X10.5 X10.6 X10.7 X11.4 X11.5 X11.6 X11.7 X12.4 X12.5 X12.6 X12.7 X13.4 X13.5 X13.6 X13.7;8;X10.1:L+:+ X10.2:M:- X11.1:PE:PE;Manuale Siemens S7-1200, tabella pin
+6ES7222-1HF32-0XB0;SIEMENS;SM 1222 8 uscite rele;DO;8;X10.5 X10.6 X10.7 X11.3 X11.4 X11.5 X11.6 X11.7;8;X10.1:L+:+ X10.2:M:- X10.4:1L:+ X11.2:2L:+ X10.3:PE:PE;Manuale Siemens S7-1200, tabella pin
+6ES7222-1HH32-0XB0;SIEMENS;SM 1222 16 uscite rele;DO;16;X10.4 X10.5 X10.6 X10.7 X11.4 X11.5 X11.6 X11.7 X12.6 X12.7 X13.2 X13.3 X13.4 X13.5 X13.6 X13.7;8;X10.1:L+:+ X10.2:M:- X10.3:1L:+ X11.3:2L:+ X12.5:3L:+ X13.1:4L:+ X11.1:PE:PE;Manuale Siemens S7-1200, tabella pin
+6ES7223-1BH32-0XB0;SIEMENS;SM 1223 8 ingressi / 8 uscite 24Vdc;DI;8;X10.4 X10.5 X10.6 X10.7 X11.4 X11.5 X11.6 X11.7;8;X10.1:L+:+ X10.2:M:- X10.3:1M:- X11.3:2M:- X11.1:PE:PE;Manuale Siemens S7-1200, tabella pin
+6ES7223-1BH32-0XB0;SIEMENS;SM 1223 8 ingressi / 8 uscite 24Vdc;DO;8;X12.4 X12.5 X12.6 X12.7 X13.4 X13.5 X13.6 X13.7;8;;Manuale Siemens S7-1200, tabella pin
+6ES7223-1BL32-0XB0;SIEMENS;SM 1223 16 ingressi / 16 uscite 24Vdc;DI;16;X10.4 X10.5 X10.6 X10.7 X10.8 X10.9 X10.10 X10.11 X11.4 X11.5 X11.6 X11.7 X11.8 X11.9 X11.10 X11.11;8;X10.1:L+:+ X10.2:M:- X10.3:1M:- X11.3:2M:- X11.1:PE:PE;Manuale Siemens S7-1200, tabella pin
+6ES7223-1BL32-0XB0;SIEMENS;SM 1223 16 ingressi / 16 uscite 24Vdc;DO;16;X12.4 X12.5 X12.6 X12.7 X12.8 X12.9 X12.10 X12.11 X13.4 X13.5 X13.6 X13.7 X13.8 X13.9 X13.10 X13.11;8;;Manuale Siemens S7-1200, tabella pin
+6ES7223-1PH32-0XB0;SIEMENS;SM 1223 8 ingressi / 8 uscite rele;DI;8;X10.4 X10.5 X10.6 X10.7 X11.4 X11.5 X11.6 X11.7;8;X10.1:L+:+ X10.2:M:- X10.3:1M:- X11.3:2M:- X11.1:PE:PE;Manuale Siemens S7-1200, tabella pin
+6ES7223-1PH32-0XB0;SIEMENS;SM 1223 8 ingressi / 8 uscite rele;DO;8;X12.4 X12.5 X12.6 X12.7 X13.4 X13.5 X13.6 X13.7;8;X12.3:1L:+ X13.3:2L:+;Manuale Siemens S7-1200, tabella pin
+6ES7223-1PL32-0XB0;SIEMENS;SM 1223 16 ingressi / 16 uscite rele;DI;16;X10.4 X10.5 X10.6 X10.7 X10.8 X10.9 X10.10 X10.11 X11.4 X11.5 X11.6 X11.7 X11.8 X11.9 X11.10 X11.11;8;X10.1:L+:+ X10.2:M:- X10.3:1M:- X11.3:2M:- X11.1:PE:PE;Manuale Siemens S7-1200, tabella pin
+6ES7223-1PL32-0XB0;SIEMENS;SM 1223 16 ingressi / 16 uscite rele;DO;16;X12.2 X12.3 X12.4 X12.5 X12.8 X12.9 X12.10 X12.11 X13.2 X13.3 X13.4 X13.5 X13.8 X13.9 X13.10 X13.11;8;X12.1:1L:+ X12.7:2L:+ X13.1:3L:+ X13.7:4L:+;Manuale Siemens S7-1200, tabella pin
+6ES7131-6BH01-0BA0;SIEMENS;ET200SP 16 ingressi 24Vdc;DI;16;1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16;8;L+:L+:+ M:M:-;Guida di terzi, DA VERIFICARE sul manuale (L+/M solo su base chiara)
+6ES7132-6BH01-0BA0;SIEMENS;ET200SP 16 uscite 24Vdc 0,5A;DO;16;1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16;8;L+:L+:+ M:M:-;DA VERIFICARE sul manuale (L+/M solo su base chiara)
+CJ1W-ID211;OMRON;16 ingressi 24Vdc;DI;16;A1 B1 A2 B2 A3 B3 A4 B4 A5 B5 A6 B6 A7 B7 A8 B8;16;A0:COM:- B0:COM:-;"Datasheet Omron CJ1W; comuni DA VERIFICARE"
+CJ1W-OC211;OMRON;16 uscite rele;DO;16;A1 B1 A2 B2 A3 B3 A4 B4 A5 B5 A6 B6 A7 B7 A8 B8;16;A0:COM:+ B0:COM:+;"Datasheet Omron CJ1W; comuni DA VERIFICARE"
+CJ1W-OD212;OMRON;16 uscite 24Vdc PNP;DO;16;A1 B1 A2 B2 A3 B3 A4 B4 A5 B5 A6 B6 A7 B7 A8 B8;16;A0:COM(+V):+ B0:0V:-;"Datasheet Omron CJ1W; comuni DA VERIFICARE"
+CP1L-L14*;OMRON;CPU 8 ingressi / 6 uscite;DI;8;00 01 02 03 04 05 06 07;16;;"Etichette = numero bit; quantita e comuni DA VERIFICARE"
+CP1L-L14*;OMRON;CPU 8 ingressi / 6 uscite;DO;6;00 01 02 03 04 05;8;;"Etichette = numero bit; quantita e comuni DA VERIFICARE"
+CP2E-N14*;OMRON;CPU 8 ingressi / 6 uscite;DI;8;00 01 02 03 04 05 06 07;16;;"Etichette = numero bit; quantita e comuni DA VERIFICARE"
+CP2E-N14*;OMRON;CPU 8 ingressi / 6 uscite;DO;6;00 01 02 03 04 05;8;;"Etichette = numero bit; quantita e comuni DA VERIFICARE"
+CP1L-L20*;OMRON;CPU 12 ingressi / 8 uscite;DI;12;00 01 02 03 04 05 06 07 08 09 10 11;12;;"Etichette = numero bit; quantita e comuni DA VERIFICARE"
+CP1L-L20*;OMRON;CPU 12 ingressi / 8 uscite;DO;8;00 01 02 03 04 05 06 07;8;;"Etichette = numero bit; quantita e comuni DA VERIFICARE"
+CP1L-EL20*;OMRON;CPU 12 ingressi / 8 uscite;DI;12;00 01 02 03 04 05 06 07 08 09 10 11;12;;"Etichette = numero bit; quantita e comuni DA VERIFICARE"
+CP1L-EL20*;OMRON;CPU 12 ingressi / 8 uscite;DO;8;00 01 02 03 04 05 06 07;8;;"Etichette = numero bit; quantita e comuni DA VERIFICARE"
+CP2E-N20*;OMRON;CPU 12 ingressi / 8 uscite;DI;12;00 01 02 03 04 05 06 07 08 09 10 11;12;;"Etichette = numero bit; quantita e comuni DA VERIFICARE"
+CP2E-N20*;OMRON;CPU 12 ingressi / 8 uscite;DO;8;00 01 02 03 04 05 06 07;8;;"Etichette = numero bit; quantita e comuni DA VERIFICARE"
+CP1L-M30*;OMRON;CPU 18 ingressi / 12 uscite;DI;18;00 01 02 03 04 05 06 07 08 09 10 11 00 01 02 03 04 05;12;;"Etichette = numero bit; quantita e comuni DA VERIFICARE"
+CP1L-M30*;OMRON;CPU 18 ingressi / 12 uscite;DO;12;00 01 02 03 04 05 06 07 00 01 02 03;8;;"Etichette = numero bit; quantita e comuni DA VERIFICARE"
+CP1L-EM30*;OMRON;CPU 18 ingressi / 12 uscite;DI;18;00 01 02 03 04 05 06 07 08 09 10 11 00 01 02 03 04 05;12;;"Etichette = numero bit; quantita e comuni DA VERIFICARE"
+CP1L-EM30*;OMRON;CPU 18 ingressi / 12 uscite;DO;12;00 01 02 03 04 05 06 07 00 01 02 03;8;;"Etichette = numero bit; quantita e comuni DA VERIFICARE"
+CP2E-N30*;OMRON;CPU 18 ingressi / 12 uscite;DI;18;00 01 02 03 04 05 06 07 08 09 10 11 00 01 02 03 04 05;12;;"Etichette = numero bit; quantita e comuni DA VERIFICARE"
+CP2E-N30*;OMRON;CPU 18 ingressi / 12 uscite;DO;12;00 01 02 03 04 05 06 07 00 01 02 03;8;;"Etichette = numero bit; quantita e comuni DA VERIFICARE"
+CP1L-M40*;OMRON;CPU 24 ingressi / 16 uscite;DI;24;00 01 02 03 04 05 06 07 08 09 10 11 00 01 02 03 04 05 06 07 08 09 10 11;12;;"Etichette = numero bit; quantita e comuni DA VERIFICARE"
+CP1L-M40*;OMRON;CPU 24 ingressi / 16 uscite;DO;16;00 01 02 03 04 05 06 07 00 01 02 03 04 05 06 07;8;;"Etichette = numero bit; quantita e comuni DA VERIFICARE"
+CP1L-EM40*;OMRON;CPU 24 ingressi / 16 uscite;DI;24;00 01 02 03 04 05 06 07 08 09 10 11 00 01 02 03 04 05 06 07 08 09 10 11;12;;"Etichette = numero bit; quantita e comuni DA VERIFICARE"
+CP1L-EM40*;OMRON;CPU 24 ingressi / 16 uscite;DO;16;00 01 02 03 04 05 06 07 00 01 02 03 04 05 06 07;8;;"Etichette = numero bit; quantita e comuni DA VERIFICARE"
+CP2E-N40*;OMRON;CPU 24 ingressi / 16 uscite;DI;24;00 01 02 03 04 05 06 07 08 09 10 11 00 01 02 03 04 05 06 07 08 09 10 11;12;;"Etichette = numero bit; quantita e comuni DA VERIFICARE"
+CP2E-N40*;OMRON;CPU 24 ingressi / 16 uscite;DO;16;00 01 02 03 04 05 06 07 00 01 02 03 04 05 06 07;8;;"Etichette = numero bit; quantita e comuni DA VERIFICARE"
+CP1L-M60*;OMRON;CPU 36 ingressi / 24 uscite;DI;36;00 01 02 03 04 05 06 07 08 09 10 11 00 01 02 03 04 05 06 07 08 09 10 11 00 01 02 03 04 05 06 07 08 09 10 11;12;;"Etichette = numero bit; quantita e comuni DA VERIFICARE"
+CP1L-M60*;OMRON;CPU 36 ingressi / 24 uscite;DO;24;00 01 02 03 04 05 06 07 00 01 02 03 04 05 06 07 00 01 02 03 04 05 06 07;8;;"Etichette = numero bit; quantita e comuni DA VERIFICARE"
+CP2E-N60*;OMRON;CPU 36 ingressi / 24 uscite;DI;36;00 01 02 03 04 05 06 07 08 09 10 11 00 01 02 03 04 05 06 07 08 09 10 11 00 01 02 03 04 05 06 07 08 09 10 11;12;;"Etichette = numero bit; quantita e comuni DA VERIFICARE"
+CP2E-N60*;OMRON;CPU 36 ingressi / 24 uscite;DO;24;00 01 02 03 04 05 06 07 00 01 02 03 04 05 06 07 00 01 02 03 04 05 06 07;8;;"Etichette = numero bit; quantita e comuni DA VERIFICARE"
+CP1W-20EDR1;OMRON;Espansione 12 ingressi / 8 uscite;DI;12;00 01 02 03 04 05 06 07 08 09 10 11;12;;"Etichette = numero bit; quantita e comuni DA VERIFICARE"
+CP1W-20EDR1;OMRON;Espansione 12 ingressi / 8 uscite;DO;8;00 01 02 03 04 05 06 07;8;;"Etichette = numero bit; quantita e comuni DA VERIFICARE"
+CP1W-20EDT1;OMRON;Espansione 12 ingressi / 8 uscite;DI;12;00 01 02 03 04 05 06 07 08 09 10 11;12;;"Etichette = numero bit; quantita e comuni DA VERIFICARE"
+CP1W-20EDT1;OMRON;Espansione 12 ingressi / 8 uscite;DO;8;00 01 02 03 04 05 06 07;8;;"Etichette = numero bit; quantita e comuni DA VERIFICARE"
+CP1W-40EDR;OMRON;Espansione 24 ingressi / 16 uscite;DI;24;00 01 02 03 04 05 06 07 08 09 10 11 00 01 02 03 04 05 06 07 08 09 10 11;12;;"Etichette = numero bit; quantita e comuni DA VERIFICARE"
+CP1W-40EDR;OMRON;Espansione 24 ingressi / 16 uscite;DO;16;00 01 02 03 04 05 06 07 00 01 02 03 04 05 06 07;8;;"Etichette = numero bit; quantita e comuni DA VERIFICARE"
+CP1W-40EDT1;OMRON;Espansione 24 ingressi / 16 uscite;DI;24;00 01 02 03 04 05 06 07 08 09 10 11 00 01 02 03 04 05 06 07 08 09 10 11;12;;"Etichette = numero bit; quantita e comuni DA VERIFICARE"
+CP1W-40EDT1;OMRON;Espansione 24 ingressi / 16 uscite;DO;16;00 01 02 03 04 05 06 07 00 01 02 03 04 05 06 07;8;;"Etichette = numero bit; quantita e comuni DA VERIFICARE"
+CP1W-8ED;OMRON;Espansione 8 ingressi;DI;8;00 01 02 03 04 05 06 07;16;;"Etichette = numero bit; quantita e comuni DA VERIFICARE"
+CP1W-16ER;OMRON;Espansione 16 uscite;DO;16;00 01 02 03 04 05 06 07 00 01 02 03 04 05 06 07;8;;"Etichette = numero bit; quantita e comuni DA VERIFICARE"
+CP1W-16ET1;OMRON;Espansione 16 uscite;DO;16;00 01 02 03 04 05 06 07 00 01 02 03 04 05 06 07;8;;"Etichette = numero bit; quantita e comuni DA VERIFICARE"
+CP1W-32ER;OMRON;Espansione 32 uscite;DO;32;00 01 02 03 04 05 06 07 00 01 02 03 04 05 06 07 00 01 02 03 04 05 06 07 00 01 02 03 04 05 06 07;8;;"Etichette = numero bit; quantita e comuni DA VERIFICARE"
+CP1W-32ET1;OMRON;Espansione 32 uscite;DO;32;00 01 02 03 04 05 06 07 00 01 02 03 04 05 06 07 00 01 02 03 04 05 06 07 00 01 02 03 04 05 06 07;8;;"Etichette = numero bit; quantita e comuni DA VERIFICARE"
+NX-ID3417;OMRON;4 ingressi 24Vdc PNP;DI;4;A1 B1 A4 B4;0;;Manuale Omron SBCA-407N (alimentazione dal bus NX)
+NX-ID3443;OMRON;4 ingressi 24Vdc PNP;DI;4;A1 B1 A4 B4;0;;Manuale Omron SBCA-407N (alimentazione dal bus NX)
+NX-ID3444;OMRON;4 ingressi 24Vdc PNP;DI;4;A1 B1 A4 B4;0;;Manuale Omron SBCA-407N (alimentazione dal bus NX)
+NX-ID4442;OMRON;8 ingressi 24Vdc PNP;DI;8;A1 B1 A3 B3 A5 B5 A7 B7;0;;Manuale Omron SBCA-407N (alimentazione dal bus NX)
+NX-ID5442;OMRON;16 ingressi 24Vdc PNP;DI;16;A1 B1 A2 B2 A3 B3 A4 B4 A5 B5 A6 B6 A7 B7 A8 B8;0;;Manuale Omron SBCA-407N (alimentazione dal bus NX)
+NX-OD2258;OMRON;2 uscite 24Vdc PNP;DO;2;A1 B1;0;;Manuale Omron SBCA-407N (alimentazione dal bus NX)
+NX-OD3256;OMRON;4 uscite 24Vdc PNP;DO;4;A1 B1 A4 B4;0;;Manuale Omron SBCA-407N (alimentazione dal bus NX)
+NX-OD3257;OMRON;4 uscite 24Vdc PNP;DO;4;A1 B1 A4 B4;0;;Manuale Omron SBCA-407N (alimentazione dal bus NX)
+NX-OD4256;OMRON;8 uscite 24Vdc PNP;DO;8;A1 B1 A3 B3 A5 B5 A7 B7;0;;Manuale Omron SBCA-407N (alimentazione dal bus NX)
+NX-OD5256;OMRON;16 uscite 24Vdc PNP;DO;16;A1 B1 A2 B2 A3 B3 A4 B4 A5 B5 A6 B6 A7 B7 A8 B8;0;;Manuale Omron SBCA-407N (alimentazione dal bus NX)
+NX-AD4204;OMRON;8 ingressi analogici differenziali 4-20 mA;AI;8;A1/A2 B1/B2 A3/A4 B3/B4 A5/A6 B5/B6 A7/A8 B7/B8;0;;"Datasheet Omron NX-AD/DA (CSM_NX-AD_DA_DS_E_3_3), schema dei morsetti: ingresso 1 A1+/A2-, 2 B1+/B2-... (alimentazione dal bus NX)"
+NX-AD4604;OMRON;8 ingressi analogici differenziali -10...+10 V;AI;8;A1/A2 B1/B2 A3/A4 B3/B4 A5/A6 B5/B6 A7/A8 B7/B8;0;;"Datasheet Omron NX-AD/DA (CSM_NX-AD_DA_DS_E_3_3), schema dei morsetti: ingresso 1 A1+/A2-, 2 B1+/B2-... (alimentazione dal bus NX)"

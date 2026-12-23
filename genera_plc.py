@@ -1,0 +1,215 @@
+#!/usr/bin/env python3
+# Copyright (C) 2026 gli autori di ControllaQET. SPDX-License-Identifier: GPL-2.0-or-later
+"""Genera pagine PLC per QElectroTech da una tabella I/O.
+uso: python3 genera_plc.py tabella.csv uscita.qet [--stabile]
+  normale   : per QET 0.200 (tabella e collegamenti PLC nativi)
+  --stabile : per QET 0.100 (stessi collegamenti, testi scritti nelle pagine)
+Non sovrascrive mai un file esistente."""
+import csv,os,re,sys,uuid
+from xml.sax.saxutils import escape as X, quoteattr as A
+QUI=os.path.dirname(os.path.abspath(__file__))
+F='Liberation Sans,%d,-1,5,50,0,0,0,0,0,Regular'
+class Errore(Exception):pass
+def stile_fili():
+    """Posizione dei numeri dei fili come impostata in QElectroTech (Impostazioni > Nuovi schemi > Conduttori).
+    Se non si trova: i valori di partenza di QET (sources/conductorproperties.cpp: 270, 0, AlignRight, AlignBottom)."""
+    v={'vertirotatetext':'270','horizrotatetext':'0','vertical-alignment':'AlignRight','horizontal-alignment':'AlignBottom'}
+    h=os.path.expanduser('~')
+    for f in (os.path.join(h,'.var/app/org.qelectrotech.QElectroTech/config/QElectroTech/QElectroTech.conf'),os.path.join(h,'.config/QElectroTech/QElectroTech.conf')):
+        try:
+            for r in open(f,encoding='utf-8',errors='replace'):
+                k,_,w=r.strip().partition('=')
+                if k.startswith('defaultconductor') and k[16:] in v and w:v[k[16:]]=w
+            break
+        except OSError:pass
+    else:
+        try:
+            import winreg
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER,r'Software\QElectroTech\QElectroTech\diagrameditor') as c:
+                for k in v:
+                    try:v[k]=str(winreg.QueryValueEx(c,'defaultconductor'+k)[0])
+                    except OSError:pass
+        except (ImportError,OSError):pass
+    return ' '.join(f'{k}="{w}"' for k,w in v.items())
+FILI=stile_fili()
+def dati(nome):
+    """Prima la cartella personale, poi dati (le stesse di controlla_qet.py)."""
+    f=os.path.join(QUI,'personale',nome+'.csv')
+    return leggi(f if os.path.exists(f) else os.path.join(QUI,'dati',nome+'.csv'))
+def impostazioni():
+    v={}
+    for d in ('dati','personale'):
+        f=os.path.join(QUI,d,'impostazioni.csv')
+        if os.path.exists(f):v.update({x['Voce']:x['Valore'] for x in leggi(f) if x['Valore']})
+    return v
+def leggi(f):
+    with open(f,encoding='utf-8-sig',newline='') as h:return [{(k or '').strip():(v or '').strip() for k,v in r.items() if isinstance(v,(str,type(None)))} for r in csv.DictReader(h,delimiter=';')]
+def indirizzo(p,k,passo):
+    m=re.match(r'^(%?[IQEA])(\d+)\.([0-7])$',p)
+    if m:n=int(m[2])*8+int(m[3])+k;return f'{m[1]}{n//8}.{n%8}'
+    m=re.match(r'^(\d+)\.(\d\d)$',p)
+    if m:q=passo or 16;n=int(m[2])+k;return f'{int(m[1])+n//q}.{n%q:02d}'
+    m=re.match(r'^(.*?)(\d+)$',p)
+    if m:return m[1]+str(int(m[2])+k).zfill(len(m[2]))
+    raise Errore(f'indirizzo di partenza non riconosciuto: "{p}"')
+def prepara(righe,mod,imp=None):
+    imp=imp or impostazioni();ruolo={'+':imp['plc_positivo'],'-':imp['plc_negativo']}
+    cat={}
+    for m in mod:
+        pin=m['Pin'].split()
+        if len(pin)!=int(m['Canali']):raise Errore(f"{m['Codice']}: {len(pin)} pin per {m['Canali']} canali")
+        cat[m['Codice'],m['Tipo']]=dict(m,pin=pin,passo=int(m['Passo'] or 0),alim=[(a,b,ruolo.get(c,c)) for a,b,c in (z.split(':') for z in m['Alimentazioni'].split())])
+    M={};err=[];usati={}
+    for n,r in enumerate(righe,2):
+        s,t=r['Modulo'],r['Tipo'].upper()
+        if not s:continue
+        g=M.setdefault(s,{})
+        if t not in g:
+            c=cat.get((r['Codice'],t)) or next((v for (k,q),v in cat.items() if q==t and k.endswith('*') and r['Codice'].startswith(k[:-1])),None)
+            if not c:err.append(f"riga {n}: modulo {s}, codice \"{r['Codice']}\" con tipo {t} non presente in Moduli PLC (moduli_plc.csv)");continue
+            try:a=[indirizzo(r['Partenza'],k,c['passo']) for k in range(len(c['pin']))]
+            except Errore as e:err.append(f'riga {n}: {e}');continue
+            g[t]=dict(c=dict(c,Codice=r['Codice']),can=[dict(ad=x,pin=p,tipo=t,des='',campo='',mors='',com='') for x,p in zip(a,c['pin'])])
+            for x in a:
+                if x in usati:err.append(f'riga {n}: indirizzo {x} già usato dal modulo {usati[x]}');break
+                usati[x]=s
+        elif r['Codice'] and r['Codice']!=g[t]['c']['Codice']:err.append(f"riga {n}: modulo {s} ha due codici diversi")
+        L=g[t]['can']
+        if not r['Canale'].isdigit() or int(r['Canale'])>=len(L):err.append(f"riga {n}: canale \"{r['Canale']}\" inesistente su {s} (0-{len(L)-1})");continue
+        z=L[int(r['Canale'])]
+        if z['des']:err.append(f"riga {n}: canale {r['Canale']} di {s} già assegnato a \"{z['des']}\"");continue
+        z.update(des=r['Descrizione'] or ('' if t in ('AI','AO') else '?'),campo=r['Campo'],mors=r['Morsettiera'],com='' if t in ('AI','AO') else r.get('Comune') or imp['plc_comune_ingressi' if t=='DI' else 'plc_comune_uscite'])
+    if err:raise Errore('\n'.join(err))
+    return M
+st='line-style:normal;line-weight:normal;filling:none;color:black'
+def ln(a,b,c,d):return f'<line x1="{a}" y1="{b}" x2="{c}" y2="{d}" end1="none" end2="none" length1="1.5" length2="1.5" style="{st}" antialias="false"/>'
+def rt(x,y,w,h):return f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="0" ry="0" style="{st}" antialias="false"/>'
+def largo(t,pt):   # larghezza indicativa in px di un testo Liberation Sans (metriche Arial, millesimi di em)
+    return max((sum(278 if c in ' .,:;|!iIl\'' else 333 if c in '-()/[]f t' else 556 if c.isdigit() or c.islower() else 778 if c in 'MW' else 722 if c in 'CDGHNOQRU' else 667 for c in r) for r in t.split('\n')),default=0)*pt*96/72/1000
+def a_capo(t,pt,w):
+    r=['']
+    for v in t.split():
+        if r[-1] and largo(r[-1]+' '+v,pt)>w:r.append('')
+        r[-1]=(r[-1]+' '+v).strip()
+    return r
+def u():return '{%s}'%uuid.uuid4()
+class Prog:
+    def __init__(s,nat):s.nat=nat;s.def_={};s.pag=[]
+    def defi(s,nome,titolo,link,kind,box,term,dis,testi):
+        if nome in s.def_:return
+        x,y,w,h=box;T=[(u(),)+t for t in term];D=[(u(),)+t for t in testi]
+        s.def_[nome]=dict(T=T,D=D,link=link,xml=f'<element name="{nome}.elmt"><definition version="0.100.0" type="element" link_type="{link}" width="{w}" height="{h}" hotspot_x="{-x}" hotspot_y="{-y}"><uuid uuid="{u()}"/><names><name lang="it">{X(titolo)}</name><name lang="en">{X(titolo)}</name></names><kindInformations>'+''.join(f'<kindInformation name="{a}">{b}</kindInformation>' for a,b in kind)+'</kindInformations><informations></informations><description>'+dis+''.join(f'<terminal uuid="{i}" name="{n}" x="{a}" y="{b}" orientation="{o}" type="Generic"/>' for i,a,b,o,n in T)+''.join(s.testo('dynamic_text',d,'') for d in D)+'</description></definition></element>')
+    def testo(s,tag,d,val):
+        i,x,y,dim,rot,fonte,info=d
+        return f'<{tag} x="{x}" y="{y}" z="5" text_width="-1" Halignment="AlignLeft" Valignment="AlignTop" frame="false" rotation="{rot}" keep_visual_rotation="false" text_from="{fonte}" uuid="{i}" font="{F%dim}"><text>{X(val)}</text>'+(f'<info_name>{info}</info_name>' if fonte=='ElementInfo' else '')+f'</{tag}>'
+    def pagina(s,t):s.pag.append(dict(t=t,e=[],c=[],i=[]));return s.pag[-1]
+    def metti(s,p,nome,x,y,info=(),val=(),extra=''):
+        e=dict(n=nome,x=x,y=y,u=u(),info=dict(info),val=list(val),lk=[],extra=extra);p['e'].append(e);return e
+    def filo(s,p,a,i,b,j,num):p['c'].append((a['u'],s.def_[a['n']]['T'][i][0],b['u'],s.def_[b['n']]['T'][j][0],num))
+    def xml(s):
+        o=['<project title="Pagine PLC" version="0.100.0"><properties/><newdiagrams><xrefs><xref type="coil" displayhas="contacts" snapto="bottom" xrefpos="AlignBottom" showpowerctc="false" offset="0" master_label="%f-%l%c" slave_label="(%f-%l%c)"/></xrefs></newdiagrams>'];z=0
+        for n,p in enumerate(s.pag,1):
+            o.append(f'<diagram title={A(p["t"])} order="{n}" cols="17" colsize="60" rows="8" rowsize="80" displaycols="true" displayrows="true" height="640" version="0.100.0"><defaultconductor num="" type="multi" displaytext="1" numsize="7" {FILI}/><elements>')
+            for e in p['e']:
+                d=s.def_[e['n']];tt=[]
+                for i,a,b,r,nm in d['T']:dx,dy={'n':(0,4),'s':(0,-4),'e':(-4,0),'w':(4,0)}[r];tt.append(f'<terminal x="{a+dx}" y="{b+dy}" id="{z}" orientation="{"nesw".index(r)}" uuid="{i}" name="{nm}" number="_" nameHidden="0"/>');z+=1
+                v=iter(e['val']);dt=''.join(s.testo('dynamic_elmt_text',t,next(v,'') if t[5]=='UserText' else e['info'].get(t[6],'')) for t in d['D'])
+                o.append(f'<element type="embed://import/plc/{e["n"]}.elmt" x="{e["x"]}" y="{e["y"]}" z="10" uuid="{e["u"]}" orientation="0" prefix="" freezeLabel="false"><terminals>{"".join(tt)}</terminals><inputs/><links_uuids>'+''.join(f'<link_uuid uuid="{k}"'+(f' group_index="{g}"' if g is not None else '')+'/>' for k,g in e['lk'])+'</links_uuids><elementInformations>'+''.join(f'<elementInformation show="1" name="{k}">{X(w)}</elementInformation>' for k,w in e['info'].items() if w)+f'</elementInformations>{e["extra"]}<dynamic_texts>{dt}</dynamic_texts><texts_groups/></element>')
+            o.append('</elements><conductors>'+''.join(f'<conductor element1="{a}" terminal1="{b}" element2="{c}" terminal2="{d}" type="multi" num={A(w)} displaytext="1" numsize="7" x="0" y="0" {FILI}/>' for a,b,c,d,w in p['c'])+'</conductors><inputs>'+''.join(f'<input x="{x}" y="{y}" z="5" text={A(t)} font="{F%c}" rotation="0" color="#000000"/>' for x,y,c,t in p['i'])+'</inputs></diagram>')
+        return ''.join(o)+'<collection><category name="import"><names><name lang="it">Importati</name></names><category name="plc"><names><name lang="it">PLC da tabella</name></names>'+''.join(d['xml'] for d in s.def_.values())+'</category></category></collection></project>\n'
+def genera(M,nat):
+    P=Prog(nat);R=[];ris=[]
+    fonte=lambda i:('ElementInfo',i) if nat else ('UserText','')
+    C=[(4,-47,9,0)+fonte('plc_address'),(4,-12,7,0)+fonte('plc_t1')]
+    for t,nome in (('DI','Canale PLC ingresso'),('DO','Canale PLC uscita')):
+        dis=rt(-45,-50,90,60)+ln(0,10,0,20)+(ln(-8,-4,0,4)+ln(0,4,8,-4) if t=='DO' else ln(-8,4,0,-4)+ln(0,-4,8,4))
+        P.defi('canale_'+t.lower(),nome,'slave',[('type','plc' if nat else 'simple'),('state','NO'),('number','1')],(-50,-60,100,90),[(0,20,'s','1')],dis,C+[(-43,-47,9,0,'ElementInfo','label')])
+    for t,nome in (('AI','Canale PLC ingresso analogico'),('AO','Canale PLC uscita analogica')):   # due capi: + e -
+        dis=rt(-45,-50,90,60)+ln(-10,10,-10,20)+ln(10,10,10,20)+''.join(ln(-14+i*8,-2+4*(i%2),-10+i*8,-2+4*((i+1)%2)) for i in range(3))
+        P.defi('canale_'+t.lower(),nome,'slave',[('type','plc' if nat else 'simple'),('state','NO'),('number','1')],(-50,-60,100,90),[(-10,20,'s','+'),(10,20,'s','-')],dis,C+[(-43,-47,9,0,'ElementInfo','label')])
+    P.defi('morsetto','Morsetto','terminal',[('type','generic'),('function','generic')],(-10,-20,30,40),[(0,-10,'n','1'),(0,10,'s','2')],ln(0,-10,0,-5)+f'<ellipse x="-5" y="-5" width="10" height="10" style="{st}" antialias="true"/>'+ln(0,5,0,10),[(6,-9,8,0,'ElementInfo','label')])
+    for w,y2,tit in (('',20,''),('_lungo',90,' (interno quadro)')):
+        P.defi('campo_di'+w,'Contatto in campo'+tit,'simple',[],(-20,-30,50,y2//10*10+40),[(0,-20,'n','1'),(0,y2,'s','2')],ln(0,-20,0,-8)+ln(-8,-8,0,10)+ln(0,10,0,y2),[(6,-9,8,0,'ElementInfo','label')])
+        P.defi('campo_do'+w,'Utilizzatore'+tit,'simple',[],(-20,-30,60,y2//10*10+40),[(0,-20,'n','1'),(0,y2,'s','2')],ln(0,-20,0,-8)+rt(-12,-8,24,16)+ln(0,8,0,y2),[(14,-9,8,0,'ElementInfo','label')])
+    P.defi('potenziale','Potenziale','simple',[],(-20,-10,50,40),[(0,0,'n','1')],ln(0,0,0,8)+ln(-7,8,7,8),[(-8,6,11,0,'UserText','')])
+    P.defi('alimentazione','Alimentazione modulo','simple',[],(-40,-30,80,60),[(0,20,'s','1')],rt(-32,-22,64,32)+ln(0,10,0,20),[(-31,-24,7,0,'UserText',''),(-31,-10,8,0,'UserText','')])
+    maestri=[];pag=[]
+    for s,g in M.items():
+        can=[c for b in g.values() for c in b['can']];c0=next(iter(g.values()))['c'];n=len(can)
+        titolo=f"{s}  {c0['Codice']}  "+' + '.join(dict.fromkeys(b['c']['Descrizione'] for b in g.values()))
+        largh={0:0,1:70,2:240,3:80,4:80};nb=1 if n<=(24 if nat else 16) else 2;per=-(-n//nb);rows=20 if per<=24 else 17
+        nome='modulo_'+re.sub(r'\W+','_',c0['Codice']).lower()
+        W=480 if nb==1 else 953 if nat else 985;H=40+(per+1)*rows+2;dis=rt(0,0,W,H)+(f'<plc_table x="5" y="35" style="{st}"/>' if nat else '')
+        P.defi(nome,c0['Codice'],'master',[('type','plc' if nat else 'coil')],(-10,-10,W//10*10+30,(H+29)//10*10),[],dis,[(5,3,11,0,'ElementInfo','label'),(60,3,9,0,'ElementInfo','designation'),(230,3,8,0,'ElementInfo','description')])
+        maestri.append((s,g,can,c0,nome,titolo,largh,rows,n,nb,per))
+    # due moduli per pagina di riepilogo
+    ME=[];posto=2;p=None
+    for k,m in enumerate(maestri):
+        s,g,can,c0,nome,titolo,largh,rows,n,nb,per=m
+        if posto+nb>2:p=P.pagina('RIEPILOGO PLC '+s);posto=0
+        else:p['t']+=' - '+s
+        ex=''
+        if nat:
+            ex='<plcMasterData rowHeight="%d"><breakPositions>%s</breakPositions><columnWidths>'%(rows,f'<break>{per}</break>' if nb==2 else '')+''.join(f'<column index="{i}" width="{w}"/>' for i,w in largh.items() if w)+'</columnWidths><columnVisibility>'+''.join(f'<column index="{i}" visible="{"true" if w else "false"}"/>' for i,w in largh.items())+f'</columnVisibility><cellFont family="Liberation Sans" size="7" bold="false"/><columnNames>'+''.join(f'<column index="{i}">{t}</column>' for i,t in enumerate(('Tipo','Indirizzo','Funzione','Campo','Pagina')))+'</columnNames><showHeaders>1</showHeaders><plcIOs>'+''.join(f'<plcIO type="{"entree" if c["tipo"] in ("DI","AI") else "sortie"}_{"analogique" if c["tipo"] in ("AI","AO") else "digitale"}" address={A(c["ad"])} functionText={A(c["des"] or "RISERVA")} comment={A(c["campo"])} crossRef="" terminalCount="1"><terminal>{X(c["pin"])}</terminal></plcIO>' for c in can)+'</plcIOs></plcMasterData>'
+        e=P.metti(p,nome,30+posto*500,50,dict(label=s,designation=c0['Codice'],description=' + '.join(dict.fromkeys(b['c']['Descrizione'] for b in g.values())),manufacturer=c0['Marca']),extra=ex);posto+=nb;ME.append((e,p))
+    for (s,g,can,c0,nome,titolo,largh,rows,n,nb,per),(e,p0) in zip(maestri,ME):
+        base=0
+        for t,b in g.items():
+            L=b['can']
+            for q in range(0,len(L),8):
+                gr=L[q:q+8];p=P.pagina(f"{s} {dict(DI='INGRESSI',DO='USCITE',AI='INGRESSI ANALOGICI',AO='USCITE ANALOGICHE')[t]} {gr[0]['ad']} - {gr[-1]['ad']}")
+                p['i'].append((30,30,11,f"{s}  {c0['Codice']}  {b['c']['Descrizione']}"))
+                linee={}
+                if q==0 and b['c']['alim']:
+                    p['i'].append((30,520,8,'ALIMENTAZIONE E COMUNI'))
+                    for i,(pin,nm,pot) in enumerate(b['c']['alim']):
+                        z=P.metti(p,'alimentazione',90+i*120,560,val=[pin,nm]);P.filo(p,z,0,P.metti(p,'potenziale',90+i*120,600,val=[pot]),0,pot)
+                for i,c in enumerate(gr):
+                    x=90+i*120;idx=base+q+i;inf={} if nat else dict(label=s)
+                    z=P.metti(p,'canale_'+t.lower(),x,130,dict(inf),[] if nat else [c['ad'],c['pin']])
+                    z['lk'].append((e['u'],None));e['lk'].append((z['u'],idx if nat else None))
+                    if nat:z['info'].update(plc_address=c['ad'],plc_function=c['des'] or 'RISERVA',plc_t1=c['pin'],label=s)
+                    c['pag']=P.pag.index(p)+1
+                    prec=(z,0);y=220
+                    if t in ('AI','AO'):    # analogico: i due capi vanno alla sonda/attuatore di un'altra pagina (rimandi)
+                        for k,(dx,yy,seg) in enumerate(((-10,250,'+'),(10,290,'-')) if c['des'] else ()):   # riserva: niente fili
+                            P.filo(p,z,k,P.metti(p,'potenziale',x+dx,yy,val=[c['ad']+seg]),0,c['ad']+seg)
+                        c['campo']=c['mors']=''
+                    if c['mors']:
+                        m=P.metti(p,'morsetto',x,y,dict(label=c['mors']));P.filo(p,*prec,m,0,c['ad']);prec=(m,1)
+                    if c['campo']:
+                        f=P.metti(p,'campo_'+t.lower()+('' if c['mors'] else '_lungo'),x,310,dict(label=c['campo']));P.filo(p,*prec,f,0,c['ad']);fine=(f,1)
+                        if c['mors']:
+                            m=P.metti(p,'morsetto',x,390,dict(label=c['mors']));P.filo(p,f,1,m,0,c['com']);fine=(m,1)
+                        if c['com'] in linee:P.filo(p,*linee[c['com']],*fine,c['com'])
+                        else:P.filo(p,*fine,P.metti(p,'potenziale',x,440,val=[c['com']]),0,c['com'])
+                        linee[c['com']]=fine
+                    r=a_capo(c['des'] or 'RISERVA',8,118)     # a capo: passo tra le calate (120) - 2 px
+                    for h,v in enumerate(r):p['i'].append((x-40,460+h*20,8,v))
+            base+=len(L)
+        if not nat:
+            x0,y0=e['x'],e['y']
+            T=dict(ad='Indirizzo',pin='Pin',des='Funzione',campo='Campo',pag='Pagina');tab=[(0,i,v) for i,v in enumerate([T]+can[:per])]+([(1,i,v) for i,v in enumerate([T]+can[per:])] if nb==2 else [])
+            for bl,i,v in tab:
+                for dx,k,w in ((10,'ad',66),(80,'pin',26),(110,'des',226),(340,'campo',66),(410,'pag',60)):
+                    t=str(v[k] or ('RISERVA' if k=='des' else '-'));c=7
+                    while c>6 and largo(t,c)>w:c-=1        # la scritta deve stare nella sua colonna
+                    if largo(t,c)>w:                       # ancora troppo lunga: due righe nella stessa riga di tabella
+                        c=6;r=a_capo(t,c,w)
+                        if len(r)>2 or largo('\n'.join(r),c)>w:c=5;r=a_capo(t,c,w)
+                        t='<br/>'.join(X(z) for z in r)
+                    p0['i'].append((x0+bl*550+dx,y0+30+i*20-(4 if '<br/>' in t else 0),c,t))
+    return P
+def main(a):
+    nat='--stabile' not in a;a=[x for x in a if not x.startswith('--')]
+    if len(a)!=2:print(__doc__);return 2
+    if os.path.exists(a[1]):print('Esiste già, non lo sovrascrivo:',a[1]);return 1
+    try:M=prepara(leggi(a[0]),dati('moduli_plc'))
+    except (Errore,OSError,KeyError,ValueError) as e:print('ERRORI NELLA TABELLA, nessun file creato:\n'+str(e));return 1
+    P=genera(M,nat)
+    with open(a[1],'w',encoding='utf-8',newline='\n') as h:h.write(P.xml())
+    print(f"Creato {a[1]}: {len(M)} moduli, {sum(len(b['can']) for g in M.values() for b in g.values())} canali, {len(P.pag)} pagine")
+    v=sorted({b['c']['Codice'] for g in M.values() for b in g.values() if 'VERIF' in b['c']['Fonte pin']})
+    if v:print('ATTENZIONE, pin da verificare sul manuale:',', '.join(v))
+    return 0
+if __name__=='__main__':sys.exit(main(sys.argv[1:]))

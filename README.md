@@ -1,0 +1,51 @@
+# ControllaQET
+
+Controlla e corregge schemi [QElectroTech](https://qelectrotech.org) (`.qet`). Funziona su Linux e Windows, in locale, senza connessione. Serve solo Python 3.8 o successivo.
+
+*Checks and fixes QElectroTech projects locally: labels, cross references, wires, terminal strips, PLC addresses, protections, spelling, BOM data. It also builds PLC pages from an I/O table. The interface is in Italian for now.*
+
+> **In sviluppo.** I controlli sono indicativi e non sostituiscono il progettista, i manuali e le norme. Progetto indipendente, non fa parte di QElectroTech.
+
+## Cosa fa
+
+- Sigle, rimandi, fili, morsettiere e indirizzi PLC.
+- Fusibili e termiche rispetto a fili, carico e tabelle.
+- Catena dei motori e carico sulle fasi.
+- Ordine e disegno delle morsettiere, singole e doppie.
+- Dati per la distinta, con un catalogo proprio.
+- Ortografia e termini non uniformi.
+- Pagine PLC da una tabella I/O (`genera_plc.py`).
+- Nuovo progetto con la copertina compilata da un modulo (`nuovo_progetto.py`); la potenza e la corrente le completa il controllo.
+
+Lo schema originale non viene mai modificato: le correzioni scelte finiscono in una copia.
+
+## Uso
+
+```
+python3 controlla_qet.py esempi/nastro_di_prova.qet
+python3 genera_plc.py esempi/esempio_io.csv uscita.qet            # QET 0.200
+python3 genera_plc.py esempi/esempio_io.csv uscita.qet --stabile  # QET 0.100
+```
+
+Le istruzioni complete sono in [LEGGIMI.txt](LEGGIMI.txt).
+
+## Dati modificabili
+
+Tabelle e regole sono file CSV nella cartella `dati/`. Si cambiano dalla scheda "Dati" della pagina: le modifiche vanno in `personale/`, che ha la precedenza e resta fuori da git.
+
+I valori in `dati/` sono punti di partenza da verificare. Nei moduli PLC la colonna "Fonte pin" dice da dove arrivano i pin e quali sono da controllare.
+
+## Stato delle prove
+
+- Provato su Linux con QET 0.9, con la stabile 0.100 e con la versione di sviluppo 0.200.1.
+- Non ancora provato su Windows.
+
+## Sviluppo con IA
+
+Il codice è stato scritto con l'aiuto di Claude (Anthropic), su indicazioni e prove di chi mantiene il progetto. Nelle segnalazioni usa schemi inventati, mai quelli di clienti.
+
+## Licenze
+
+- Codice e tabelle: GNU GPL versione 2 o successive ([LICENSE](LICENSE)).
+- `dizionario_it_en.txt.gz`: derivato da Italian Writing Aids (GNU GPL 3, A. Pescetti e altri), SCOWL/Hunspell e pyspellchecker (MIT). Vale la GPL 3 ([testo](licenze/GPL-3.0.txt)), quindi il pacchetto completo di dizionario si distribuisce con la GPL 3. Il programma funziona anche senza.
+- Pin dei moduli Omron NX: presi da [qet-io-builder](https://github.com/fa-yoshinobu/qet-io-builder) (MIT, [testo](licenze/qet-io-builder-MIT.txt)).

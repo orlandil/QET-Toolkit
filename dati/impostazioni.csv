@@ -1,0 +1,19 @@
+﻿Voce;Valore;Spiegazione
+tensione_trifase;400;Volt tra le fasi, usati nel calcolo delle correnti
+tensione_monofase;230;Volt tra fase e neutro
+cos_fi;0,85;Fattore di potenza per stimare le correnti
+rendimento_alimentatori;0,9;Rendimento degli alimentatori 24 V
+termica_sotto_kW;1,5;I motori trifase sotto questa potenza contano il massimo della termica
+ampere_per_kW_trifase;2;Stima veloce della corrente di un motore trifase (regola pratica: circa 2 A per kW a 400 V)
+ampere_per_kW_monofase;6;Stima veloce della corrente di un motore monofase
+riserva_generale_percento;25;Riserva sul generale
+squilibrio_massimo_percento;10;Oltre questo squilibrio tra le fasi avvisa
+salto_massimo_tabella_motori;1,6;Se la potenza in tabella supera di tanto quella del motore, la riga non viene usata
+inverter_troppo_grande_rapporto;1,5;Avvisa se kW inverter / kW motore arriva a questo valore
+contatti_ausiliari_max;4;Contatti ausiliari per teleruttore oltre i quali avvisa
+taglie_commerciali;0,5 1 2 4 6 8 10 12 16 20 25 32 40 50 63 80 100 125 160 200 250 315 400 500 630;Taglie proposte, separate da spazio
+potenziali_comuni;+* -* PE GND 0V 24V*;"Fili che possono ripetersi ovunque senza rimando; * = qualunque seguito"
+plc_positivo;+24V;Potenziale scritto dove la tabella moduli PLC ha +
+plc_negativo;0V;Potenziale scritto dove la tabella moduli PLC ha -
+plc_comune_ingressi;+24V;Comune dei contatti in ingresso, se non indicato nella tabella I/O
+plc_comune_uscite;0V;Comune degli utilizzatori in uscita, se non indicato

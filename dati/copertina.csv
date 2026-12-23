@@ -1,0 +1,11 @@
+﻿Campo;Valore
+temperatura;min +5 ... max +40 (EN 60204-1, 4.4.3)
+umidita;max 50% a +40 °C, max 90% a +20 °C (EN 60204-1, 4.4.4)
+altitudine;max 1000 (EN 60204-1, 4.4.5)
+ip_esterno;IP54
+ip_interno;IP20
+tensione;400 Vac
+fasi;3P + N + PE
+frequenza;50
+ausiliari;24 Vdc
+revisione;00

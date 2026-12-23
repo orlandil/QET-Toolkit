@@ -1,0 +1,18 @@
+﻿kW;Min A;Max A;Avviamento;Scritta vicina;Nota
+0,06;0,16;0,25;diretto;;Catalogo Schneider TeSys (avviatori LG7/GV2ME, 400 V AC-3): verificare
+0,09;0,25;0,4;diretto;;
+0,18;0,4;0,63;diretto;;
+0,25;0,63;1;diretto;;
+0,37;1;1,6;diretto;;
+0,55;1;1,6;diretto;;
+0,75;1,6;2,5;diretto;;
+1,1;2,5;4;diretto;;
+1,5;2,5;4;diretto;;
+2,2;4;6,3;diretto;;
+3;6;10;diretto;;
+4;6;10;diretto;;
+5,5;9;14;diretto;;
+7,5;13;18;diretto;;
+9;17;23;diretto;;
+11;20;25;diretto;;Scheda Schneider GV2ME22: verificare
+15;24;32;diretto;;Scheda Schneider GV2ME32

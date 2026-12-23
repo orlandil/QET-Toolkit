@@ -1,0 +1,12 @@
+# abitudini e dati propri: non vanno pubblicati
+personale/
+# schemi e file di lavoro
+*.qet
+!esempi/*.qet
+*_lavoro.json
+*_controllo.html
+*.bak
+regole.json
+catalogo.csv
+parole_personali.txt
+__pycache__/

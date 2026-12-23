@@ -1,0 +1,20 @@
+﻿Controllo;Attivo;Spiegazione
+sigle;si;Sigle doppie o mancanti
+rimandi;si;Frecce di rimando tra le pagine
+scollegati;si;Morsetti dei simboli senza filo
+numeri;si;Numeri dei fili
+morsettiere;si;Confronto tra morsetti nello schema e disegno delle morsettiere
+plc;si;Indirizzi PLC doppi, schede DI/DQ scambiate
+taglie;si;Fusibili e termiche rispetto a fili, carico e tabelle
+selettivita;no;Avvisa se due protezioni uguali sono in serie
+motori_e_carichi;si;Catena dei motori e carico sulle fasi
+inverter;si;Potenza inverter rispetto al motore
+contattori;si;Interblocchi, contatti ausiliari, retroazione sicurezze
+ausiliario_salvamotore;no;Salvamotore senza contatto ausiliario collegato
+fusibile_neutro;no;Fusibile sul conduttore di neutro
+potenziali_pulsantiere;no;Positivi diversi sulla stessa pulsantiera
+distinta;si;Codici, marche e quantita nella distinta
+ortografia;si;Errori di battitura
+stile;si;Unita, accenti, termini diversi, testi doppi
+pagine_e_copertina;si;Pagine vuote, titoli, simboli sovrapposti, copertina
+dati_progetto;si;Cartiglio e numeri di pagina

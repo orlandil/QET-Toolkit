@@ -1,0 +1,87 @@
+CONTROLLA SCHEMA QET
+
+Tieni insieme tutti i file di questa cartella.
+
+LINUX
+  Una volta sola, dal terminale aperto in questa cartella:
+      python3 controlla_qet.py --installa
+  Poi cerca "Controlla schema QET" tra le applicazioni.
+  Oppure, senza installare:  python3 controlla_qet.py
+
+WINDOWS
+  Installa Python 3 da python.org.
+  Poi doppio clic su avvia_windows.bat, o trascinaci sopra lo schema .qet.
+
+COME FUNZIONA
+  1. Scegli lo schema (salvato in QET).
+  2. Nel browser si apre la pagina con correzioni e segnalazioni.
+  3. Spunta le correzioni giuste e premi "Applica".
+  4. Apri in QET la copia "<nome>_corretto.qet" e controllala.
+  L'originale non viene mai modificato. Nulla esce dal computer.
+
+MORSETTIERE
+  Una riga per morsetto, singolo o doppio (il pulsante 1/2 cambia il tipo).
+  Si parte dall'ordine del disegno gia' presente nello schema, se c'e'.
+  Trascina la riga per ordinare; trascina l'etichetta (es. 20-D2) per spostare
+  il filo in un altro morsetto o in un'altra morsettiera.
+  Nella copia, un filo passato a un'altra morsettiera cambia il nome del suo
+  morsetto nello schema. L'ordine invece vale solo per il disegno.
+  Le pagine generate finiscono in fondo allo schema; quelle fatte a mano non
+  vengono toccate. Rigenerandole, le vecchie pagine generate vengono sostituite.
+  Il lavoro resta salvato nel file "<nome>_lavoro.json".
+
+DISTINTA
+  La tabella e' quella di QET: Progetto, "Aggiungi una nomenclatura".
+  Qui si compilano i dati che quella tabella legge (codice, descrizione,
+  produttore, fornitore, quantita').
+
+  Catalogo: file personale/catalogo.csv, con le colonne
+  Codice;Descrizione;Produttore;Fornitore;Simbolo
+  Trascina una voce sul componente. "Simbolo" contiene parole separate da
+  virgola (es. salvamotore): se non compaiono nel simbolo dello schema, il
+  programma avvisa. Il catalogo si riempie anche con il pulsante "Aggiungi
+  al catalogo i codici compilati".
+
+MOTORI E CARICHI
+  Per ogni motore: protezione, comando, inverter, morsetti e cavo.
+  Correnti per fase con le stesse regole del calcolatore quadri. I carichi
+  senza potenza scritta non sono compresi e vengono elencati.
+
+FUSIBILI E TERMICHE
+  E' un controllo indicativo, non sostituisce il dimensionamento.
+  Legge la sezione dal campo "sezione" del filo, se compilato; altrimenti dal
+  testo libero piu' vicino (es. "3x1x2,5mm nero"). La potenza viene letta dai
+  testi con i kW accanto ai motori.
+
+DATI (scheda "Dati" della pagina)
+  Tutte le tabelle e le regole stanno in file CSV, da cambiare nella scheda
+  "Dati" oppure con Excel o LibreOffice:
+    dati/        valori di partenza, uguali per tutti: non modificarli
+    personale/   le tue versioni: se un file c'e' anche qui, vince questo
+  protezioni_motore  termiche e salvamotori per potenza del motore
+  fusibili           per apparecchio: aggiungi una riga per un tipo nuovo
+  portata_fili       ampere per sezione
+  impostazioni       tensioni, cos fi, riserva, potenziali comuni, comuni PLC
+  controlli          accende e spegne ogni controllo
+  parole             marche, sinonimi, frasi sbagliate, parole corrette
+  pagine             pagine escluse, ordine, campi richiesti in copertina
+  sigle_standard     regole sulle sigle
+  moduli_plc         pin e alimentazioni dei moduli PLC
+  La scheda salva sempre in personale/, controlla i valori prima di scrivere e
+  tiene la versione precedente come .bak.
+  Le righe stella-triangolo dei motori sono solo un promemoria: dallo schema
+  non si riconosce l'avviamento, quindi il programma non le propone.
+  I valori di partenza vanno verificati con i manuali e con le norme.
+
+PAGINE PLC DA TABELLA
+  python3 genera_plc.py esempi/esempio_io.csv uscita.qet            (QET 0.200)
+  python3 genera_plc.py esempi/esempio_io.csv uscita.qet --stabile  (QET 0.100)
+  Codice e Partenza servono solo nella prima riga di ogni modulo e tipo.
+  Il Canale parte da 0; i canali non scritti diventano RISERVA.
+  Morsettiera vuota = apparecchio interno. Comune vuoto = quello delle
+  impostazioni. Controlla sul manuale i moduli con "DA VERIFICARE".
+
+ORTOGRAFIA
+  "E' giusta" aggiunge la parola a personale/parole_personali.txt.
+  Dizionario derivato da: Italian Writing Aids (GNU GPL 3, A. Pescetti e altri),
+  dizionario inglese SCOWL/Hunspell, frequenze da pyspellchecker (MIT).
