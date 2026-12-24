@@ -1,7 +1,8 @@
-"""Modifica in blocco dei parametri di uno schema QET: testi, fili, dati dei componenti, cartiglio. Usato dalla scheda "Parametri" di controlla_qet.py.
+"""Bulk changes to the parameters of a QET diagram: texts, wires, component data, title block. Used by the "Parametri" tab.
 
-Non scrive file: restituisce le modifiche {(elemento, "attr", nome): valore} che controlla_qet.py applica a una copia.
-Simboli, morsetti e fili non si spostano mai. Il codice è stato scritto con Claude (Anthropic)."""
+It writes no files: it returns the changes {(element, "attr", name): value}, which controlla_qet.py applies to a copy.
+Symbols, terminals and wires are never moved. The code was written with Claude (Anthropic).
+"""
 import collections
 import datetime
 import html
@@ -9,6 +10,7 @@ import math
 import re
 
 from genera_plc import largo
+from lingua import originale, t
 
 TIPI = collections.OrderedDict((
     ("sigle", "Sigle dei simboli"),
@@ -27,8 +29,8 @@ CSS_FAM = re.compile(r"(font-family:\s*)('[^']*'|\"[^\"]*\"|[^;\"']+)")
 MASSIMO = 72
 
 
-# cosa si può cambiare: gruppo -> (titolo, {parametro: nome}). I nomi interni sono quelli che QET scrive nel file.
-# I titoli sono quelli di QET 0.100 in italiano (lang/qet_it.ts)
+# what can be changed: group -> (title, {parameter: name}). The internal names are those QET writes in the file.
+# The titles are those of QET 0.100 in Italian (lang/qet_it.ts)
 _TESTO = collections.OrderedDict((("pt", "Dimensione"), ("font", "Carattere"), ("dx", "Sposta a destra"), ("dy", "Sposta in basso")))
 FILI = collections.OrderedDict((
     ("conductor_section", "Sezione del filo"), ("conductor_color", "Colore del filo"), ("function", "Funzione"),
@@ -49,17 +51,19 @@ COLORI = dict(nero="#000000", bianco="#ffffff", rosso="#ff0000", blu="#0000ff", 
 
 
 def _piano(h):
+    """Plain text of a QET free text stored as HTML."""
     h = re.sub(r"<(style|head).*?</\1>", " ", h, flags=re.S)
     return " ".join(html.unescape(re.sub(r"<[^>]+>", " ", h)).split())
 
 
 def scrivi(v):
+    """Coordinate as QET writes it: one decimal, no "-0"."""
     v = round(v, 1)
     return "%g" % (0 if v == 0 else v)
 
 
 def pagine(testo, folio):
-    """'3, 5-8' -> insieme dei numeri di pagina scelti; vuoto = tutte"""
+    """'3, 5-8' -> set of the page numbers chosen; empty = all of them (None)."""
     if not testo.strip():
         return None
     out = set()
@@ -73,7 +77,7 @@ def pagine(testo, folio):
 
 
 def grandezza(testo):
-    """'6' -> valore fisso; '+20%', '-10%' -> percentuale; '+1', '-2' -> punti in più o in meno"""
+    """'6' -> fixed value; '+20%', '-10%' -> percentage; '+1', '-2' -> points more or less. Returns a function(old size) -> new size."""
     t = str(testo or "").strip().replace(",", ".").replace(" ", "")
     if not t:
         return None
@@ -99,18 +103,19 @@ def grandezza(testo):
 
 
 def spostamento(t, nome):
+    """Movement in px written by a person, checked."""
     t = str(t or "").strip().replace(",", ".")
     try:
         v = float(t or 0)
     except ValueError:
         v = math.inf
-    if not abs(v) <= 500:                    # scarta anche "nan"
+    if not abs(v) <= 500:                    # this also rejects "nan"
         raise ValueError("spostamento %s non valido: %s" % (nome, t))
     return v
 
 
 def tipo_testo(s, t):
-    """In quale gruppo cade un testo del simbolo s"""
+    """Which group (key of TIPI) a text t of the symbol s belongs to."""
     info, v = t.findtext("info_name") or "", (t.findtext("text") or "").strip()
     da = t.get("text_from") or "UserText"
     if s.tipo in ("next_report", "previous_report"):
@@ -129,13 +134,13 @@ def tipo_testo(s, t):
 
 
 def _leggibile(par, v):
-    """Valore del file scritto come lo legge una persona"""
+    """Value of the file written the way a person reads it."""
     v = (v or "").strip()
     if par in ("color", "text_color"):
         v = v.lower() or "#000000"
-        return next((n for n, x in COLORI.items() if x == v), v)
+        return next((t(n) for n, x in COLORI.items() if x == v), v)
     if par == "displaytext":
-        return "no" if v == "0" else "sì"
+        return t("no" if v == "0" else "sì")
     if par == "condsize":
         return "%g" % float(v or 1)
     if par == "date":
@@ -143,22 +148,28 @@ def _leggibile(par, v):
     return v
 
 
+def vuoto(v):
+    """The word that clears a value: "vuoto", or its translation."""
+    return originale(v.lower(), ("vuoto",)) == "vuoto"
+
+
 def _valore(par, v):
-    """Valore scritto dalla persona -> valore per il file. "vuoto" cancella."""
+    """Value written by a person -> value for the file. "vuoto" (empty) clears it."""
     v = str(v).strip()
-    if v.lower() == "vuoto":
+    if vuoto(v):
         if par in ("condsize", "displaytext"):
             raise ValueError("questo parametro non può essere vuoto")
         return "#000000" if par in ("color", "text_color") else "null" if par == "date" else ""
     if par in ("color", "text_color"):
-        c = COLORI.get(v.lower(), v.lower())
+        c = COLORI.get(originale(v.lower(), COLORI), v.lower())
         if not re.fullmatch(r"#[0-9a-f]{6}", c):
             raise ValueError("colore non valido: %s. Scrivi %s oppure un codice come #ff0000" % (v, ", ".join(COLORI)))
         return c
     if par == "displaytext":
-        if v.lower() not in ("sì", "si", "no"):
+        v = originale(v.lower(), ("sì", "si", "no"))
+        if v not in ("sì", "si", "no"):
             raise ValueError("scrivi sì oppure no")
-        return "0" if v.lower() == "no" else "1"
+        return "0" if v == "no" else "1"
     if par == "condsize":
         try:
             n = float(v.replace(",", "."))
@@ -168,7 +179,7 @@ def _valore(par, v):
             raise ValueError("spessore non valido: %s. Scrivi un numero da 0,2 a 10; quello normale è 1" % v)
         return "%g" % n
     if par == "date":
-        if v.lower() == "oggi":
+        if originale(v.lower(), ("oggi",)) == "oggi":
             return datetime.date.today().strftime("%Y%m%d")
         m = re.fullmatch(r"(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})", v)
         try:
@@ -179,12 +190,12 @@ def _valore(par, v):
 
 
 def _filo_scelto(num, filtri):
-    """filtri: numeri dei fili; L* = tutti quelli che iniziano per L"""
+    """filtri: wire numbers; L* = all those starting with L."""
     return not filtri or any(re.fullmatch(".*".join(map(re.escape, k.split("*"))), num.strip().upper()) for k in filtri)
 
 
 def _scelto(s, c, sigle, nome):
-    """Il simbolo s passa i filtri per sigla e per tipo di simbolo?"""
+    """Does the symbol s pass the filters by label and by kind of symbol?"""
     nomi = [s.sigla] + [c.simboli[u].sigla for u in s.link if s.tipo == "slave" and u in c.simboli]
     if sigle and not any(x and re.match(re.escape(k) + (r"(?![A-Z])" if k.isalpha() else r"(?!\d)" if k[-1].isdigit() else ""), x.upper().lstrip("-+=")) for k in sigle for x in nomi):
         return False
@@ -192,7 +203,7 @@ def _scelto(s, c, sigle, nome):
 
 
 def _oggetti(c, tipo, par):
-    """(simbolo o None, pagina, posizione, testo, elemento, chiave della modifica, valore nel file) per i parametri che non sono testi"""
+    """(symbol or None, page, position, text, element, key of the change, value in the file) for the parameters that are not texts."""
     if tipo == "fili":
         for p in c.pagine:
             for f in p.xml.findall("conductors/conductor"):
@@ -204,26 +215,29 @@ def _oggetti(c, tipo, par):
     elif tipo == "componenti":
         for s in c.simboli.values():
             if s.tipo == "slave" or not s.sigla or s.tipo in ("next_report", "previous_report"):
-                continue                             # i contatti prendono i dati dalla bobina
+                continue                             # contacts take their data from the coil
             e = next((i for i in s.xml.findall("elementInformations/elementInformation") if i.get("name") == par), None)
             yield s, s.pag, s.pos, s.sigla, s.xml, ((s.xml, "info", par) if e is None else (e, "testo", None)), (e.text or "") if e is not None else ""
 
 
 def _punto(t):
+    """Position (x, y) of an element."""
     return float(t.get("x") or 0), float(t.get("y") or 0)
 
 
 def _morsetti(s):
+    """Positions of the terminals of a symbol, relative to it."""
     return [_punto(m) for m in s.xml.findall("terminals/terminal")] or [(0.0, 0.0)]
 
 
 def _riquadro(testo, pt):
-    """larghezza e altezza di un testo di QET, che lascia 4 px di margine per lato"""
+    """Width and height of a QET text, which has a 4 px margin on each side."""
     righe = (testo or "").split("\n")
     return max(largo(r, pt) for r in righe) + 8, len(righe) * pt * 96 / 72 * 1.15 + 8
 
 
 def _vicino(s, t):
+    """Distance between the centre of a text and the nearest terminal: a short text close to it is a terminal number."""
     x, y = _punto(t)
     w, h = _riquadro(t.findtext("text"), punti(t.get("font")) or 9)
     r = math.radians(float(t.get("rotation") or 0))
@@ -232,6 +246,7 @@ def _vicino(s, t):
 
 
 def punti(font):
+    """Size in points of a Qt font string ("family,size,..."), None if it is given in pixels."""
     try:
         v = float((font or "").split(",")[1])
         return v if v > 0 else None
@@ -240,6 +255,7 @@ def punti(font):
 
 
 def nuovo_font(font, pt=None, famiglia=None):
+    """The Qt font string with another size or family."""
     p = font.split(",")
     if pt is not None:
         p[1] = "%g" % pt
@@ -249,8 +265,9 @@ def nuovo_font(font, pt=None, famiglia=None):
 
 
 def _ancora(s, x, y, rot, testo, prima, dopo):
-    """Nuova posizione dopo il cambio di grandezza: il lato verso i morsetti resta fermo, così un testo a sinistra
-    del simbolo cresce verso sinistra e non gli finisce sopra."""
+    """New position after a change of size: the side facing the terminals stays still, so a text on the left
+    of the symbol grows towards the left and does not end up on top of it.
+    """
     w, h = _riquadro(testo, prima)
     w2, h2 = _riquadro(testo, dopo)
     r = math.radians(rot)
@@ -265,14 +282,16 @@ def _ancora(s, x, y, rot, testo, prima, dopo):
 
 
 def modifiche(c, regole):
-    """c: Controllo; regole: [{tipo, pagine, sigle, simbolo, ora, pt, font, dx, dy}] applicate in ordine.
-    -> (modifiche, righe per l'anteprima, avvisi)"""
+    """c: Controllo; regole: [{tipo, pagine, sigle, simbolo, ora, pt, font, dx, dy}] applied in order.
+    -> (changes, rows for the preview, warnings). Nothing is written: controlla_qet.py applies the changes to the copy.
+    """
     mod, visti, avvisi = {}, collections.OrderedDict(), []
     leggi = lambda e, a: mod.get((e, "attr", a), e.get(a))
     folio = [p.folio for p in c.pagine]
-    altre = collections.OrderedDict()                # parametri che non sono testi: chiave -> riga dell'anteprima
+    altre = collections.OrderedDict()                # parameters that are not texts: key -> row of the preview
 
     def segna(e, dove, tipo, testo, nuovi):
+        """Records the changes of one text for the preview; 1 if something really changes."""
         nuovi = {a: v for a, v in nuovi.items() if v != leggi(e, a)}
         if not nuovi:
             return 0
@@ -293,7 +312,7 @@ def modifiche(c, regole):
                     r = dict(r, **{par: val})
             if par and par not in _TESTO:
                 nuovo, tipo, ora = _valore(par, val), r["tipo"], str(r.get("ora") or "").strip().lower()
-                ora = "" if ora == "vuoto" else ora or None
+                ora = "" if vuoto(ora) else ora or None
                 pag = pagine(r.get("pagine") or "", folio)
                 sigle = [x.upper() for x in re.split(r"[,;\s]+", r.get("sigle") or "") if x]
                 nome, fatti = (r.get("simbolo") or "").strip().lower(), 0
@@ -351,7 +370,7 @@ def modifiche(c, regole):
                         x, y = _ancora(s, x, y, float(t.get("rotation") or 0), testo, p, p2)
                 if (dx or dy) and t.get("uuid") in in_gruppo:
                     gruppi += 1
-                elif dx or dy:                       # sullo schermo; il testo ruota insieme al simbolo
+                elif dx or dy:                       # movement on the screen; the text rotates together with the symbol
                     a, b = dx, dy
                     for _ in range(s.giri % 4):
                         a, b = b, -a
@@ -360,9 +379,9 @@ def modifiche(c, regole):
                     nuovi.update(x=scrivi(x), y=scrivi(y))
                 if testo:
                     fatti += segna(t, s.pos, tipo, testo, nuovi)
-                else:                                # sigla ancora da scrivere: pronta per quando la compili
+                else:                                # label still to be written: ready for when it is filled in
                     mod.update({(t, "attr", k): v for k, v in nuovi.items()})
-        num_fili = sigle if tipi == {"fili"} else []        # per i soli fili il filtro è sul numero del filo
+        num_fili = sigle if tipi == {"fili"} else []        # for wires alone the filter is on the wire number
         solo_simboli = bool(sigle or nome) and not (num_fili and not nome)
         for p in c.pagine:
             if pag is not None and p.folio not in pag or solo_simboli:
@@ -376,7 +395,7 @@ def modifiche(c, regole):
                     if f.tag == "conductor" and not _filo_scelto(f.get("num") or "", num_fili) or f.tag == "defaultconductor" and num_fili:
                         continue
                     if f.tag == "defaultconductor":
-                        if v:                        # anche i fili che disegnerai dopo
+                        if v:                        # also the wires that will be drawn later
                             mod[(f, "attr", "numsize")] = "%d" % round(pt(g))
                         continue
                     visibile = f.get("displaytext") != "0" and (f.get("num") or "").strip() not in ("", "_")
@@ -408,7 +427,7 @@ def modifiche(c, regole):
                         x, y = float(leggi(t, "x") or 0) + dx, float(leggi(t, "y") or 0) + dy
                         nuovi.update(x=scrivi(x), y=scrivi(y))
                     fatti += segna(t, "%s" % p.folio, "liberi", testo, nuovi)
-        if pag is None and not solo_simboli and not num_fili and "fili" in tipi and pt:      # impostazione del progetto per le pagine nuove
+        if pag is None and not solo_simboli and not num_fili and "fili" in tipi and pt:      # project setting for new pages
             for f in c.root.findall("newdiagrams/conductors") + c.root.findall("newdiagrams/defaultconductor"):
                 if f.get("numsize") and (ora is None or float(f.get("numsize")) == ora):
                     mod[(f, "attr", "numsize")] = "%d" % round(pt(float(leggi(f, "numsize"))))
@@ -444,7 +463,7 @@ def modifiche(c, regole):
 
 
 def riassunto(c):
-    """Per ogni gruppo di testi: quanti sono e con quali grandezze, es. {"sigle": {"9": 40}}"""
+    """For each group of texts: how many there are and in which sizes, e.g. {"sigle": {"9": 40}}."""
     n = {k: collections.Counter() for k in TIPI}
     for s in c.simboli.values():
         for t in s.xml.findall("dynamic_texts/dynamic_elmt_text"):
@@ -461,7 +480,7 @@ def riassunto(c):
 
 
 def attuali(c):
-    """{gruppo: {parametro: [[valore, quante volte], ...]}}: quello che c'è adesso, per mostrarlo mentre si sceglie"""
+    """{group: {parameter: [[value, how many times], ...]}}: what is there now, shown while choosing."""
     r = collections.OrderedDict()
     testi = riassunto(c)
     for tipo, (_, par) in PARAMETRI.items():

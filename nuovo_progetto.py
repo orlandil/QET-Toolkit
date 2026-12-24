@@ -1,15 +1,14 @@
 #!/usr/bin/env python3
-"""Nuovo progetto QElectroTech con la copertina già compilata.
+"""New QElectroTech project with the cover page already filled in.
 
-    python3 nuovo_progetto.py                      apre il modulo nel browser (solo su questo computer)
-    python3 nuovo_progetto.py uscita.qet campo=valore ...   scrive il file senza modulo
+    python3 nuovo_progetto.py                      opens the form in the browser (only on this computer)
+    python3 nuovo_progetto.py output.qet field=value ...   writes the file without the form
 
-Crea un file .qet (formato QElectroTech 0.100) con la pagina 1 = copertina.
-Potenza installata e corrente nominale si possono lasciare vuote: le propone
-QET Toolkit quando controlli lo schema finito, dai carichi che legge.
-I valori di partenza del modulo stanno in dati/copertina.csv (e personale/copertina.csv).
-Non sovrascrive mai un file che esiste già. Solo libreria standard, Python 3.8 o più.
-Programma scritto con Claude (Anthropic).
+Creates a .qet file (QElectroTech 0.100 format) whose page 1 is the cover.
+Installed power and rated current can be left empty: QET Toolkit suggests them when it checks the finished diagram.
+The starting values of the form are in dati/copertina.csv (and personale/copertina.csv).
+It never overwrites an existing file. Standard library only, Python 3.8 or later.
+The code was written with Claude (Anthropic).
 """
 import csv
 import html
@@ -30,12 +29,14 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from genera_plc import stile_fili   # noqa: E402  numeri dei fili come impostato in QET
+import lingua   # noqa: E402
+from lingua import t as T   # noqa: E402
+from genera_plc import stile_fili   # noqa: E402  wire numbers placed as set in QET
 
 QUI = Path(__file__).resolve().parent
 FONT = "Liberation Sans,%d,-1,5,%d,0,0,0,0,0,Regular"
 
-# chiave, etichetta italiana, etichetta inglese
+# key, Italian label, English label
 CAMPI = [
     ("cliente", "Cliente", "Customer"),
     ("commessa", "Commessa", "Job number"),
@@ -67,12 +68,12 @@ CAMPI = [
     ("revisione", "Revisione", "Revision"),
 ]
 NOMI = {k: (i, e) for k, i, e in CAMPI}
-VALIDI = set(NOMI) | {"cartiglio"}          # più quelli di CARTIGLIO, aggiunti sotto
-LUNGHI = {"impianto", "ausiliari"}          # nel modulo: area di testo su più righe
-CALCOLATI = {"potenza", "corrente"}         # vuoti: li propone QET Toolkit
+VALIDI = set(NOMI) | {"cartiglio"}          # plus those of CARTIGLIO, added below
+LUNGHI = {"impianto", "ausiliari"}          # in the form: text area on several lines
+CALCOLATI = {"potenza", "corrente"}         # empty: suggested by QET Toolkit
 
-# cartiglio di tutte le pagine e titolo del progetto: chiave, nome del campo in QET, nome della variabile nei cartigli, valore di partenza.
-# {campo} = preso dai campi della copertina
+# title block of every page and project title: key, name of the field in QET, name of the variable in title blocks, starting value.
+# {field} = taken from the fields of the cover
 CARTIGLIO = [
     ("titolo_progetto", "Titolo del progetto", "projecttitle", "{impianto}"),
     ("cart_installazione", "Installazione", "plant", "{impianto}"),
@@ -82,12 +83,12 @@ CARTIGLIO = [
     ("cart_revisione", "Indice della revisione", "indexrev", "{revisione}"),
     ("cart_data", "Data", "date", "{data}"),
 ]
-# nomi usati nei cartigli forniti con QET -> campo della copertina
+# names used in the title blocks supplied with QET -> field of the cover
 ALTRI_NOMI = {"client": "cliente", "nom-client": "cliente", "projet": "commessa", "objet": "impianto", "document-n": "schema", "code": "schema",
               "ref": "riferimento", "revision": "revisione", "rev": "revisione", "dessin": "autore", "nom-dessinateur": "autore"}
 VARIABILE = re.compile(r"%\{([a-z0-9_-]+)\}|%([a-z0-9_-]+)")
 
-# disposizione della copertina: sezioni con intestazione e righe da tre colonne
+# layout of the cover: sections with a heading and rows of three columns
 SEZIONI = [
     (("Dati commessa", "Job data"), None, [("cliente*", "commessa"), ("impianto*", "matricola"), ("quadro", "riferimento", "schema")]),
     (("Condizioni ambientali", "Environmental conditions"), (("Protezione", "Protection"), ("Dimensioni quadro", "Cabinet size")),
@@ -97,11 +98,12 @@ SEZIONI = [
       ("ausiliari", "icc", "anno")]),
 ]
 
-PAGINA = (17 * 60, 8 * 80)          # area utile QET 0.100 di default (1020 x 640 px)
-RIGA, INTEST, TESTA = 40, 20, 80    # tutto a passo 10: la griglia di QET
+PAGINA = (17 * 60, 8 * 80)          # default usable area of QET 0.100 (1020 x 640 px)
+RIGA, INTEST, TESTA = 40, 20, 80    # everything in steps of 10: the QET grid
 
 
 def valori_iniziali():
+    """Starting values of the form: dati/copertina.csv, then personale/copertina.csv, then today's date and year."""
     v = {k: x for k, _, _, x in CARTIGLIO}
     for f in (QUI / "dati" / "copertina.csv", QUI / "personale" / "copertina.csv"):
         if f.exists():
@@ -118,7 +120,7 @@ VALIDI |= {k for k, _, _, _ in CARTIGLIO}
 
 
 def cartelle_cartigli():
-    """[(da dove viene, cartella)]: prima i cartigli propri, poi quelli forniti con QET. Le cartelle che mancano si saltano."""
+    """[(where it comes from, folder)]: own title blocks first, then those supplied with QET. Missing folders are skipped later."""
     casa, dati = Path.home(), Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
     proprie = [casa / ".var/app/org.qelectrotech.QElectroTech/data/QElectroTech/QElectroTech", dati / "QElectroTech/QElectroTech", casa / ".qet"]
     comuni = [dati / "flatpak/app/org.qelectrotech.QElectroTech/current/active/files/share/qelectrotech",
@@ -133,7 +135,7 @@ def cartelle_cartigli():
 
 
 def cartigli():
-    """{nome: dict(gruppo, xml, colonne, righe, celle)} dei cartigli trovati sul computer"""
+    """{name: dict(gruppo, xml, colonne, righe, celle)} of the title blocks found on the computer."""
     r = {}
     for gruppo, d in cartelle_cartigli():
         for f in sorted(d.glob("*.titleblock"), key=lambda f: f.name.lower()) if d.is_dir() else ():
@@ -156,22 +158,23 @@ def cartigli():
 
 
 def scritta(e):
-    """Testo di un'etichetta nella lingua giusta: italiano, inglese, poi quello che c'è"""
+    """Text of a label in the language in use, otherwise English, otherwise whatever there is."""
     v = {t.get("lang"): t.text or "" for t in e.findall("translation")} if e is not None else {}
-    return v.get("it") or v.get("en") or next((x for x in v.values() if x), "")
+    return v.get(lingua.lingua()) or v.get("en") or v.get("it") or next((x for x in v.values() if x), "")
 
 
 def riga(v):
+    """Text on a single line."""
     return " ".join(str(v or "").split())
 
 
 def risolvi(d):
-    """Mette i valori della copertina al posto di {campo} nei dati del cartiglio"""
+    """Puts the values of the cover in place of {field} in the title block data."""
     return dict(d, **{k: riga(re.sub(r"\{([a-z0-9_]+)\}", lambda m: riga(d.get(m[1])) if m[1] in NOMI else m[0], d.get(k) if d.get(k) is not None else x)) for k, _, _, x in CARTIGLIO})
 
 
 def data_qet(v):
-    """24/12/2026 -> 20261224, come la scrive QET. "null" = nessuna data"""
+    """24/12/2026 -> 20261224, the way QET writes it. "null" = no date."""
     for f in ("%d/%m/%Y", "%d-%m-%Y", "%d.%m.%Y", "%d/%m/%y", "%Y-%m-%d"):
         try:
             return time.strftime("%Y%m%d", time.strptime(v.strip(), f))
@@ -181,12 +184,14 @@ def data_qet(v):
 
 
 def A(s):
+    """Value quoted for an XML attribute."""
     return '"' + html.escape(str(s), quote=True).replace("\n", "&#xa;") + '"'
 
 
 def copertina(d, pagina=PAGINA):
-    """Linee e testi della copertina, tutti sulla griglia da 10 px e ad almeno 25 px dai bordi.
-    d = {chiave: valore}; pagina = area utile (larghezza, altezza) in px. QET la disegna da 25 px (5 margine + 20 intestazioni)."""
+    """Lines and texts of the cover, all on the 10 px grid and at least 25 px from the borders.
+    d = {key: value}; pagina = usable area (width, height) in px. QET draws it from 25 px (5 margin + 20 headers).
+    """
     linee, testi = [], []
     col = int((pagina[0] - 60) / 30) * 10
     L, T = 30 + int((pagina[0] - 3 * col) / 20) * 10, 40
@@ -199,6 +204,7 @@ def copertina(d, pagina=PAGINA):
         testi.append((x, y, t, pt, peso))
 
     def valore(x, y, h, k, largo):
+        """Writes a value in its box, on two lines if it is long; a dash if it is empty."""
         v = (d.get(k) or "").strip()
         if not v or set(v) <= set("-/x "):
             v = "-"
@@ -243,19 +249,20 @@ def copertina(d, pagina=PAGINA):
     linea(L, T - 10, L, y, 2)
     linea(L + W, T - 10, L + W, y, 2)
     if y + 30 <= pagina[1] + 25 - 25:
-        testo(L, y + 10, "Copertina creata con nuovo_progetto.py (QET Toolkit). Potenza installata e corrente nominale: "
-              "se vuote le propone QET Toolkit dai carichi dello schema.", 6)
+        testo(L, y + 10, lingua.t("Copertina creata con nuovo_progetto.py (QET Toolkit). Potenza installata e corrente nominale: "
+                                  "se vuote le propone QET Toolkit dai carichi dello schema."), 6)
     return linee, testi
 
 
 def xml_progetto(d):
+    """Bytes of the new .qet: project properties, chosen title block, defaults for new pages and the cover."""
     linee, testi = copertina(d)
     d, scelto = risolvi(d), None
     if d.get("cartiglio"):
         scelto = cartigli().get(d["cartiglio"])
         if not scelto:
             raise ValueError("non trovo il cartiglio \"%s\"" % d["cartiglio"])
-    # proprietà del progetto: ogni campo compilato si può usare nei cartigli come %{campo}. QET aggiorna da solo le saved...
+    # project properties: every field filled in can be used in title blocks as %{field}. QET updates the saved... ones by itself
     prop = {k: riga(d.get(k)) for k in NOMI if riga(d.get(k))}
     for m in VARIABILE.finditer(" ".join(x["v"] for x in scelto["celle"]) if scelto else ""):
         n = m[1] or m[2]
@@ -264,7 +271,7 @@ def xml_progetto(d):
     prop.update({"saveddate": time.strftime("%d/%m/%Y"), "saveddate-eu": time.strftime("%d-%m-%Y"), "saveddate-us": time.strftime("%Y-%m-%d")})
     prop = "".join('<property show="1" name=%s>%s</property>' % (A(k), html.escape(v)) for k, v in prop.items())
     modello = "<titleblocktemplates>%s</titleblocktemplates>" % scelto["xml"] if scelto else ""
-    titolo = d["titolo_progetto"] or riga(d.get("quadro")) or "Nuovo progetto"
+    titolo = d["titolo_progetto"] or riga(d.get("quadro")) or T("Nuovo progetto")
     comune = "author=%s plant=%s locmach=%s filename=%s indexrev=%s date=%s" % tuple(
         A(x) for x in (d["cart_autore"], d["cart_installazione"], d["cart_posizione"], d["cart_file"], d["cart_revisione"], data_qet(d["cart_data"])))
     if scelto:
@@ -276,12 +283,12 @@ def xml_progetto(d):
          '<xrefs><xref type="coil" displayhas="cross" snapto="label" xrefpos="AlignBottom" showpowerctc="true" offset="0" master_label="%f-%l%c" slave_label="(%f-%l%c)"/>'
          '<xref type="protection" displayhas="cross" snapto="label" xrefpos="AlignBottom" showpowerctc="true" offset="0" master_label="%f-%l%c" slave_label="(%f-%l%c)"/></xrefs>'
          '</newdiagrams>',
-         '<diagram title="COPERTINA" order="1" folio="1" %s cols="17" colsize="60" rows="8" rowsize="80" '
-         'displaycols="true" displayrows="true" height="640" version="0.100.0">' % comune,
+         '<diagram title="%s" order="1" folio="1" %s cols="17" colsize="60" rows="8" rowsize="80" '
+         'displaycols="true" displayrows="true" height="640" version="0.100.0">' % (T("COPERTINA"), comune),
          '<defaultconductor num="" type="multi" displaytext="1" numsize="7" %s/><elements/><conductors/><inputs>' % stile_fili()]
     for x, y, t, pt, peso in testi:
         o.append('<input x="%.1f" y="%.1f" z="5" text=%s font="%s" rotation="0" color="#000000"/>' %
-                 (x, y, A("<br/>".join(html.escape(z, quote=False) for z in t.split("\n"))), FONT % (pt, peso)))      # QET legge il testo come HTML
+                 (x, y, A("<br/>".join(html.escape(z, quote=False) for z in t.split("\n"))), FONT % (pt, peso)))      # QET reads the text as HTML
     o.append('</inputs><shapes>')
     for x1, y1, x2, y2, w in linee:
         o.append('<shape type="Line" x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" z="1" is_movable="0" closed="0">'
@@ -292,6 +299,7 @@ def xml_progetto(d):
 
 
 def libero(f):
+    """First free file name: x.qet, x_2.qet, x_3.qet..."""
     base, k = Path(f), 1
     while f.exists():
         k += 1
@@ -300,6 +308,7 @@ def libero(f):
 
 
 def crea(f, d):
+    """Writes the new project and returns its path. An existing file is never overwritten."""
     f = Path(f).expanduser()
     if f.suffix.lower() != ".qet":
         f = f.with_name(f.name + ".qet")
@@ -310,6 +319,7 @@ def crea(f, d):
 
 
 def apri(f):
+    """Opens a file with the program chosen on the computer."""
     try:
         if sys.platform.startswith("win"):
             os.startfile(str(f))
@@ -340,16 +350,18 @@ select{font:inherit;color:inherit;background:var(--f);border:1px solid var(--s);
 
 
 def modulo(v, cartella, gettone):
+    """HTML page with the form. v: starting values."""
     def campo(k):
+        """One field of the form with its label."""
         it, en = NOMI[k]
         nota = " (vuoto: la calcola QET Toolkit)" if k in CALCOLATI else ""
         val = html.escape(v.get(k, ""), quote=True)
         box = ("<textarea id=%s name=%s>%s</textarea>" % (k, k, val) if k in LUNGHI
                else "<input id=%s name=%s value=\"%s\">" % (k, k, val))
         return "<div%s><label for=%s>%s<small>%s%s</small></label>%s</div>" % (
-            " class=largo" if k == "impianto" else "", k, html.escape(it), html.escape(en), nota, box)
+            " class=largo" if k == "impianto" else "", k, html.escape(it), "" if lingua.lingua() == "en" else html.escape(en), nota, box)
     o = ["<!doctype html><html lang=it><head><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
-         "<title>Nuovo progetto QET</title><style>%s</style></head><body>" % CSS,
+         "%s<title>Nuovo progetto QET</title><style>%s</style></head><body>" % (lingua.script(), CSS),
          "<h1>Nuovo progetto QElectroTech</h1><p>Compila quello che sai: i campi vuoti restano con un trattino e li completi dopo in QElectroTech. "
          "Il file non viene mai sovrascritto. Tutto resta su questo computer.</p><form id=f>"]
     for (tit, _), altri, righe in SEZIONI:
@@ -383,7 +395,7 @@ fi.addEventListener('input',()=>tocco=true);
 function nome(){if(tocco)return;const p=[f.commessa.value,f.quadro.value].map(s=>s.trim().replace(/[\\\\/:*?"<>|]+/g,'-').replace(/\\s+/g,'_')).filter(Boolean);
  const d=fi.value.replace(/[^\\\\/]*$/,'');fi.value=d+(p.join('_')||'nuovo_progetto')+'.qet';}
 const campi=[...f.querySelectorAll('[data-m]')],uno=s=>(s||'').trim().replace(/\\s+/g,' ');
-function valore(n){const c=campi.find(x=>x.labels[0].querySelector('small').dataset.var===n);if(c)return c.value;if(n==='title')return 'COPERTINA';if(/^folio(-id|-total)?$/.test(n))return '1';
+function valore(n){const c=campi.find(x=>x.labels[0].querySelector('small').dataset.var===n);if(c)return c.value;if(n==='title')return _t('COPERTINA');if(/^folio(-id|-total)?$/.test(n))return '1';
  if(n.startsWith('saveddate'))return new Date().toLocaleDateString('it');if(n==='version')return '0.100.0';const k=T.altri[n]||n;return f.elements[k]&&f.elements[k].name?uno(f.elements[k].value):''}
 function cartiglio(){for(const x of campi)if(!x.dataset.mio)x.value=uno(x.dataset.m.replace(/\\{([a-z0-9_]+)\\}/g,(t,k)=>f.elements[k]?uno(f.elements[k].value):t));
  const t=T.c[f.cartiglio.value],V=/%\\{([a-z0-9_-]+)\\}|%([a-z0-9_-]+)/g;document.getElementById('ante').hidden=!t;
@@ -404,12 +416,13 @@ setInterval(()=>fetch('/__G__/vivo').catch(()=>{}),30000);
 
 
 def cartella_documenti():
+    """Suggested folder for the new file."""
     d = Path.home() / "Documenti"
     return d if d.is_dir() else Path.home()
 
 
 def avvia(cartella):
-    """Accende il modulo. Restituisce (indirizzo, [ora dell'ultima richiesta])."""
+    """Starts the form. Returns (address, [time of the last request])."""
     gettone, ultimo = secrets.token_urlsafe(16), [time.time()]
 
     class Pagina(http.server.BaseHTTPRequestHandler):
@@ -460,9 +473,10 @@ def avvia(cartella):
 
 
 def servi(cartella):
+    """Form opened as a program on its own."""
     url, ultimo = avvia(cartella)
-    print("Modulo del nuovo progetto:", url)
-    print("Il programma si chiude da solo qualche minuto dopo che chiudi la pagina (oppure Ctrl+C).", flush=True)
+    print(T("Modulo del nuovo progetto:"), url)
+    print(T("Il programma si chiude da solo qualche minuto dopo che chiudi la pagina (oppure Ctrl+C)."), flush=True)
     webbrowser.open(url)
     try:
         while time.time() - ultimo[0] < 180:
@@ -471,18 +485,32 @@ def servi(cartella):
         pass
 
 
+AIUTO_IT = """Nuovo progetto QElectroTech con la copertina già compilata.
+
+    python3 nuovo_progetto.py                      apre il modulo nel browser (solo su questo computer)
+    python3 nuovo_progetto.py uscita.qet campo=valore ...   scrive il file senza modulo
+
+Crea un file .qet (formato QElectroTech 0.100) con la pagina 1 = copertina.
+Potenza installata e corrente nominale si possono lasciare vuote: le propone
+QET Toolkit quando controlli lo schema finito, dai carichi che legge.
+I valori di partenza del modulo stanno in dati/copertina.csv (e personale/copertina.csv).
+Non sovrascrive mai un file che esiste già. Solo libreria standard, Python 3.8 o più.
+Programma scritto con Claude (Anthropic)."""
+
+
 def main(a):
+    """Command line."""
     if a and a[0] in ("-h", "--help"):
-        print(__doc__)
+        print(AIUTO_IT if lingua.lingua() == "it" else __doc__)
         return
     if a:
         d = valori_iniziali()
         for x in a[1:]:
             k, _, v = x.partition("=")
             if k not in VALIDI:
-                sys.exit("campo sconosciuto: %s (validi: %s)" % (k, ", ".join(sorted(VALIDI))))
+                sys.exit(T("campo sconosciuto: %s (validi: %s)" % (k, ", ".join(sorted(VALIDI)))))
             d[k] = v.replace("\\n", "\n")
-        print("Creato:", crea(a[0], d))
+        print(T("Creato:"), crea(a[0], d))
         return
     servi(cartella_documenti())
 

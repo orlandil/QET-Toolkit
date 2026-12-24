@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# Copyright (C) 2026 gli autori di QET Toolkit. SPDX-License-Identifier: GPL-2.0-or-later
-"""Archivio materiali (personale/catalogo.csv): pagina locale per cercare, modificare, aggiungere e togliere articoli.
+# Copyright (C) 2026 the QET Toolkit authors. SPDX-License-Identifier: GPL-2.0-or-later
+"""Catalogue of articles (personale/catalogo.csv): local page to search, edit, add and remove articles.
 
-Uso:   python3 catalogo.py
+Usage:   python3 catalogo.py
 
-Si apre una pagina nel browser, visibile solo da questo computer (127.0.0.1).
-Prima di ogni salvataggio la versione precedente viene copiata in personale/backup_catalogo/.
-Il file resta un CSV (separatore ;) che si apre anche con LibreOffice o Excel: QET Toolkit legge lo stesso file.
-Serve solo Python 3.8 o successivo, nessuna libreria da installare. Scritto con l'aiuto di Claude (Anthropic).
+It opens a page in the browser, visible only from this computer (127.0.0.1).
+Before every save the previous version is copied to personale/backup_catalogo/.
+The file is a CSV (separator ;) that also opens with LibreOffice or Excel: QET Toolkit reads the same file.
+Only Python 3.8 or later is needed, there is nothing to install. The code was written with Claude (Anthropic).
 """
 import collections
 import csv
@@ -22,7 +22,9 @@ import time
 import webbrowser
 from pathlib import Path
 
+import lingua
 import tabella_excel
+from lingua import t as T
 from nuovo_progetto import apri
 
 QUI = Path(__file__).resolve().parent
@@ -35,11 +37,11 @@ TIENI_BACKUP = 30
 
 
 def leggi():
-    """(colonne, righe, data del file). Se il catalogo non c'è ancora, mostra quello di esempio: salvando nasce il tuo."""
+    """(columns, rows, time of the file). Without a personal catalogue the sample one is shown: saving creates yours."""
     f = FILE if FILE.exists() else ESEMPIO
     if not f.exists():
         return list(COLONNE_BASE), [], None
-    dati, data = f.read_bytes(), str(f.stat().st_mtime_ns) if f == FILE else None     # testo: per il JavaScript il numero sarebbe troppo grande
+    dati, data = f.read_bytes(), str(f.stat().st_mtime_ns) if f == FILE else None     # as text: the number would be too large for JavaScript
     try:
         t = dati.decode("utf-8-sig")
     except UnicodeDecodeError:
@@ -54,7 +56,7 @@ def leggi():
 
 
 def scrivi(col, righe, data_letta):
-    """Salva il catalogo. Rifiuta se il file è stato cambiato da altri (Excel, QET Toolkit) dopo la lettura."""
+    """Saves the catalogue. Refuses if the file was changed by somebody else (Excel, QET Toolkit) after it was read."""
     if not col or not all(isinstance(c, str) and c.strip() for c in col):
         raise ValueError("colonne non valide")
     ora = str(FILE.stat().st_mtime_ns) if FILE.exists() else None
@@ -82,11 +84,12 @@ def scrivi(col, righe, data_letta):
 
 
 def file_excel():
+    """(Excel file, JSON with what was exported)."""
     return FILE.with_suffix(".xlsx"), FILE.with_name("catalogo_excel.json")
 
 
 def memoria():
-    """(righe esportate, segno, impronta del file già letto o appena scritto). La memoria serve a capire cosa è cambiato in Excel."""
+    """(exported rows, mark, fingerprint of the file already read or just written). Needed to know what changed in Excel."""
     try:
         return json.loads(file_excel()[1].read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -94,11 +97,12 @@ def memoria():
 
 
 def ricorda(m, dati):
+    """Saves the memory of the export together with the fingerprint of the file."""
     file_excel()[1].write_text(json.dumps(dict(m, visto=hashlib.sha1(dati).hexdigest()), ensure_ascii=False), encoding="utf-8")
 
 
 def excel_esporta(col, righe, forza=False, mostra=True):
-    """Gli articoli a video in personale/catalogo.xlsx. Ogni riga ha un ID: in Excel si può ordinare, aggiungere e togliere."""
+    """The articles on screen in personale/catalogo.xlsx. Every row has an ID: in Excel rows can be sorted, added and removed."""
     fx = file_excel()[0]
     tabella_excel.non_aperta(fx)
     if fx.exists() and not forza and memoria().get("visto") != hashlib.sha1(fx.read_bytes()).hexdigest():
@@ -119,8 +123,9 @@ def excel_esporta(col, righe, forza=False, mostra=True):
 
 
 def excel_importa(col, righe, ids, segno):
-    """Riporta sugli articoli a video solo quello che è cambiato in Excel. Non salva: lo fa il pulsante Salva.
-    ids: per ogni riga a video il suo ID nella tabella esportata (None se è nata dopo); vale solo se il segno è lo stesso."""
+    """Brings back onto the articles on screen only what changed in Excel. It does not save: the Save button does.
+    ids: for every row on screen its ID in the exported table (None if it was born later); valid only when the mark is the same.
+    """
     fx, m = file_excel()[0], memoria()
     if not fx.exists():
         raise ValueError("la tabella non c'è ancora: premi prima \"Esporta in Excel\"")
@@ -142,7 +147,7 @@ def excel_importa(col, righe, ids, segno):
         if k in base and k not in nuovo:
             nuovo[k] = v
         elif any(v):
-            aggiunte.append(v)          # riga nuova, oppure copiata da un'altra con il suo ID
+            aggiunte.append(v)          # new row, or copied from another one together with its ID
     for i, c in enumerate(col):
         diversi = [k for k in nuovo if nuovo[k][i] != base[k][i]]
         if len(diversi) > 2 and sorted(nuovo[k][i] for k in diversi) == sorted(base[k][i] for k in diversi):
@@ -151,7 +156,7 @@ def excel_importa(col, righe, ids, segno):
     chiave = lambda x: (x[cod].lower(), x[mar].lower() if mar is not None else "")
     trova = lambda t: next((i for i, c in enumerate(col) if t in c.lower()), None)
     cod, mar = trova("codice") or 0, trova("produttore")
-    if segno != s:                      # pagina ricaricata: le righe si ritrovano da quello che contengono
+    if segno != s:                      # the page was reloaded: rows are found again from their content
         liberi, ids = collections.defaultdict(list), [None] * len(righe)
         for k in base:
             liberi[tuple(base[k])].append(k)
@@ -180,7 +185,7 @@ def excel_importa(col, righe, ids, segno):
         gia.setdefault(chiave(r["v"]), r)
     for v in aggiunte:
         r = gia.get(chiave(v)) if v[cod] else None
-        if r:                           # stesso codice e stessa marca: si aggiorna, non si raddoppia
+        if r:                           # same part number and same brand: updated, not duplicated
             x = [a or b for a, b in zip(v, r["v"])]
             if x != r["v"]:
                 r["v"], r["stato"], n_cambiate = x, r["stato"] or "cambiata", n_cambiate + 1
@@ -193,7 +198,7 @@ def excel_importa(col, righe, ids, segno):
 
 
 PAGINA = r"""<!DOCTYPE html>
-<html lang="it"><head><meta charset="utf-8"><title>Archivio materiali</title>
+<html lang="it"><head><meta charset="utf-8">/*LINGUA*/<title>Archivio materiali</title>
 <style>
 :root{--bordo:#c9ced6;--sfondo:#f6f7f9;--blu:#1f5fa8;--rosso:#b3261e}
 *{box-sizing:border-box}
@@ -449,7 +454,7 @@ carica().catch(e => stato("Non riesco a leggere il catalogo: " + e.message, true
 
 
 def avvia():
-    """Accende la pagina. Restituisce (indirizzo, [ora dell'ultima richiesta])."""
+    """Starts the page. Returns (address, [time of the last request])."""
     gettone, ultimo = secrets.token_urlsafe(16), [time.time()]
 
     class Pagina(http.server.BaseHTTPRequestHandler):
@@ -472,9 +477,9 @@ def avvia():
             if not self._ok():
                 return self._invia("Non trovato", "text/plain", 404)
             ultimo[0] = time.time()
-            col, righe, data = leggi()      # i dati già nella pagina: si vede subito tutto
+            col, righe, data = leggi()      # data already inside the page: everything is visible at once
             dati = json.dumps({"ok": True, "colonne": col, "righe": righe, "data": data, "file": str(FILE)}, ensure_ascii=False)
-            self._invia(PAGINA.replace("/*DATI*/null", dati.replace("</", "<\\/")), "text/html")
+            self._invia(PAGINA.replace("/*LINGUA*/", lingua.script()).replace("/*DATI*/null", dati.replace("</", "<\\/")), "text/html")
 
         def do_POST(self):
             if not self._ok():
@@ -508,9 +513,10 @@ def avvia():
 
 
 def servi():
+    """Page opened as a program on its own."""
     url, ultimo = avvia()
-    print("Archivio materiali:", url)
-    print("Il programma si chiude da solo qualche minuto dopo che chiudi la pagina (oppure Ctrl+C).", flush=True)
+    print(T("Archivio materiali:"), url)
+    print(T("Il programma si chiude da solo qualche minuto dopo che chiudi la pagina (oppure Ctrl+C)."), flush=True)
     webbrowser.open(url)
     try:
         while time.time() - ultimo[0] < 180:
@@ -519,8 +525,17 @@ def servi():
         pass
 
 
+AIUTO_IT = """Archivio materiali (personale/catalogo.csv): pagina locale per cercare, modificare, aggiungere e togliere articoli.
+
+Uso:   python3 catalogo.py
+
+Si apre una pagina nel browser, visibile solo da questo computer (127.0.0.1).
+Prima di ogni salvataggio la versione precedente viene copiata in personale/backup_catalogo/.
+Il file resta un CSV (separatore ;) che si apre anche con LibreOffice o Excel: QET Toolkit legge lo stesso file.
+Serve solo Python 3.8 o successivo, nessuna libreria da installare. Scritto con l'aiuto di Claude (Anthropic)."""
+
 if __name__ == "__main__":
     if "--help" in sys.argv or "-h" in sys.argv:
-        print(__doc__)
+        print(AIUTO_IT if lingua.lingua() == "it" else __doc__)
     else:
         servi()

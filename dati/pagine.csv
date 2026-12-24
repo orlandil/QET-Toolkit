@@ -5,9 +5,12 @@
 # La tua versione (cartella personale) sostituisce tutta la tabella: contiene anche le righe che non hai cambiato. Per riavere quella del programma usa "Torna ai valori di partenza".
 Tipo;Testo;Unita
 esclusa;MORSETTIER;
+esclusa;TERMINAL STRIP;
 esclusa;COPERTINA;
+esclusa;^COVER;
 esclusa;FOTO;
 esclusa;^NOTE;
 morsettiere;MORSETTIER;
+morsettiere;TERMINAL STRIP;
 copertina;Potenza installata;kW
 copertina;Corrente nominale;A

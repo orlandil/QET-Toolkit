@@ -1,0 +1,1226 @@
+﻿Italiano;English
+Motori e carichi;Motors and loads
+Parametri;Parameters
+Morsettiere;Terminal strips
+Distinta;Bill of materials
+Confronto;Compare
+Controllo;Check
+Dati;Data
+Lingua;Language
+{1n} pagine, {2} simboli, {3} fili controllati. Le posizioni sono pagina-riga-colonna, come nei rimandi di QET.;{1} pages, {2} symbols, {3} wires checked. Positions are page-row-column, as in QET cross-references.
+Stai lavorando sulla copia;You are working on the copy
+: ogni modifica la aggiorna. L'originale;: every change updates it. The original
+resta com'era.;stays as it was.
+"L'originale è stato salvato dopo la copia: per partire da quello nuovo premi ""Riparti dall'originale"".";"The original was saved after the copy: to start from the new one press ""Start again from the original""."
+Se la copia è aperta in QET: salvala e chiudila prima di modificare qui, poi riaprila.;If the copy is open in QET: save and close it before making changes here, then open it again.
+Stai guardando l'originale;You are looking at the original
+. Alla prima modifica nasce la copia;. The first change creates the copy
+, poi si aggiorna sempre quella.;, which is then always the one updated.
+Chiudi e apri in QET;Close and open in QET
+Chiude QET Toolkit e apre {1} in QElectroTech;Closes QET Toolkit and opens {1} in QElectroTech
+Annulla ultima modifica;Undo last change
+Riparti dall'originale;Start again from the original
+Protezioni, comandi, cavi e correnti dei motori e carico sulle fasi, letti dallo schema. Qui si guarda soltanto.;Protections, controls, cables and currents of the motors and load on the phases, read from the diagram. This tab is read-only.
+"Errori e punti da verificare trovati nello schema. Spunta le correzioni giuste, modifica il testo se serve e premi ""Applica"".";"Errors and points to verify found in the diagram. Tick the right corrections, edit the text if needed and press ""Apply""."
+Applica;Apply
+Applica: {1};Apply: {1l}
+{1n} correzione;{1} correction
+{1n} correzioni;{1} corrections
+{1n} campo di distinta;{1} bill of materials field
+{1n} campi di distinta;{1} bill of materials fields
+Controlla anche lo standard aziendale (sigle e ordine delle pagine);Also check the company standard (labels and page order)
+Correzioni;Corrections
+Qui la taglia la scrivi tu. Cambia solo la scritta sullo schema: se il fusibile montato è sbagliato, va sostituito anche nel quadro.;Here you write the rating yourself. Only the text on the diagram changes: if the fitted fuse is wrong, it must be replaced in the panel too.
+Seleziona o deseleziona tutte;Select or deselect all
+Dove;Where
+Cosa;What
+Adesso;Now
+Diventa;Becomes
+Nuovo testo;New text
+È giusta;It is correct
+vuoto;empty
+Segnalazioni;Findings
+Errori: {1};Errors: {1}
+Da verificare: {1};To verify: {1}
+Informazioni: {1};Information: {1}
+Livello;Level
+Errore;Error
+Verifica;Verify
+Riepilogo protezioni;Protection summary
+Confronto indicativo tra taglia, sezione dei fili (portate per posa B1, 40 °C, senza raggruppamento) e corrente stimata dai kW. Non verifica cortocircuito, spunto, curva, selettività completa né i limiti dati dai costruttori.;Indicative comparison between rating, wire cross-section (current-carrying capacity for installation method B1, 40 °C, no grouping) and current estimated from the kW. It does not verify short circuit, inrush, tripping curve, full selectivity or the limits given by manufacturers.
+Sigla;Label
+Taglia;Rating
+Fili a valle;Downstream wires
+Carico;Load
+Corrente;Current
+Esito;Result
+manca;missing
+non verificabile;cannot be verified
+da verificare;to verify
+nessun problema su: {1};no problem with: {1l}
+fili;wires
+carico;load
+tabella;table
+non trovata;not found
+non ricostruito;not traced
+potenza non scritta;power not written
+altre protezioni;other protections
+{1} + altri senza potenza;{1t} + others without power
+Il programma non risponde: riavvialo.;The program is not responding: restart it.
+Aggiorno la copia...;Updating the copy...
+Non ho scritto nulla: {1};Nothing was written: {1t}
+Non ho scritto nulla.;Nothing was written.
+Torno all'originale? Le modifiche fatte sulla copia, anche quelle fatte in QET, vengono tolte.;Go back to the original? The changes made to the copy, including those made in QET, will be removed.
+Ci sono modifiche non salvate in questa pagina. Chiudo lo stesso?;There are unsaved changes on this page. Close anyway?
+Ci sono correzioni pronte ma non applicate: {1}. Apro lo schema senza applicarle?;There are corrections ready but not applied: {1}. Open the diagram without applying them?
+Puoi chiudere questa scheda.;You can close this tab.
+Apro {1} in QElectroTech.;Opening {1} in QElectroTech.
+non trovo QElectroTech: apri tu il file {1};QElectroTech not found: open the file {1} yourself
+questa pagina non è aggiornata: ricaricala e riprova;this page is out of date: reload it and try again
+richiesta sconosciuta;unknown request
+lingua sconosciuta;unknown language
+Non trovato;Not found
+Non riesco a rileggere lo schema: {1};Cannot read the diagram again: {1t}
+Non riesco a leggere lo schema: {1};Cannot read the diagram: {1t}
+Non riesco a leggere {1}: {2};Cannot read {1}: {2t}
+non sembra un progetto QElectroTech;this does not look like a QElectroTech project
+il file non è in UTF-8;the file is not UTF-8
+Da dove vuoi partire?;Where do you want to start?
+Apri uno schema;Open a diagram
+PLC, morsettiere, parametri, distinta, controllo. L'originale non viene modificato.;PLC, terminal strips, parameters, bill of materials, checks. The original is not modified.
+Nuovo progetto;New project
+Crea uno schema nuovo con la copertina già compilata.;Creates a new diagram with the cover page already filled in.
+Apri il catalogo;Open the catalogue
+Cerca, modifica e aggiungi i codici dei materiali.;Search, edit and add material part numbers.
+Scegli il file nella finestra che si è aperta. Se non la vedi, è dietro al browser.;Choose the file in the window that has opened. If you cannot see it, it is behind the browser.
+Apro lo schema...;Opening the diagram...
+Nessuno schema scelto.;No diagram chosen.
+Uno schema è già aperto o lo stai scegliendo. Per aprirne un altro avvia di nuovo il programma.;A diagram is already open or being chosen. To open another one start the program again.
+Scegli lo schema;Choose the diagram
+Pagina di avvio:;Start page:
+Pagina delle correzioni:;Corrections page:
+Il programma si chiude da solo dopo che chiudi la pagina (oppure Ctrl+C).;The program closes by itself after you close the page (or Ctrl+C).
+Il programma si chiude da solo qualche minuto dopo che chiudi la pagina (oppure Ctrl+C).;The program closes by itself a few minutes after you close the page (or Ctrl+C).
+"Fatto: cerca ""QET Toolkit"" tra le applicazioni. Se sposti la cartella, ripeti questo comando.";"Done: look for ""QET Toolkit"" among the applications. If you move the folder, repeat this command."
+Strumenti per gli schemi QElectroTech: PLC, morsettiere, parametri, distinta, controllo;Tools for QElectroTech diagrams: PLC, terminal strips, parameters, bill of materials, checks
+Dati non validi in {1}. Correggi il file, oppure toglilo dalla cartella personale per tornare ai valori di partenza.;Invalid data in {1t}. Correct the file, or remove it from the personale folder to go back to the initial values.
+Nota: regole.json non è più usato, i valori ora stanno nelle cartelle dati e personale.;Note: regole.json is no longer used, the values are now in the dati and personale folders.
+Opzione sconosciuta: {1};Unknown option: {1}
+Controllo {1}...;Checking {1}...
+Lavoro su {1};Working on {1}
+Errori: {1}   Da verificare: {2}   Informazioni: {3};Errors: {1}   To verify: {2}   Information: {3}
+Rapporto:;Report:
+errore;error
+attenzione;warning
+Catena dei motori;Motor chain
+Una riga per motore, risalendo i fili fino alla prima protezione.;One row per motor, following the wires up to the first protection.
+Motore;Motor
+Potenza;Power
+Protezione;Protection
+Comando;Control
+Morsetti;Terminals
+Cavo;Cable
+Manca;Missing
+completa;complete
+collegamento verso la potenza;connection to the power supply
+protezione;protection
+comando;control
+termica;overload protection
+nessun filo collegato;no wire connected
+{1} (senza taglia);{1} (no rating)
+Nessun motore trovato.;No motor found.
+Carico sulle fasi;Load on the phases
+Nessun carico con la potenza scritta e l'alimentazione ricostruibile.;No load with a written power and a supply that can be traced.
+"Potenza dei carichi letti: {1} kW; corrente della fase più carica: {2} A; squilibrio: {3}%; generale trovato: {4} da {5} A; taglia minima con {6}% di riserva: {7} A.";"Power of the loads read: {1} kW; current of the most loaded phase: {2} A; unbalance: {3}%; main protection found: {4}, {5} A; minimum rating with {6}% reserve: {7} A."
+"Potenza dei carichi letti: {1} kW; corrente della fase più carica: {2} A; squilibrio: {3}%; taglia minima con {4}% di riserva: {5} A.";"Power of the loads read: {1} kW; current of the most loaded phase: {2} A; unbalance: {3}%; minimum rating with {4}% reserve: {5} A."
+"Potenza dei carichi letti: {1} kW; corrente della fase più carica: {2} A; squilibrio: {3}%.";"Power of the loads read: {1} kW; current of the most loaded phase: {2} A; unbalance: {3}%."
+"Potenza dei carichi letti: {1} kW; corrente della fase più carica: {2} A; squilibrio: {3}%; generale trovato: {4} da {5} A.";"Power of the loads read: {1} kW; current of the most loaded phase: {2} A; unbalance: {3}%; main protection found: {4}, {5} A."
+Tipo;Type
+Fasi;Phases
+Corrente per fase;Current per phase
+motore;motor
+alimentatore a pieno carico;power supply at full load
+trasformatore;transformer
+condizionatore;air conditioner
+Non compresi nel totale, perché manca la potenza:;Not included in the total, because the power is missing:
+"Stesse regole del calcolatore quadri: cos φ {1}, {2} V trifase e bifase, {3} V monofase; i motori trifase sotto {4} kW contano il massimo della termica. Tutto acceso insieme, senza spunti né contemporaneità. Da {5} kW in su il rendimento non è considerato: la corrente reale è un po' più alta.";"Rules used: cos φ {1}, {2} V three-phase and two-phase, {3} V single-phase; three-phase motors below {4} kW count as the maximum of their overload setting. Everything on at once, no inrush and no diversity factor. From {5} kW upwards efficiency is not considered: the real current is slightly higher."
+"Metti in ordine i morsetti, poi inserisci il disegno in fondo alla copia dello schema. Se l'avevi già inserito da qui viene sostituito; le morsettiere disegnate a mano restano.";"Put the terminals in order, then insert the drawing at the end of the copy of the diagram. If you had already inserted it from here it is replaced; terminal strips drawn by hand are kept."
+Inserisci;Insert
+Inserisci {1};Insert {1}
+Inserisci tutte le morsettiere;Insert all terminal strips
+Applica solo i fili spostati;Apply moved wires only
+Vedi disegno;Show drawing
+Nascondi disegno;Hide drawing
+Tieni sopra la posizione;Keep this location on top
+Usa per tutte le morsettiere;Use for all terminal strips
+Usa sempre per tutti gli schemi;Always use for all diagrams
+Ordina;Sort
+scegli...;choose...
+per numero di filo;by wire number
+per pagina dello schema;by diagram page
+per posizione e utenza;by location and load
+Tipo di morsetti;Terminal type
+tutti singoli;all single
+tutti doppi (due piani);all double (two levels)
+Annulla;Undo
+Riferimento di pagina;Page reference
+Come si sposta a mano, scorte, stampa;How to move by hand, spares, printing
+Ogni riga è un morsetto. Trascina la riga per cambiarle posto. Il pulsante 1/2 a destra lo fa singolo o doppio.;Each row is a terminal. Drag the row to move it. The 1/2 button on the right makes it single or double.
+"Le etichette (es. 20-D2) sono i punti dello schema collegati a quel morsetto. Trascinane una su un'altra riga, o sul nome di un'altra morsettiera, per spostare il filo. Senza trascinare: clicca l'etichetta e poi ""Metti qui"".";"The tags (e.g. 20-D2) are the points of the diagram connected to that terminal. Drag one onto another row, or onto the name of another terminal strip, to move the wire. Without dragging: click the tag and then ""Put here""."
++ Scorta singola;+ Single spare
++ Scorta doppia;+ Double spare
+Rimetti l'ordine dello schema;Restore the diagram order
+Scarica SVG;Download SVG
+Scarica CSV;Download CSV
+Stampa;Print
+Come decide cosa va sopra e cosa sotto;How it decides what goes on top and what below
+"Ogni componente ha in QET il campo Posizione. I componenti nella posizione scelta in ""Tieni sopra"" stanno sopra, quelli in un'altra posizione stanno sotto. Con ""automatica"" il programma decide così:";"Every component has a Location field in QET. The components in the location chosen in ""Keep on top"" are on top, those in another location are below. With ""automatic"" the program decides like this:"
+"se anche la morsettiera ha una posizione, è quadro quello che ha la stessa posizione e campo tutto il resto;";"if the terminal strip has a location too, whatever has the same location is panel and everything else is field;"
+se la morsettiera non ce l'ha, sono quadro solo le posizioni scritte in Dati, Impostazioni, voce;if the terminal strip has none, only the locations written in Data, Settings are panel, item
+: adesso c'è scritto;: it now says
+"i motori senza posizione sono campo; gli altri componenti senza posizione non contano.";"motors without a location are field; other components without a location do not count."
+"In posizioni_quadro si scrive la posizione senza il +. Vale solo quella esatta: Q1 non comprende Q1.P1. Più posizioni si separano con uno spazio; con l'asterisco, Q* vale per tutte quelle che iniziano per Q.";"In posizioni_quadro write the location without the +. Only the exact one counts: Q1 does not include Q1.P1. Separate several locations with a space; with an asterisk, Q* stands for all those starting with Q."
+niente;nothing
+(SENZA NOME);(NO NAME)
+"Compila i dati dei componenti, poi premi ""Applica"": finiscono nella copia dello schema. In QET la tabella si crea dal menu Progetto, ""Aggiungi una nomenclatura"".";"Fill in the component data, then press ""Apply"": they go into the copy of the diagram. In QET the table is created from the Project menu, ""Add a nomenclature""."
+Scarica elenco CSV;Download list as CSV
+Scarica distinta raggruppata CSV;Download grouped bill of materials as CSV
+Cerca;Search
+Solo quelli senza codice;Only those without part number
+Catalogo;Catalogue
+Cerca codice, marca, descrizione;Search part number, brand, description
+Cerca nel catalogo;Search the catalogue
+Aggiungi al catalogo i codici compilati;Add the filled-in part numbers to the catalogue
+Numero dell'articolo;Article number
+Descrizione testuale;Textual description
+Costruttore;Manufacturer
+Fornitore;Supplier
+Q.tà;Qty
+Quantità;Quantity
+Etichetta;Label
+Etichette;Labels
+Componente;Component
+senza sigla;no label
+Metti qui;Put here
+Usa testo;Use text
+Mette il testo del simbolo nel codice;Puts the text of the symbol in the article number
+Copia su {1} simili;Copy to {1} similar
+Numero dell'articolo di {1};Article number of {1}
+Descrizione testuale di {1};Textual description of {1}
+Costruttore di {1};Manufacturer of {1}
+Fornitore di {1};Supplier of {1}
+Q.tà di {1};Qty of {1}
+{1n} componenti, {2} senza numero dell'articolo.;{1} components, {2} without article number.
+Campi modificati: {1}.;Changed fields: {1}.
+Prime {1} voci su {2}: restringi la ricerca.;First {1} entries of {2}: narrow the search.
+{1n} voce.;{1} entry.
+{1n} voci.;{1} entries.
+"Trascina una voce sul componente, oppure cliccala e poi premi ""Metti qui"".";"Drag an entry onto the component, or click it and then press ""Put here""."
+Questo è il catalogo di esempio: il tuo nasce quando aggiungi i codici o salvi dalla pagina del catalogo.;This is the sample catalogue: yours is created when you add part numbers or save from the catalogue page.
+Il catalogo è vuoto.;The catalogue is empty.
+Compila i codici e aggiungili con il pulsante qui sotto, oppure metti un file catalogo.csv nella cartella personale.;Fill in the part numbers and add them with the button below, or put a catalogo.csv file in the personale folder.
+{1} messo su {2}.;{1} put on {2}.
+"Attenzione: {1} nel catalogo è ""{2}"", ma {3} è ""{4}"".";"Warning: {1} is ""{2}"" in the catalogue, but {3} is ""{4}""."
+Aggiunte {1} voci al catalogo.;{1} entries added to the catalogue.
+nel catalogo manca la colonna del codice;the part number column is missing from the catalogue
+Testo sul simbolo;Text on the symbol
+Elenco componenti.csv;Component list.csv
+Distinta materiali.csv;Bill of materials.csv
+Morsetto singolo;Single terminal
+Morsetto doppio;Double terminal
+Morsetto doppio con diodo;Double terminal with diode
+Cosa è cambiato tra due revisioni: componenti, fili, morsetti, canali PLC, scritte e cartiglio. Qui si guarda soltanto: gli schemi non vengono modificati.;What changed between two revisions: components, wires, terminals, PLC channels, texts and title block. This tab is read-only: the diagrams are not modified.
+Scegli l'altra revisione;Choose the other revision
+Confronta con l'originale;Compare with the original
+Esporta in Excel;Export to Excel
+Importa da Excel;Import from Excel
+L'altra revisione è la più vecchia;The other revision is the older one
+Confronto gli schemi...;Comparing the diagrams...
+Confronto non riuscito: {1};Comparison failed: {1t}
+Da {1} a {2}: {3} differenze.;From {1} to {2}: {3} differences.
+Da {1} a {2}: nessuna differenza.;From {1} to {2}: no differences.
+Prima;Before
+Nuovo;New
+Tolto;Removed
+Cambiato;Changed
+nuovo;new
+tolto;removed
+cambiato;changed
+Fatto;Done
+Componenti;Components
+Collegamenti;Connections
+Canali PLC;PLC channels
+Scritte;Texts
+Pagine e cartiglio;Pages and title block
+Solo spostati nel disegno;Only moved on the drawing
+Componenti: {1};Components: {1}
+Collegamenti: {1};Connections: {1}
+Morsettiere: {1};Terminal strips: {1}
+Canali PLC: {1};PLC channels: {1}
+Scritte: {1};Texts: {1}
+Pagine e cartiglio: {1};Pages and title block: {1}
+Solo spostati nel disegno: {1};Only moved on the drawing: {1}
+Filo senza numero;Wire without number
+Filo {1};Wire {1}
+Pagina {1};Page {1t}
+senza titolo;untitled
+Testo sul foglio;Text on the page
+Ordine dei morsetti;Order of the terminals
+Morsetto {1};Terminal {1}
+Morsettiera {1};Terminal strip {1}
+pag. {1};p. {1}
+{1}: Numero del filo;{1}: Wire number
+{1}: Sezione del filo;{1}: Wire cross-section
+{1}: Colore del filo;{1}: Wire colour
+{1}: Cavo;{1}: Cable
+{1}: scritte;{1}: texts
+{1}: simbolo;{1}: symbol
+{1}: Etichetta;{1}: Label
+{1}: Installazione (=);{1}: Installation (=)
+{1}: Posizione (+);{1}: Location (+)
+{1}: Funzione;{1}: Function
+{1}: Descrizione testuale;{1}: Textual description
+{1}: Numero dell'articolo;{1}: Article number
+{1}: Costruttore;{1}: Manufacturer
+{1}: Numero del comando;{1}: Order number
+{1}: Numero interno;{1}: Internal number
+{1}: Fornitore;{1}: Supplier
+{1}: Quantità;{1}: Quantity
+{1}: Unità;{1}: Unit
+{1}: Commento;{1}: Comment
+{1}: Blocco ausiliario {2};{1}: Auxiliary block {2}
+{1}: Indirizzo PLC;{1}: PLC address
+{1}: Funzione PLC;{1}: PLC function
+{1}: Pin PLC;{1}: PLC pin
+prima confronta due schemi;compare two diagrams first
+non riesco a leggere l'altro schema: {1};cannot read the other diagram: {1t}
+Creata la tabella {1}, accanto allo schema. La colonna Fatto serve a spuntare i lavori.;Created the table {1}, next to the diagram. The Done column is for ticking off the work.
+Tabella non esportata: {1};Table not exported: {1t}
+Tabella non esportata.;Table not exported.
+Tabelle e regole usate dal programma. Le modifiche finiscono nella cartella;Tables and rules used by the program. Changes go into the folder
+"e valgono per tutti gli schemi; i valori di partenza nella cartella";"and apply to all diagrams; the initial values in the folder"
+non cambiano.;do not change.
+Salva;Save
++ Riga;+ Row
+Torna ai valori di partenza;Back to the initial values
+Apri la cartella;Open the folder
+Tabelle;Tables
+A cosa serve e come si compila;What it is for and how to fill it in
+Elimina riga;Delete row
+Stai usando la tua versione (*).;You are using your own version (*).
+Stai usando i valori di partenza.;You are using the initial values.
+Hai modifiche non salvate in questa tabella. Le perdi?;You have unsaved changes in this table. Discard them?
+Modifiche da salvare.;Changes to be saved.
+Riga tolta: premi Salva.;Row removed: press Save.
+Riga aggiunta in fondo: compilala e premi Salva.;Row added at the end: fill it in and press Save.
+Rimetto i valori di partenza di questa tabella? La tua versione resta come file .bak.;Restore the initial values of this table? Your version is kept as a .bak file.
+Cartella: {1};Folder: {1}
+Termiche e salvamotori;Overload relays and motor circuit breakers
+Termiche e salvamotori *;Overload relays and motor circuit breakers *
+Fusibili;Fuses
+Fusibili *;Fuses *
+Portata dei fili;Wire current-carrying capacity
+Portata dei fili *;Wire current-carrying capacity *
+Impostazioni;Settings
+Impostazioni *;Settings *
+Controlli attivi;Active checks
+Controlli attivi *;Active checks *
+Parole;Words
+Parole *;Words *
+Pagine;Pages
+Pagine *;Pages *
+Sigle standard;Standard labels
+Sigle standard *;Standard labels *
+Moduli PLC;PLC modules
+Moduli PLC *;PLC modules *
+Avviamento;Starting
+Scritta vicina;Nearby text
+Nota;Note
+Apparecchio;Device
+Tensione V;Voltage V
+Valore;Value
+Unita;Unit
+Fusibile A;Fuse A
+Sezione mm2;Cross-section mm2
+Portata A;Capacity A
+Voce;Item
+Spiegazione;Explanation
+Attivo;Active
+Parola;Word
+Testo;Text
+Simbolo contiene;Symbol contains
+Morsetti minimi;Minimum terminals
+Regola;Rule
+Descrizione;Description
+Codice;Part number
+Marca;Brand
+Canali;Channels
+Passo;Step
+Alimentazioni;Supplies
+Fonte pin;Pin source
+diretto;direct
+stella-triangolo;star-delta
+si;yes
+marca;brand
+sinonimi;synonyms
+frase;phrase
+corretta;correct
+preferita;preferred
+esclusa;excluded
+morsettiere;terminal strips
+copertina;cover
+ordine;order
+inizia con;starts with
+contiene;contains
+"riga {1}, {2}: ""{3}"" non va bene, scrivi {4}";"row {1}, {2t}: ""{3}"" is not valid, write {4}"
+riga {1}: manca {2};row {1}: {2t} is missing
+"riga {1}, {2}: ""{3}"" non è un numero valido";"row {1}, {2t}: ""{3}"" is not a valid number"
+riga {1}: {2} è scritto due volte;row {1}: {2} is written twice
+riga {1}: il minimo è più alto del massimo;row {1}: the minimum is higher than the maximum
+riga {1}: {2} pin per {3} canali;row {1}: {2} pins for {3} channels
+riga {1}: testo di ricerca non valido;row {1}: invalid search text
+la prima riga deve essere {1};the first row must be {1}
+voce sconosciuta: {1};unknown item: {1}
+tabella sconosciuta;unknown table
+non salvato.;not saved.
+posizione non valida;invalid location
+D'ora in poi +{1} sta sopra in tutti gli schemi, quando la scelta è automatica e la morsettiera non ha una sua posizione.;From now on +{1} is on top in all diagrams, when the choice is automatic and the terminal strip has no location of its own.
+impostazioni: il valore di {1} non è un numero;settings: the value of {1} is not a number
+impostazioni: tensioni, cos_fi, rendimento e taglie devono essere maggiori di zero;settings: voltages, cos_fi, efficiency and ratings must be greater than zero
+{1}.csv: {2};{1}.csv: {2t}
+A cosa serve: accende e spegne le segnalazioni della scheda Controllo. Con no quelle segnalazioni spariscono, ma i dati letti dallo schema restano nelle altre schede.;What it is for: switches the findings of the Check tab on and off. With no those findings disappear, but the data read from the diagram stay in the other tabs.
+il nome del controllo, fisso;the name of the check, fixed
+si oppure no;yes or no
+cosa controlla, fissa;what it checks, fixed
+Nella cartella personale bastano le righe che cambi: le altre valgono come nel file di partenza.;In the personale folder only the rows you change are needed: the others stay as in the initial file.
+A cosa serve: dice quale fusibile mettere davanti a inverter, alimentatori e altri apparecchi. Il controllo confronta il valore con quello sullo schema quando la protezione alimenta un solo apparecchio.;What it is for: says which fuse to put before inverters, power supplies and other devices. The check compares the value with the one on the diagram when the protection feeds a single device.
+Quale riga viene usata: quella con il Valore uguale o subito sopra quello scritto sull'apparecchio.;Which row is used: the one with the Value equal to or just above the one written on the device.
+inverter, alimentatore, oppure una parola che si trova nel nome o nelle scritte del simbolo, es. condizionatore;inverter, alimentatore (power supply), or a word found in the name or in the texts of the symbol, e.g. condizionatore
+solo per gli alimentatori, la tensione di ingresso, es. 400. Per tutti gli altri lasciala vuota, altrimenti la riga non viene usata;only for power supplies, the input voltage, e.g. 400. Leave it empty for all the others, otherwise the row is not used
+la taglia dell'apparecchio, es. 1,5. Per gli alimentatori sono gli ampere in uscita a 24 V;the size of the device, e.g. 1,5. For power supplies it is the output current in amperes at 24 V
+l'unità del Valore: kW, W, VA oppure A. Inverter in kW, alimentatori in A;the unit of the Value: kW, W, VA or A. Inverters in kW, power supplies in A
+il fusibile da montare, in ampere;the fuse to be fitted, in amperes
+per te, es. manuale e pagina da cui viene il valore;for you, e.g. manual and page the value comes from
+"La tua versione (cartella personale) sostituisce tutta la tabella: contiene anche le righe che non hai cambiato. Per riavere quella del programma usa ""Torna ai valori di partenza"".";"Your version (personale folder) replaces the whole table: it also contains the rows you did not change. To get the program's one back use ""Back to the initial values""."
+A cosa serve: i numeri e le abitudini usati nei calcoli, nei controlli e nelle pagine PLC. Si cambia solo la colonna Valore.;What it is for: the numbers and habits used in calculations, checks and PLC pages. Only the Value column can be changed.
+il nome dell'impostazione, fisso;the name of the setting, fixed
+il valore da usare. I decimali si scrivono con la virgola. Quando servono più valori si separano con uno spazio;the value to use. Decimals are written with a comma (a point works too). When several values are needed separate them with a space
+a cosa serve la voce, fissa;what the item is for, fixed
+A cosa serve: i moduli che puoi aggiungere nella scheda PLC, con i loro morsetti. Da qui vengono indirizzi, pin e alimentazioni delle pagine PLC.;What it is for: the modules you can add in the PLC tab, with their terminals. Addresses, pins and supplies of the PLC pages come from here.
+Una riga per ogni tipo di canale: una CPU con ingressi e uscite ha due righe con lo stesso codice. I pin vanno copiati dal manuale, non a memoria.;One row per channel type: a CPU with inputs and outputs has two rows with the same part number. Copy the pins from the manual, not from memory.
+il codice del costruttore. Con * in fondo vale per tutta la serie, es. CP2E-N40*;the manufacturer's part number. With * at the end it applies to the whole series, e.g. CP2E-N40*
+il costruttore, es. OMRON;the manufacturer, e.g. OMRON
+cosa si legge nel riepilogo, es. CPU 24 ingressi / 16 uscite;what the summary shows, e.g. CPU 24 inputs / 16 outputs
+DI = ingressi digitali, DO = uscite digitali, AI = ingressi analogici, AO = uscite analogiche;DI = digital inputs, DO = digital outputs, AI = analogue inputs, AO = analogue outputs
+quanti canali di quel tipo. Deve essere uguale al numero dei pin;how many channels of that type. It must be equal to the number of pins
+i morsetti dei canali in ordine, separati da uno spazio. Per gli analogici la coppia più/meno con la barra, es. X11.2/X11.1;the terminals of the channels in order, separated by a space. For analogue ones the plus/minus pair with a slash, e.g. X11.2/X11.1
+solo per gli indirizzi Omron tipo 0.00: dopo quanti canali cambia il numero prima del punto. Vuoto o 0 = 16;only for Omron addresses like 0.00: after how many channels the number before the point changes. Empty or 0 = 16
+i morsetti di alimentazione e i comuni, separati da uno spazio. Ognuno è morsetto:nome:potenziale, es. X10.1:L+:+ oppure X10.3:PE:PE. Il + e il - diventano plc_positivo e plc_negativo delle Impostazioni;the supply terminals and the commons, separated by a space. Each one is terminal:name:potential, e.g. X10.1:L+:+ or X10.3:PE:PE. + and - become plc_positivo and plc_negativo of the Settings
+manuale e pagina da cui vengono i pin. Se contiene VERIF il programma avvisa che sono da verificare;manual and page the pins come from. If it contains VERIF the program warns that they must be verified
+A cosa serve: spiega al programma che pagine sono, guardando il titolo della pagina nel cartiglio.;What it is for: tells the program what the pages are, from the page title in the title block.
+"esclusa = i simboli di quella pagina non vengono controllati (sigle, morsetti, protezioni, distinta). morsettiere = la pagina è il disegno di una morsettiera. copertina = campo che deve essere compilato sulla prima pagina. ordine = ordine delle pagine nel tuo standard: conta la posizione delle righe, dall'alto in basso, e si controlla solo con la casella ""standard aziendale""";"excluded = the symbols of that page are not checked (labels, terminals, protections, bill of materials). terminal strips = the page is the drawing of a terminal strip. cover = field that must be filled in on the first page. order = page order in your standard: the position of the rows counts, from top to bottom, and it is checked only with the ""company standard"" box"
+un pezzo del titolo della pagina, es. MORSETTIER trova sia morsettiera sia morsettiere. Più possibilità si separano con |, es. INPUT|INGRESSI. Con ^ davanti il titolo deve iniziare così, es. ^NOTE. Per copertina è la scritta sul foglio, es. Potenza installata;a piece of the page title, e.g. TERMINAL finds both terminal and terminals. Separate alternatives with |, e.g. INPUT|DI. With ^ in front the title must start like that, e.g. ^NOTE. For cover it is the text on the sheet, e.g. Installed power
+solo per copertina: l'unità scritta accanto al valore, es. kW. Per gli altri tipi resta vuota;only for cover: the unit written next to the value, e.g. kW. Leave it empty for the other types
+A cosa serve: insegna al programma le parole giuste, quelle sbagliate e le marche. La usano i controlli di ortografia, stile e distinta. Maiuscole e minuscole non contano.;What it is for: teaches the program the right words, the wrong ones and the brands. Used by the spelling, style and bill of materials checks. Upper and lower case do not matter.
+marca = nome di un costruttore: è una parola giusta, e la distinta segnala se sul simbolo c'è una marca e nel campo Costruttore un'altra. corretta = parola giusta, da non segnalare mai. preferita = quando ci sono più correzioni possibili viene proposta questa. frase = scritta sbagliata da correggere. sinonimi = parole diverse per la stessa cosa: avvisa se nello schema ne usi più di una;brand = name of a manufacturer: it is a correct word, and the bill of materials reports when the symbol has one brand and the Manufacturer field another. correct = right word, never to be reported. preferred = suggested first when several corrections are possible. phrase = wrong text to be corrected. synonyms = different words for the same thing: warns if you use more than one in the diagram
+la parola, una per riga. Per frase, la scritta sbagliata. Per sinonimi, tutte le parole separate da |, es. LIBERO | RISERVA | SCORTA;the word, one per row. For phrase, the wrong text. For synonyms, all the words separated by |, e.g. FREE | SPARE | RESERVE
+solo per il tipo frase: la scritta giusta, es. INTERFACCIE diventa INTERFACCE. Per gli altri tipi resta vuota;only for the phrase type: the right text. Leave it empty for the other types
+"Le parole accettate con il pulsante ""È giusta"" non vanno qui: finiscono da sole in parole_personali.txt.";"The words accepted with the ""It is correct"" button do not go here: they are stored in parole_personali.txt."
+A cosa serve: dice quanta corrente porta ogni sezione di filo. Il controllo segnala le protezioni più grandi della portata del filo che proteggono e non propone taglie superiori.;What it is for: says how much current each wire cross-section carries. The check reports protections larger than the capacity of the wire they protect and does not suggest higher ratings.
+Valori indicativi: dipendono da posa, temperatura e raggruppamento. Verificali con la norma.;Indicative values: they depend on installation method, temperature and grouping. Verify them against the standard.
+sezione del filo, una riga per ogni sezione, es. 2,5. Le sezioni che non ci sono non vengono controllate;wire cross-section, one row each, e.g. 2,5. Missing cross-sections are not checked
+corrente massima del filo in ampere, es. 18,3;maximum current of the wire in amperes, e.g. 18,3
+per te, es. norma, tipo di posa e temperatura;for you, e.g. standard, installation method and temperature
+A cosa serve: dice quale campo di taratura deve avere il salvamotore o la termica di ogni motore. Il controllo legge i kW scritti vicino al motore, cerca la riga giusta e segnala se la taratura sullo schema è diversa di oltre il 10%.;What it is for: says which setting range the motor circuit breaker or overload relay of each motor must have. The check reads the kW written near the motor, looks for the right row and reports when the setting on the diagram differs by more than 10%.
+Quale riga viene usata: quella con i kW uguali o subito sopra quelli del motore. Se la riga più vicina è troppo più grande non propone niente (vedi salto_massimo_tabella_motori nelle Impostazioni).;Which row is used: the one with the kW equal to or just above those of the motor. If the nearest row is much larger nothing is suggested (see salto_massimo_tabella_motori in the Settings).
+potenza del motore. Una riga per ogni potenza, es. 0,75;motor power. One row per power, e.g. 0,75
+inizio del campo di taratura, es. 1,8;start of the setting range, e.g. 1,8
+fine del campo di taratura, es. 2,5. Per i motori piccoli è anche la corrente contata nel carico sulle fasi;end of the setting range, e.g. 2,5. For small motors it is also the current counted in the load on the phases
+diretto oppure stella-triangolo. Le righe stella-triangolo sono solo un promemoria: dallo schema non si riconosce l'avviamento, quindi non vengono proposte;direct or star-delta. The star-delta rows are only a reminder: the starting method cannot be recognised from the diagram, so they are not suggested
+di solito vuota. Se la compili, es. VIBRATOR, la riga vale solo per i motori che hanno quella scritta accanto sullo schema;usually empty. If you fill it in, e.g. VIBRATOR, the row applies only to motors with that text next to them on the diagram
+per te, es. da quale catalogo viene il valore;for you, e.g. which catalogue the value comes from
+"A cosa serve: le regole del tuo standard per le sigle, es. le sonde di temperatura si siglano BT. Si controllano solo con la casella ""standard aziendale"" nella scheda Controllo. Se la tabella è vuota non si controlla niente.";"What it is for: the rules of your standard for labels, e.g. temperature sensors are labelled BT. They are checked only with the ""company standard"" box in the Check tab. If the table is empty nothing is checked."
+un pezzo del nome del simbolo nella libreria di QET, cartella compresa, es. temperature. Più possibilità si separano con |;a piece of the symbol name in the QET library, folder included, e.g. temperature. Separate alternatives with |
+vale solo per i simboli con almeno questi morsetti, es. 8. Vuoto = tutti;applies only to symbols with at least this many terminals, e.g. 8. Empty = all
+inizia con oppure contiene: come deve essere la sigla;starts with or contains: how the label must be
+le lettere richieste, es. BT;the required letters, e.g. BT
+la frase che leggi nella segnalazione, es. le sonde di temperatura si siglano BT;the sentence shown in the finding, e.g. temperature sensors are labelled BT
+Volt tra le fasi, es. 400. Serve a calcolare le correnti nella scheda Motori e carichi;Volts between phases, e.g. 400. Used to calculate the currents in the Motors and loads tab
+Volt tra fase e neutro, es. 230. Serve per i carichi monofase;Volts between phase and neutral, e.g. 230. Used for single-phase loads
+Fattore di potenza, da 0 a 1, es. 0,85. Serve a passare dai kW agli ampere;Power factor, from 0 to 1, e.g. 0,85. Used to go from kW to amperes
+Rendimento degli alimentatori 24 V, da 0 a 1, es. 0,9. Serve a stimare quanto assorbono dalla rete;Efficiency of 24 V power supplies, from 0 to 1, e.g. 0,9. Used to estimate what they draw from the mains
+I motori trifase sotto questi kW contano nel carico il Max A della tabella Termiche, gli altri la corrente calcolata;Three-phase motors below these kW count in the load as the Max A of the Overload relays table, the others as the calculated current
+Ampere per ogni kW di un motore trifase, stima veloce (circa 2 a 400 V). Usata per le protezioni quando manca la riga in tabella;Amperes per kW of a three-phase motor, quick estimate (about 2 at 400 V). Used for protections when the table has no matching row
+Come sopra, per i carichi monofase;As above, for single-phase loads
+Riserva in percento aggiunta alla corrente totale per proporre la taglia del generale, es. 25;Reserve in percent added to the total current to suggest the rating of the main protection, e.g. 25
+Avvisa se una fase si scosta dalla media delle tre più di questo percento, es. 10;Warns if a phase differs from the average of the three by more than this percentage, e.g. 10
+Quanto può essere più grande la riga della tabella Termiche rispetto al motore, es. 1,6 = fino al 60% in più. Oltre, la riga non viene proposta;How much larger than the motor the row of the Overload relays table can be, e.g. 1,6 = up to 60% more. Beyond that the row is not suggested
+Avvisa se i kW dell'inverter diviso i kW del motore arrivano a questo valore, es. 1,5;Warns if the kW of the inverter divided by the kW of the motor reach this value, e.g. 1,5
+Quanti contatti ausiliari può avere un teleruttore: oltre avvisa, es. 4;How many auxiliary contacts a contactor can have: warns beyond that, e.g. 4
+Le taglie di fusibili e interruttori che si possono proporre, in ampere, separate da uno spazio;The fuse and circuit breaker ratings that can be suggested, in amperes, separated by a space
+I numeri di filo che si ripetono in tutto lo schema senza frecce di rimando, separati da uno spazio. * = qualunque seguito, es. +* vale per +1 e +24V;The wire numbers repeated all over the diagram without reference arrows, separated by a space. * = anything after, e.g. +* stands for +1 and +24V
+Pagine PLC: il numero di filo del positivo di alimentazione, dove la tabella Moduli PLC ha il segno +;PLC pages: the wire number of the positive supply, where the PLC modules table has the + sign
+Pagine PLC: il numero di filo del negativo di alimentazione, dove la tabella Moduli PLC ha il segno -;PLC pages: the wire number of the negative supply, where the PLC modules table has the - sign
+Pagine PLC: il numero di filo che alimenta i contatti in ingresso, se lasci vuoto il Comune del canale;PLC pages: the wire number feeding the input contacts, if you leave the Common of the channel empty
+Pagine PLC: il numero di filo di ritorno degli utilizzatori in uscita, se lasci vuoto il Comune del canale;PLC pages: the return wire number of the output loads, if you leave the Common of the channel empty
+Morsettiere: le posizioni dentro il quadro, che stanno sopra quando la scelta è automatica e la morsettiera non ha una posizione. Senza il +, separate da uno spazio. Q1 = solo Q1, Q* = tutte quelle che iniziano per Q;Terminal strips: the locations inside the panel, which are on top when the choice is automatic and the terminal strip has no location. Without the +, separated by a space. Q1 = only Q1, Q* = all those starting with Q
+Sigle usate due volte o mancanti;Labels used twice or missing
+Frecce di rimando, contatti e bobine non collegati;Reference arrows, contacts and coils not linked
+Morsetti dei simboli rimasti senza filo;Symbol terminals left without a wire
+Fili senza numero o con numeri diversi sullo stesso collegamento;Wires without number or with different numbers on the same connection
+Differenze tra i morsetti nello schema e il disegno delle morsettiere;Differences between the terminals in the diagram and the drawing of the terminal strips
+Indirizzi PLC usati due volte, ingressi e uscite scambiati;PLC addresses used twice, inputs and outputs swapped
+Fusibili e termiche confrontati con fili, carico e tabelle;Fuses and overload relays compared with wires, load and tables
+Due protezioni della stessa taglia una dopo l'altra;Two protections of the same rating one after the other
+Motori con protezione, comando o cavo mancanti e fasi squilibrate;Motors with missing protection, control or cable and unbalanced phases
+Inverter più piccoli del motore o troppo grandi;Inverters smaller than the motor or too large
+Interblocchi, troppi contatti ausiliari, retroazione delle sicurezze;Interlocks, too many auxiliary contacts, safety feedback
+Salvamotori senza il contatto ausiliario collegato;Motor circuit breakers without the auxiliary contact linked
+Fusibile sul conduttore di neutro;Fuse on the neutral conductor
+Positivi diversi sulla stessa pulsantiera;Different positives on the same push-button panel
+Codici, marche e quantità mancanti o in contrasto;Part numbers, brands and quantities missing or in conflict
+Errori di battitura nei testi;Typing errors in the texts
+Unità, accenti, frasi sbagliate, termini diversi per la stessa cosa, testi doppi;Units, accents, wrong phrases, different terms for the same thing, duplicate texts
+Pagine vuote, titoli, simboli sovrapposti, campi della copertina non compilati;Empty pages, titles, overlapping symbols, cover fields not filled in
+Dati del cartiglio e numeri di pagina;Title block data and page numbers
+e altri {1};and {1} more
+{1} e altri {2};{1} and {2} more
+{1} e altre;{1} and more
+libero;free
+scorta;spare
+SCORTA;SPARE
+numeri diversi sullo stesso morsetto;different numbers on the same terminal
+nel disegno, ma senza filo;in the drawing, but without wire
+non è nel disegno;not in the drawing
+due lati esterni;both sides external
+due lati interni;both sides internal
+{1}, due lati esterni;{1t}, both sides external
+{1}, due lati interni;{1t}, both sides internal
+{1} (da {2});{1} (from {2})
+{1}: {2} morsetti singoli e {3} doppi, {4} punti nello schema.;{1}: {2} single and {3} double terminals, {4} points in the diagram.
+Ordine iniziale preso dal disegno di pag. {1}.;Initial order taken from the drawing on p. {1}.
+Non ha un disegno nello schema.;It has no drawing in the diagram.
+{1}: {2} morsetti singoli e {3} doppi, {4} punti nello schema. Ordine iniziale preso dal disegno di pag. {5}.;{1}: {2} single and {3} double terminals, {4} points in the diagram. Initial order taken from the drawing on p. {5}.
+{1}: {2} morsetti singoli e {3} doppi, {4} punti nello schema. Ordine iniziale preso dal disegno di pag. {5}. Fili passati a un'altra morsettiera: {6}.;{1}: {2} single and {3} double terminals, {4} points in the diagram. Initial order taken from the drawing on p. {5}. Wires moved to another terminal strip: {6}.
+Fili passati a un'altra morsettiera: {1}.;Wires moved to another terminal strip: {1}.
+Sopra;Top
+Sotto;Bottom
+Filo;Wire
+Trascina per spostare;Drag to move
+dop.;dbl.
+sing.;sgl.
+Sposta su;Move up
+Sposta giù;Move down
+Trasforma in singolo;Make single
+Trasforma in doppio;Make double
+Togli morsetto vuoto;Remove empty terminal
+Sopra: {1}. Sotto: {2}.;Top: {1t}. Bottom: {2t}.
+nessuna;none
+Nessun componente ha il campo Posizione compilato: i lati restano come nello schema, tranne i motori che vanno in campo.;No component has the Location field filled in: the sides stay as in the diagram, except motors, which go to the field.
+automatica;automatic
+automatica: {1};automatic: {1}
+Scrive {1} in Dati, Impostazioni, voce posizioni_quadro. Adesso: {2};Writes {1} in Data, Settings, item posizioni_quadro. Now: {2t}
+Inserisci {1} nello schema;Insert {1} in the diagram
+Inserisci (SENZA NOME) nello schema;Insert (NO NAME) in the diagram
+Applica solo il filo spostato;Apply the moved wire only
+Applica solo i {1} fili spostati;Apply only the {1} moved wires
+Scegli una morsettiera con un nome.;Choose a terminal strip with a name.
+Morsettiera;Terminal strip
+Morsetto;Terminal
+Piano;Level
+Punto nello schema;Point in the diagram
+Lato alto;Top side
+Lato basso;Bottom side
+doppio;double
+singolo;single
+{1}, pag. {2};{1t}, p. {2}
+rimando non collegato;unlinked cross-reference
+morsetto senza nome ({1});terminal without name ({1})
+Aggiornata la copia {1}: {2}. Segnalazioni: errori da {3} a {4}, da verificare da {5} a {6}.;Updated the copy {1}: {2l}. Findings: errors from {3} to {4}, to verify from {5} to {6}.
+Aggiornata la copia {1}: {2}. Le trovi qui: {3}. Segnalazioni: errori da {4} a {5}, da verificare da {6} a {7}.;Updated the copy {1}: {2l}. You find them here: {3l}. Findings: errors from {4} to {5}, to verify from {6} to {7}.
+{1n} filo spostato;{1} wire moved
+{1n} fili spostati;{1} wires moved
+{1n} pagina di morsettiera inserita in fondo allo schema;{1} terminal strip page inserted at the end of the diagram
+{1n} pagine di morsettiera inserite in fondo allo schema;{1} terminal strip pages inserted at the end of the diagram
+tolte le pagine di prima;previous pages removed
+Rimessa la versione precedente di {1}. Premi ancora per tornare indietro.;Restored the previous version of {1}. Press again to go back.
+"Si riparte dall'originale. La copia di prima si recupera con ""Annulla ultima modifica"".";"Starting again from the original. The previous copy can be recovered with ""Undo last change""."
+non c'è una versione precedente;there is no previous version
+lo schema è cambiato nel frattempo (l'hai salvato in QET?): ricarica questa pagina e riprova;the diagram has changed in the meantime (did you save it in QET?): reload this page and try again
+nessuna modifica scelta;no change chosen
+due correzioni diverse sullo stesso testo: applicale una alla volta;two different corrections on the same text: apply them one at a time
+due correzioni scelte toccano la stessa parola: togline una;two of the chosen corrections touch the same word: remove one
+campo sconosciuto: {1};unknown field: {1}
+verifica delle pagine nuove fallita, copia non scritta;verification of the new pages failed, copy not written
+verifica delle pagine PLC fallita, copia non scritta;verification of the PLC pages failed, copy not written
+verifica dei rimandi delle pagine PLC fallita, copia non scritta;verification of the PLC page cross-references failed, copy not written
+verifica fallita: struttura cambiata, copia non scritta;verification failed: structure changed, copy not written
+verifica fallita su <{1}>, copia non scritta;verification failed on <{1}>, copy not written
+verifica fallita: elementi in più, copia non scritta;verification failed: extra elements, copy not written
+Cambia i parametri dello schema: uno per uno in Excel, oppure lo stesso valore su molti elementi qui sotto. In Excel si scrive nelle colonne con il titolo blu.;Change the parameters of the diagram: one by one in Excel, or the same value on many items below. In Excel write in the columns with a blue title.
+Applica allo schema;Apply to the diagram
+Lo stesso valore su molti elementi;The same value on many items
+Una riga = una modifica. Simboli, morsetti e percorso dei fili restano dove sono.;One row = one change. Symbols, terminals and wire routes stay where they are.
++ Altra modifica;+ Another change
+Cosa non si può cambiare da qui;What cannot be changed from here
+I numeri di pagina e linea che QET scrive da solo sotto contatti e bobine: hanno una grandezza fissa dentro QET. Le scritte che fanno parte del disegno del simbolo (es. 1/L1 su certi contatti): si cambiano nell'editor dei simboli. Il programma non controlla se i testi ingranditi si toccano tra loro: guarda la copia in QET.;The page and line numbers that QET writes by itself under contacts and coils: their size is fixed inside QET. The texts that are part of the symbol drawing (e.g. 1/L1 on some contacts): change them in the symbol editor. The program does not check whether enlarged texts touch each other: look at the copy in QET.
+Parametro;Parameter
+Nuovo valore;New value
+Togli;Remove
+Solo su alcuni;Only on some
+tutte, es. 3, 5-8;all, e.g. 3, 5-8
+Sigle;Labels
+Simbolo;Symbol
+tutti, es. fusibile;all, e.g. fuse
+Dove adesso è;Where it is now
+qualsiasi valore;any value
+Numeri dei fili;Wire numbers
+tutti, es. L1, 24*;all, e.g. L1, 24*
+tutte, es. KM, FU3;all, e.g. KM, FU3
+"6 = tutti a 6 punti; +1 o -1; +20% o -10%";"6 = all at 6 points; +1 or -1; +20% or -10%"
+pixel: 10 = un passo di griglia, col meno a sinistra;pixels: 10 = one grid step, with minus to the left
+pixel: 10 = un passo di griglia, col meno in alto;pixels: 10 = one grid step, with minus upwards
+es. Liberation Sans;e.g. Liberation Sans
+es. rosso, blu, #ff0000;e.g. red, blue, #ff0000
+1 = normale;1 = normal
+sì oppure no;yes or no
+giorno/mese/anno, oppure oggi;day/month/year, or today
+es. 1,5;e.g. 1,5
+"Scrivi ""vuoto"" per cancellare";"Write ""empty"" to clear it"
+Adesso: {1};Now: {1l}
+Adesso: nessuno;Now: none
+{1}. Adesso: {2};{1t}. Now: {2l}
+{1}. Adesso: nessuno;{1t}. Now: none
+vuoto ({1});empty ({1})
+sì ({1});yes ({1})
+nero ({1});black ({1})
+Modifiche: {1}.;Changes: {1}.
+Qui sotto le prime {1}.;The first {1} are below.
+Controllale qui sotto.;Check them below.
+Modifiche: {1}. ({2}, salvata alle {3});Changes: {1}. ({2}, saved at {3})
+Modifiche: {1}. Qui sotto le prime {2}. ({3}, salvata alle {4});Changes: {1}. The first {2} are below. ({3}, saved at {4})
+Nessuna modifica trovata: hai salvato la tabella? ({1}, salvata alle {2});No change found: did you save the table? ({1}, saved at {2})
+Nessuna modifica trovata: hai salvato la tabella in Excel? ({1}, salvata alle {2});No change found: did you save the table in Excel? ({1}, saved at {2})
+Elemento;Item
+Cosa cambia;What changes
+Foglio;Sheet
+Leggo...;Reading...
+Niente da applicare finché non correggi questi punti nella tabella:;Nothing to apply until you correct these points in the table:
+Fili;Wires
+Testi;Texts
+Sigle dei simboli;Symbol labels
+Numeri dei morsetti;Terminal numbers
+Indirizzi PLC;PLC addresses
+Taglie e potenze (A, kW, V...);Ratings and powers (A, kW, V...)
+Dati dei simboli (codice, descrizione...);Symbol data (part number, description...)
+Rimandi tra pagine;Page cross-references
+Altre scritte dei simboli;Other symbol texts
+Testi liberi;Free texts
+Testo libero;Free text
+Dati dei componenti;Component data
+Cartiglio delle pagine;Page title block
+Tutti i testi dei simboli;All symbol texts
+Tutti i testi dello schema;All texts of the diagram
+Dimensione;Size
+Carattere;Font
+Sposta a destra;Move right
+Sposta in basso;Move down
+Dimensione del testo;Text size
+Sezione del filo;Wire cross-section
+Colore del filo;Wire colour
+Funzione;Function
+Tensione / Protocollo;Voltage / Protocol
+Colore;Colour
+Dimensione del tratto;Line width
+Colore del testo;Text colour
+Testo visibile (sì/no);Text visible (yes/no)
+Commento;Comment
+Installazione (=);Installation (=)
+Posizione (+);Location (+)
+Titolo;Title
+Autore;Author
+Data;Date
+Indice della revisione;Revision index
+File;File
+Numero del comando;Order number
+Numero interno;Internal number
+Unità;Unit
+Blocco ausiliario {1};Auxiliary block {1}
+{1} ausiliario {2};{1t} auxiliary {2}
+Posizione X;Position X
+Posizione Y;Position Y
+Rotazione;Rotation
+Pagina;Page
+Da;From
+A;To
+sì;yes
+no;no
+nero;black
+bianco;white
+rosso;red
+blu;blue
+azzurro;light blue
+verde;green
+giallo;yellow
+arancione;orange
+marrone;brown
+grigio;grey
+viola;purple
+rosa;pink
+oggi;today
+{1}: da {2} a {3};{1t}: from {2t} to {3t}
+da {1} a {2} punti;from {1} to {2} points
+da {1} a {2} punti, carattere {3};from {1} to {2} points, font {3}
+carattere {1};font {1}
+formato;format
+spostato;moved
+senza numero;no number
+filo {1};wire {1t}
+pagina {1};page {1}
+"testo ""{1}""";"text ""{1}"""
+la pagina {1} non c'è;there is no page {1}
+grandezza non valida: {1}. Scrivi per esempio 6, +1, -1, +20% oppure -10%;invalid size: {1}. Write for example 6, +1, -1, +20% or -10%
+un testo da {1} punti diventerebbe di {2}: il minimo è 1, il massimo {3};a text of {1} points would become {2}: the minimum is 1, the maximum {3}
+spostamento a destra non valido: {1};invalid move to the right: {1}
+spostamento in basso non valido: {1};invalid move down: {1}
+questo parametro non può essere vuoto;this parameter cannot be empty
+colore non valido: {1}. Scrivi {2} oppure un codice come #ff0000;invalid colour: {1}. Write {2l} or a code like #ff0000
+scrivi sì oppure no;write yes or no
+"spessore non valido: {1}. Scrivi un numero da 0,2 a 10; quello normale è 1";"invalid width: {1}. Write a number from 0.2 to 10; the normal one is 1"
+data non valida: {1}. Scrivi giorno/mese/anno, oppure oggi;invalid date: {1}. Write day/month/year, or today
+Riga {1}: {2};Row {1}: {2t}
+scegli cosa cambiare;choose what to change
+scegli quali testi;choose which texts
+qui il filtro per sigla o simbolo non vale: lascialo vuoto;the filter by label or symbol does not apply here: leave it empty
+niente da cambiare: non c'è niente con queste scelte, oppure è già così.;nothing to change: nothing matches these choices, or it is already like that.
+"""Ora"" deve essere un numero, per esempio 9";"""Now"" must be a number, for example 9"
+carattere non valido: {1};invalid font: {1}
+nessun testo da cambiare: non ce ne sono con queste scelte, oppure sono già così.;no text to change: none matches these choices, or they are already like that.
+{1n} testi non spostati perché fanno parte di un gruppo di testi: si sposta il gruppo in QET.;{1} texts not moved because they belong to a text group: move the group in QET.
+fili e testi liberi non appartengono a un simbolo, quindi con un filtro sui simboli restano come sono.;wires and free texts do not belong to a symbol, so with a symbol filter they stay as they are.
+per i numeri dei fili si può cambiare solo la grandezza.;for wire numbers only the size can be changed.
+niente da cambiare con queste scelte;nothing to change with these choices
+Aggiornata la copia {1}: {2} modifiche.;Updated the copy {1}: {2} changes.
+Aggiornata la copia {1}: {2} modifiche dalla tabella Excel.;Updated the copy {1}: {2} changes from the Excel table.
+"serve un numero da {1} a {2}, non ""{3}""";"a number from {1} to {2} is needed, not ""{3}"""
+non può essere vuoto;it cannot be empty
+"{1}, riga {2}: nella colonna {3} c'è ""{4}"", ma per quell'ID era ""{5}"". Le righe sono state ordinate senza portarsi dietro tutte le colonne, oppure la cella è stata cambiata. {6}";"{1t}, row {2}: column {3t} contains ""{4}"", but for that ID it was ""{5}"". The rows were sorted without bringing all the columns along, or the cell was changed. {6t}"
+"Annulla l'ordinamento in Excel (Ctrl+Z) e rifallo scegliendo ""Espandi selezione"", oppure usa le freccette nei titoli.";"Undo the sorting in Excel (Ctrl+Z) and do it again choosing ""Expand the selection"", or use the arrows in the titles."
+Se non puoi più annullare, esporta di nuovo.;If you can no longer undo it, export again.
+{1}, colonna {2}: i valori sono gli stessi di prima ma su righe diverse, come se fosse stata ordinata solo quella colonna. {3};{1t}, column {2t}: the values are the same as before but on different rows, as if only that column had been sorted. {3t}
+Se li hai spostati apposta va bene.;If you moved them on purpose it is fine.
+Il foglio {1} non c'è più: lo salto.;The sheet {1t} is no longer there: skipped.
+Foglio {1}: mancano le colonne {2}: le salto.;Sheet {1t}: columns {2l} are missing: skipped.
+{1}, riga {2}: è una copia di un'altra riga, toglila;{1t}, row {2}: it is a copy of another row, remove it
+{1}, riga {2}, {3}: {4};{1t}, row {2}, {3t}: {4t}
+su questa riga non si può cambiare da qui;it cannot be changed from here on this row
+{1} in {2} ha una sigla automatica in QET: potrebbe tornare com'era quando apri lo schema.;{1} in {2} has an automatic label in QET: it may go back to what it was when you open the diagram.
+... e altri {1} errori;... and {1} more errors
+Righe saltate: {1}. Il loro ID non corrisponde a niente nello schema: righe aggiunte a mano, ID modificato o elemento cancellato.;Rows skipped: {1}. Their ID does not match anything in the diagram: rows added by hand, modified ID or deleted item.
+Righe saltate: {1}. Il loro ID non corrisponde a niente nella scheda PLC: righe aggiunte a mano, ID modificato o elemento cancellato.;Rows skipped: {1}. Their ID does not match anything in the PLC tab: rows added by hand, modified ID or deleted item.
+{1n} valori dello schema sono cambiati dopo l'esportazione e tu non li hai toccati: restano come sono nello schema. Per vederli nella tabella, esporta di nuovo.;{1} values of the diagram have changed since the export and you did not touch them: they stay as they are in the diagram. To see them in the table, export again.
+{1n} valori della scheda PLC sono cambiati dopo l'esportazione e tu non li hai toccati: restano come sono nella scheda PLC. Per vederli nella tabella, esporta di nuovo.;{1} values of the PLC tab have changed since the export and you did not touch them: they stay as they are in the PLC tab. To see them in the table, export again.
+Sola lettura;Read-only
+Questa colonna serve a ritrovare la riga: non si modifica. Scrivi nelle colonne con il titolo blu.;This column is used to find the row again: do not change it. Write in the columns with a blue title.
+la tabella risulta aperta: chiudila in Excel o LibreOffice e riprova. Se è già chiusa (per esempio dopo un blocco del computer), aprila e richiudila una volta;the table appears to be open: close it in Excel or LibreOffice and try again. If it is already closed (for example after a computer crash), open it and close it once
+il file Excel è troppo grande;the Excel file is too large
+{1}, cella {2}: contiene un errore di Excel ({3}). Se volevi scrivere un testo che inizia con + o =, metti prima un apostrofo;{1t}, cell {2}: it contains an Excel error ({3}). If you wanted to write a text starting with + or =, put an apostrophe first
+non riesco a leggere il file: salvalo in formato Excel (.xlsx);cannot read the file: save it in Excel format (.xlsx)
+questo file non è una tabella esportata da qui;this file is not a table exported from here
+Nella tabella ci sono {1} modifiche non ancora applicate. Esportando di nuovo la tabella viene rifatta e si perdono. Continuo?;The table contains {1} changes not applied yet. Exporting again rebuilds the table and they are lost. Continue?
+Nella tabella ci sono dati che non riesco a leggere o a verificare. Esportando di nuovo la tabella viene rifatta e si perdono. Continuo?;The table contains data that cannot be read or verified. Exporting again rebuilds the table and they are lost. Continue?
+Nella tabella Excel ci sono {1} modifiche non ancora lette. Esportando di nuovo viene rifatta e si perdono. Continuo?;The Excel table contains {1} changes not read yet. Exporting again rebuilds it and they are lost. Continue?
+Nella tabella Excel ci sono dati che non riesco a leggere o a verificare. Esportando di nuovo viene rifatta e si perdono. Continuo?;The Excel table contains data that cannot be read or verified. Exporting again rebuilds it and they are lost. Continue?
+"Creata la tabella {1}, accanto allo schema. Modificala, salvala e poi premi ""Importa da Excel"".";"Created the table {1}, next to the diagram. Edit it, save it and then press ""Import from Excel""."
+"la tabella è stata salvata di nuovo dopo la lettura: premi ""Importa da Excel"" e ricontrolla l'elenco";"the table was saved again after it was read: press ""Import from Excel"" and check the list again"
+nella tabella non c'è niente di cambiato;nothing has changed in the table
+non riesco a scrivere la tabella: se è aperta in Excel, chiudila e riprova;cannot write the table: if it is open in Excel, close it and try again
+"la tabella non c'è ancora: premi prima ""Esporta in Excel""";"the table does not exist yet: press ""Export to Excel"" first"
+questa tabella non è l'ultima esportata per questo schema: esportala di nuovo;this table is not the last one exported for this diagram: export it again
+Catalogo dei materiali;Material catalogue
+"Aggiungi i moduli e compila ingressi e uscite, qui o in Excel; poi inserisci le pagine nella copia dello schema. I canali lasciati vuoti diventano RISERVA.";"Add the modules and fill in inputs and outputs, here or in Excel; then insert the pages in the copy of the diagram. Channels left empty become SPARE."
+Inserisci nello schema;Insert in the diagram
+Crea file a parte;Create a separate file
+Per;For
+QET 0.100 (stabile);QET 0.100 (stable)
+QET 0.200 o successivo;QET 0.200 or later
+Elenco delle modifiche importate;List of imported changes
+es. NX-ID5442;e.g. NX-ID5442
++ Aggiungi modulo;+ Add module
+Salva tabella;Save table
+Apri tabella CSV;Open CSV table
+Comune;Common
+Ingressi;Inputs
+Uscite;Outputs
+Ingressi analogici;Analogue inputs
+Uscite analogiche;Analogue outputs
++ Ingressi;+ Inputs
++ Uscite;+ Outputs
++ Ingressi analogici;+ Analogue inputs
++ Uscite analogiche;+ Analogue outputs
+Ingresso;Input
+Uscita;Output
+Ingresso analogico;Analogue input
+Uscita analogica;Analogue output
+{1} (nel tuo catalogo);{1t} (in your catalogue)
+senza sigla {1};no label {1}
+"Nessun modulo: scrivi un codice e premi ""Aggiungi modulo"", oppure apri una tabella.";"No module: write a part number and press ""Add module"", or open a table."
+Togli modulo;Remove module
+Ingressi, dal primo indirizzo;Inputs, from first address
+Uscite, dal primo indirizzo;Outputs, from first address
+Ingressi analogici, dal primo indirizzo;Analogue inputs, from first address
+Uscite analogiche, dal primo indirizzo;Analogue outputs, from first address
+Primo indirizzo, {1};First address, {1t}
+Indirizzo;Address
+Pin;Pin
+riserva;spare
+Descrizione {1};Description {1}
+Apparecchio {1};Device {1}
+Comune {1};Common {1}
+Tolgo {1} con i canali compilati?;Remove {1} with its filled-in channels?
+Incollate {1} righe su {2}: il modulo non ha altri canali.;Pasted {1} rows of {2}: the module has no more channels.
+Hai modifiche non salvate nella tabella PLC. Le perdi?;You have unsaved changes in the PLC table. Discard them?
+Tabella non caricata: {1};Table not loaded: {1}
+Caricata {1}. Modifiche da salvare.;Loaded {1}. Changes to be saved.
+Aggiorno la copia e la controllo...;Updating the copy and checking it...
+Non ho cambiato nulla. Correggi questi punti nella tabella e importala di nuovo:;Nothing was changed. Correct these points in the table and import it again:
+Canale;Channel
+Modulo;Module
+"Modifiche importate: {1}. Sono già nei canali qui sotto: ora premi ""Inserisci nello schema"" oppure ""Salva tabella"". ({2}, salvata alle {3})";"Imported changes: {1}. They are already in the channels below: now press ""Insert in the diagram"" or ""Save table"". ({2}, saved at {3})"
+"Creata la tabella {1}, accanto allo schema. Compila le colonne con il titolo blu, salvala e poi premi ""Importa da Excel"".";"Created the table {1}, next to the diagram. Fill in the columns with a blue title, save it and then press ""Import from Excel""."
+Salvata in {1}.;Saved in {1}.
+canale {1};channel {1}
+Aggiornata la copia {1}: {2} pagine PLC in fondo allo schema ({3} moduli).;Updated the copy {1}: {2} PLC pages at the end of the diagram ({3} modules).
+Sostituite {1} pagine PLC create in precedenza.;Replaced {1} PLC pages created earlier.
+Segnalazioni: errori da {1} a {2}, da verificare da {3} a {4}.;Findings: errors from {1} to {2}, to verify from {3} to {4}.
+Frecce di alimentazione collegate a quelle dello schema: {1}.;Supply arrows linked to those of the diagram: {1}.
+Frecce di rimando da ricollegare, il loro filo non c'è più nelle pagine PLC: {1}.;Reference arrows to be linked again, their wire is no longer in the PLC pages: {1}.
+Non inseriti, perché già disegnati in pagine fatte a mano, modificate o collegate al resto: {1}. Le modifiche alla tabella per questi moduli vanno riportate a mano.;Not inserted, because already drawn on pages made by hand, modified or linked to the rest: {1l}. Table changes for these modules must be copied by hand.
+Sigla già usata da un altro simbolo: {1}.;Label already used by another symbol: {1l}.
+Questi moduli sono già disegnati in pagine fatte a mano, modificate o collegate al resto dello schema: {1}. Non li tocco e non c'è altro da inserire.;These modules are already drawn on pages made by hand, modified or linked to the rest of the diagram: {1l}. They are left alone and there is nothing else to insert.
+Non li tocco e non c'è altro da inserire.;They are left alone and there is nothing else to insert.
+Questi moduli sono già disegnati in pagine fatte a mano, modificate o collegate al resto dello schema: {1}.;These modules are already drawn on pages made by hand, modified or linked to the rest of the diagram: {1l}.
+{1} (pag. {2});{1} (p. {2t})
+Creato {1}: {2} moduli, {3} pagine. Tabella salvata in {4}.;Created {1}: {2} modules, {3} pages. Table saved in {4}.
+Creato {1}: {2} moduli, {3} pagine. Tabella salvata in {4}. Pin da verificare sul manuale: {5}.;Created {1}: {2} modules, {3} pages. Table saved in {4}. Pins to verify in the manual: {5}.
+"indirizzo di partenza non riconosciuto: ""{1}""";"start address not recognised: ""{1}"""
+"{1}: indirizzo di partenza non riconosciuto: ""{2}""";"{1t}: start address not recognised: ""{2}"""
+{1}: {2} pin per {3} canali;{1}: {2} pins for {3} channels
+"{1}: modulo {2}, codice ""{3}"" con tipo {4} non presente in Moduli PLC (moduli_plc.csv)";"{1t}: module {2}, part number ""{3}"" with type {4} is not in PLC modules (moduli_plc.csv)"
+{1}: indirizzo {2} già usato dal modulo {3};{1t}: address {2} already used by module {3}
+{1}: modulo {2} ha due codici diversi;{1t}: module {2} has two different part numbers
+"{1}: canale ""{2}"" inesistente su {3} ({4})";"{1t}: channel ""{2}"" does not exist on {3} ({4})"
+"{1}: canale {2} di {3} già assegnato a ""{4}""";"{1t}: channel {2} of {3} already assigned to ""{4}"""
+riga {1};row {1}
+modulo {1}, {2}, canale {3};module {1}, {2}, channel {3}
+tabella vuota;empty table
+nella tabella mancano le colonne: {1};the table lacks the columns: {1}
+aggiungi almeno un modulo;add at least one module
+modulo {1}: manca la sigla;module {1}: the label is missing
+la sigla {1} è usata su {2} moduli;the label {1} is used on {2} modules
+"il codice ""{1}"" non è nella tabella Moduli PLC: mancano i suoi pin. Si aggiunge dalla scheda Dati, Moduli PLC";"the part number ""{1}"" is not in the PLC modules table: its pins are missing. Add it from the Data tab, PLC modules"
+Esiste già, non lo sovrascrivo:;It already exists, it is not overwritten:
+ERRORI NELLA TABELLA, nessun file creato:;ERRORS IN THE TABLE, no file created:
+Creato {1}: {2} moduli, {3} canali, {4} pagine;Created {1}: {2} modules, {3} channels, {4} pages
+ATTENZIONE, pin da verificare sul manuale:;WARNING, pins to verify in the manual:
+MORSETTIERA {1} - GENERATA;TERMINAL STRIP {1} - GENERATED
+MORSETTIERA {1};TERMINAL STRIP {1}
+RISERVA;SPARE
+RIEPILOGO PLC;PLC SUMMARY
+INGRESSI;INPUTS
+USCITE;OUTPUTS
+INGRESSI ANALOGICI;ANALOGUE INPUTS
+USCITE ANALOGICHE;ANALOGUE OUTPUTS
+ALIMENTAZIONE;SUPPLY
+ALIMENTAZIONE E COMUNI;SUPPLY AND COMMONS
+COPERTINA;COVER
+Pagine PLC;PLC pages
+Copertina creata con nuovo_progetto.py (QET Toolkit). Potenza installata e corrente nominale: se vuote le propone QET Toolkit dai carichi dello schema.;Cover created with nuovo_progetto.py (QET Toolkit). Installed power and rated current: if empty, QET Toolkit suggests them from the loads of the diagram.
+Sigle ripetute;Repeated labels
+Sigle mancanti;Missing labels
+Bobine, contatti e rimandi;Coils, contacts and cross-references
+Morsetti dei simboli senza filo;Symbol terminals without wire
+Fusibili e termiche;Fuses and overload relays
+Motori;Motors
+Teleruttori;Contactors
+Potenziali;Potentials
+Distinta materiali;Bill of materials
+Ortografia;Spelling
+Testi da uniformare;Texts to be harmonised
+Pagine e copertina;Pages and cover
+Copertina;Cover
+Standard aziendale;Company standard
+Dati del progetto;Project data
+Fili non leggibili;Unreadable wires
+{1n} fili hanno un capo che non riesco a ricostruire: non sono stati controllati.;{1} wires have an end that cannot be traced: they were not checked.
+{1} compare {2} volte affiancata: normale se sono più contatti dello stesso apparecchio.;{1} appears {2} times side by side: normal if they are several contacts of the same device.
+{1} è sia su una bobina sia su un simbolo semplice: se il secondo è un suo contatto, va usato un simbolo di contatto collegabile, altrimenti il rimando non esiste.;{1} is both on a coil and on a simple symbol: if the second is one of its contacts, a linkable contact symbol must be used, otherwise there is no cross-reference.
+{1} è usata su {2} simboli diversi: {3}.;{1} is used on {2} different symbols: {3}.
+{1} senza sigla: se è il secondo contatto di {2}, dagli la stessa sigla.;{1} without label: if it is the second contact of {2}, give it the same label.
+{1}: stessa sigla del contatto vicino;{1}: same label as the nearby contact
+{1} senza sigla.;{1} without label.
+{1}: scrivi la sigla;{1}: write the label
+{1n} morsetto senza il nome della morsettiera.;{1} terminal without the name of the terminal strip.
+{1n} morsetti senza il nome della morsettiera.;{1} terminals without the name of the terminal strip.
+{1} è collegato a un simbolo che non esiste più.;{1} is linked to a symbol that no longer exists.
+Canale PLC senza il suo modulo ({1}).;PLC channel without its module ({1}).
+Lampada non collegata ({1}): se fa parte di un pulsante luminoso collegala al pulsante, altrimenti va bene così.;"Lamp not linked ({1}): if it is part of an illuminated push-button link it to the push-button, otherwise it is fine as it is."
+Contatto non collegato a nessuna bobina ({1}).;Contact not linked to any coil ({1}).
+Freccia di rimando pagina non collegata (filo {1}).;Page reference arrow not linked (wire {1t}).
+nessuno;none
+Bobina {1} senza nessun contatto collegato.;Coil {1} without any linked contact.
+Simboli a contatto ma senza filo tra loro: {1}.;Symbols touching but without a wire between them: {1t}.
+{1} morsetto {2} in {3};{1} terminal {2} in {3}
+{1} / {2};{1t} / {2t}
+senza nome;no name
+{1}: nessun filo collegato.;{1}: no wire connected.
+{1}: {2} morsetti su {3} liberi.;{1}: {2} terminals of {3} free.
+{1}: {2} morsetti su {3} liberi ({4}).;{1}: {2} terminals of {3} free ({4}).
+{1}: {2} morsetti su {3} senza filo.;{1}: {2} terminals of {3} without wire.
+{1}: {2} morsetti su {3} senza filo ({4}).;{1}: {2} terminals of {3} without wire ({4}).
+{1n} canale di riserva: {2}.;{1} spare channel: {2}.
+{1n} canali di riserva: {2}.;{1} spare channels: {2t}.
+Morsettiera {1}: {2} morsetti con filo da un solo lato.;Terminal strip {1t}: {2} terminals with a wire on one side only.
+Filo senza numero tra {1} e {2}.;Wire without number between {1t} and {2t}.
+Stesso punto elettrico con numeri diversi: {1}.;Same electrical point with different numbers: {1}.
+Il numero cambia passando da un morsetto o da un rimando pagina: {1}.;The number changes across a terminal or a page reference: {1}.
+Il numero {1} è usato in {2} punti che nello schema non risultano collegati tra loro.;The number {1} is used in {2} points that are not connected to each other in the diagram.
+{1n} fili;{1} wires
+Toglie lo spazio in fondo;Removes the trailing space
+Numeri con uno spazio di troppo in fondo: {1}.;Numbers with a trailing space: {1}.
+Il filo {1} passa da {2}, ma nel disegno di {3} (pag. {4}) non c'è.;Wire {1} goes through {2}, but it is not in the drawing of {3} (p. {4}).
+Il filo {1} passa da {2}, ma nel disegno di {3} (pag. {4}) non c'è: è disegnato in {5}.;Wire {1} goes through {2}, but it is not in the drawing of {3} (p. {4}): it is drawn in {5}.
+{1} è disegnato in {2}, ma nello schema passa da {3}.;{1} is drawn in {2}, but in the diagram it goes through {3}.
+{1} è disegnato in {2}, ma nello schema nessun filo {3} passa da una morsettiera.;{1} is drawn in {2}, but in the diagram no wire {3} goes through a terminal strip.
+In {1} questi numeri compaiono su più morsetti: {2}. Normale se sono ponticellati.;In {1} these numbers appear on several terminals: {2}. Normal if they are bridged.
+Morsetto del filo {1}: {2} lo disegna a pag. {3};Terminal of wire {1}: {2} draws it on p. {3}
+La morsettiera {1} è usata nello schema ma non è disegnata.;Terminal strip {1} is used in the diagram but it is not drawn.
+L'indirizzo {1} è usato {2} volte.;The address {1} is used {2} times.
+"Scheda con uscite {1}-{2} ma con la scritta da ingressi ""{3}"".";"Card with outputs {1}-{2} but with the input text ""{3}""."
+Scritta della scheda di uscita;Text of the output card
+Il campo {1} non è uguale su tutte le pagine: {2}.;The field {1t} is not the same on all pages: {2}.
+impianto;installation
+nome file;file name
+autore;author
+revisione;revision
+cartiglio;title block
+proprietà progetto;project properties
+pagine nuove;new pages
+progetto;project
+"Una pagina nuova nascerebbe con {1} ""{2}"", mentre le pagine hanno ""{3}"".";"A new page would start with {1t} ""{2}"", while the pages have ""{3}""."
+Campo {1} delle pagine nuove;Field {1t} of new pages
+Il numero di pagina {1} è usato {2} volte.;The page number {1} is used {2} times.
+titolo pag. {1};title p. {1}
+{1}: manca la taglia, non posso verificarla.;{1}: the rating is missing, it cannot be verified.
+{1}: {2} A su fili da {3} mm² ({4}): portata indicativa {5} A. Vanno verificati la posa e il raggruppamento.;{1}: {2} A on {3} mm² wires ({4t}): indicative capacity {5} A. Installation method and grouping must be verified.
+campo del filo;wire field
+{1}: {2} A a monte di {3} che è da {4} A.;{1}: {2} A upstream of {3}, which is rated {4} A.
+{1}: {2} A, ma a valle c'è {3} da {4} A: la selettività non è garantita, e quello a valle di solito si può togliere.;{1}: {2} A, but downstream there is {3}, {4} A: selectivity is not guaranteed, and the downstream one can usually be removed.
+{1}: {2} è troppo piccola per il carico a valle: {3} kW, circa {4} A stimati.;{1}: {2} is too small for the downstream load: {3} kW, about {4} A estimated.
+{1}: Campo di taratura {2} troppo alto per il carico a valle: {3} kW, circa {4} A stimati.;{1}: setting range {2} too high for the downstream load: {3} kW, about {4} A estimated.
+{1}: {2}, ma la tua tabella per {3} indica {4}.;{1}: {2}, but your table for {3t} says {4}.
+motore da {1} kW;{1} kW motor
+motore da {1} kW con la scritta {2};{1} kW motor with the text {2}
+inverter da {1} kW;{1} kW inverter
+alimentatore {1} V / 24 V da {2} A;{1} V / 24 V power supply, {2} A
+{1}: scrivi la taglia giusta;{1}: write the right rating
+Scegli il campo che contiene la corrente di targa del motore;Choose the range that contains the rated current of the motor
+"Fino a {1} A con i fili e gli apparecchi letti, oppure lascia la taglia e aumenta la sezione; controlla anche spunto e manuale";"Up to {1} A with the wires and devices read, or keep the rating and increase the cross-section; also check inrush and manual"
+"Da {1} A in su per la corrente stimata; controlla anche spunto e manuale";"From {1} A upwards for the estimated current; also check inrush and manual"
+Nessuna taglia rispetta insieme carico e fili: rivedi la sezione;No rating suits both load and wires: review the cross-section
+"Valore della tua tabella per {1}; controlla anche spunto, manuale e sezione dei fili";"Value from your table for {1t}; also check inrush, manual and wire cross-section"
+Calcolato dai carichi letti nello schema: correggilo se serve;Calculated from the loads read in the diagram: correct it if needed
+Calcolato dai carichi letti nello schema (mancano {1} carichi senza potenza scritta): correggilo se serve;Calculated from the loads read in the diagram ({1} loads without written power are missing): correct it if needed
+La fase cambia nome attraversando {1}: entra {2} ed esce {3}.;The phase changes name across {1}: {2} goes in and {3} comes out.
+{1}: non riesco a risalire all'alimentazione. Controlla i fili e i rimandi.;{1}: the supply cannot be traced. Check the wires and the cross-references.
+{1}: risalendo i fili non trovo nessuna protezione.;{1}: no protection found following the wires upstream.
+{1}: tra la protezione e il motore non trovo né un teleruttore né un inverter.;{1}: neither a contactor nor an inverter found between the protection and the motor.
+{1}: a monte c'è solo una protezione a taglia fissa ({2} da {3} A). Senza inverter serve una termica o un salvamotore.;{1}: upstream there is only a fixed-rating protection ({2}, {3} A). Without an inverter an overload relay or a motor circuit breaker is needed.
+{1}: potenza non scritta, il motore resta fuori dai calcoli.;{1}: power not written, the motor is left out of the calculations.
+{1} da {2} A è sotto la corrente stimata della fase più carica ({3} A), con tutto acceso.;{1}, {2} A, is below the estimated current of the most loaded phase ({3} A), with everything on.
+{1} da {2} A lascia meno del {3}% di riserva sulla corrente stimata ({4} A).;{1}, {2} A, leaves less than {3}% reserve on the estimated current ({4} A).
+Fasi squilibrate: {1}% (L1 {2} A, L2 {3} A, L3 {4} A).;Unbalanced phases: {1}% (L1 {2} A, L2 {3} A, L3 {4} A).
+Fasi squilibrate: {1}% (L1 {2} A, L2 {3} A, L3 {4} A). Spostando {5} da {6} a {7} scende al {8}%.;Unbalanced phases: {1}% (L1 {2} A, L2 {3} A, L3 {4} A). Moving {5} from {6} to {7} brings it down to {8}%.
+"""{1}"": va scritto ""{2}"".";"""{1}"": it should be written ""{2}""."
+"""{1}"": l'unità si scrive kW.";"""{1}"": the unit is written kW."
+"""{1}"": con l'accento è ""{2}"".";"""{1}"": with the accent it is ""{2}""."
+Termini diversi forse per la stessa cosa: {1}.;Different terms, maybe for the same thing: {1}.
+"""{1}"" è scritto due volte nello stesso punto.";"""{1}"" is written twice in the same place."
+Pagina vuota ({1}).;Empty page ({1t}).
+Titolo mancante.;Missing title.
+Stesso titolo su {1} pagine: {2}.;Same title on {1} pages: {2}.
+{1n} simboli identici uno sopra l'altro: {2}.;{1} identical symbols on top of each other: {2}.
+In copertina manca: {1}.;Missing on the cover: {1}.
+In copertina manca: {1}. I carichi letti sommano {2} kW.;Missing on the cover: {1}. The loads read add up to {2} kW.
+In copertina manca: {1}. I carichi letti sommano {2} kW (mancano {3} carichi senza potenza scritta).;Missing on the cover: {1}. The loads read add up to {2} kW ({3} loads without written power are missing).
+In copertina manca: {1}. Stima sulla fase più carica: {2} A.;Missing on the cover: {1}. Estimate on the most loaded phase: {2} A.
+In copertina manca: {1}. Stima sulla fase più carica: {2} A (mancano {3} carichi senza potenza scritta).;Missing on the cover: {1}. Estimate on the most loaded phase: {2} A ({3} loads without written power are missing).
+{1} e {2} portano le fasi allo stesso modo allo stesso carico: se sono i due sensi di marcia, l'inversione non funziona.;{1} and {2} feed the phases in the same way to the same load: if they are the two directions of rotation, the reversal does not work.
+Inversione {1}/{2}: in serie alla bobina di {3} manca il contatto NC di {4}. Se si eccitano insieme fanno corto tra le fasi.;Reversing pair {1}/{2}: the NC contact of {4} is missing in series with the coil of {3}. If both energise they short-circuit the phases.
+{1} usa {2} contatti ausiliari: verifica che il blocco ausiliario li abbia.;{1} uses {2} auxiliary contacts: verify that the auxiliary block has them.
+{1} è comandato nella pagina della centralina di sicurezza ma non ha un contatto NC di retroazione: un contatto saldato non verrebbe rilevato.;{1} is controlled on the safety relay page but has no NC feedback contact: a welded contact would not be detected.
+{1} è un salvamotore senza contatto ausiliario collegato: servono il NC in ingresso al PLC e il NO che toglie il comando.;{1} is a motor circuit breaker without a linked auxiliary contact: the NC to a PLC input and the NO that removes the control are needed.
+{1} ha un fusibile sul neutro: meglio un 1P+N con neutro solo sezionato.;{1} has a fuse on the neutral: a 1P+N with a neutral that is only isolated is better.
+{1} è da {2} kW ma il motore collegato è da {3} kW: verifica la targa e la corrente motore impostata nei parametri.;{1} is rated {2} kW but the connected motor is {3} kW: verify the nameplate and the motor current set in the parameters.
+{1} è da {2} kW ma il motore collegato è da {3} kW.;{1} is rated {2} kW but the connected motor is {3} kW.
+Sulla pulsantiera {1} ci sono positivi diversi: {2}. Meglio non mischiarli.;Push-button panel {1} has different positives: {2}. Better not to mix them.
+Ordine delle pagine diverso dallo standard: {1}.;Page order different from the standard: {1}.
+Controllo ortografico saltato: manca dizionario_it_en.txt.gz accanto al programma.;Spelling check skipped: dizionario_it_en.txt.gz is missing next to the program.
+"""{1}"": forse ""{2}""?";"""{1}"": maybe ""{2}""?"
+"""{1}"" non è nel dizionario.";"""{1}"" is not in the dictionary."
+{1n} componenti su {2} non hanno il numero dell'articolo: nella tabella di QET risultano vuoti. Si compilano nella scheda Distinta.;{1} components of {2} have no article number: they are empty in the QET table. Fill them in from the Bill of materials tab.
+"{1}: il codice {2} nel catalogo è ""{3}"", ma il simbolo è ""{4}"".";"{1}: part number {2} is ""{3}"" in the catalogue, but the symbol is ""{4}""."
+{1}: il codice {2} nel catalogo è di {3}, non di {4}.;{1}: part number {2} is by {3} in the catalogue, not by {4}.
+Codici che non sono nel catalogo: {1}.;Part numbers that are not in the catalogue: {1}.
+{1}: il produttore compilato è {2}, ma il simbolo è {3}.;{1}: the manufacturer filled in is {2}, but the symbol is {3}.
+Il codice {1} è su {2} simboli senza sigla: se è lo stesso pezzo disegnato più volte, in distinta viene contato {3} volte.;Part number {1} is on {2} symbols without label: if it is the same part drawn several times, the bill of materials counts it {3} times.
+Nuovo progetto QET;New QET project
+Nuovo progetto QElectroTech;New QElectroTech project
+Compila quello che sai: i campi vuoti restano con un trattino e li completi dopo in QElectroTech. Il file non viene mai sovrascritto. Tutto resta su questo computer.;Fill in what you know: empty fields get a dash and you complete them later in QElectroTech. The file is never overwritten. Everything stays on this computer.
+{1} (vuoto: la calcola QET Toolkit);{1} (empty: QET Toolkit calculates it)
+(vuoto: la calcola QET Toolkit);(empty: QET Toolkit calculates it)
+Cliente;Customer
+Commessa;Job number
+Designazione impianto;Plant function
+Matricola;Serial number
+Quadro;Panel
+Riferimento;Reference
+N° schema;Diagram number
+Anno di costruzione;Year of manufacture
+Temperatura di esercizio (°C);Operating temperature (°C)
+Umidità relativa (%);Relative humidity (%)
+Altitudine (m);Altitude (m)
+Grado di protezione esterno;External degree of protection
+Grado di protezione interno;Internal degree of protection
+B x H x P (mm);W x H x D (mm)
+Peso (kg);Weight (kg)
+Tensione (V);Voltage (V)
+Frequenza (Hz);Frequency (Hz)
+Tensioni ausiliarie (V);Auxiliary voltages (V)
+Potenza installata (kW);Installed power (kW)
+Corrente nominale (A);Rated current (A)
+Corrente massima (A);Maximum current (A)
+Corrente di corto circuito (kA);Short-circuit current (kA)
+Data creazione;Creation date
+Modificato il;Modified on
+Disegnato da;Drawn by
+Revisione;Revision
+Titolo del progetto;Project title
+Installazione;Installation
+Posizione;Location
+Dati commessa;Job data
+Condizioni ambientali · Protezione · Dimensioni quadro;Environmental conditions · Protection · Panel size
+Alimentazione · Potenze e correnti · Documento;Power supply · Power and currents · Document
+Cartiglio e proprietà del progetto;Title block and project properties
+Si compilano da soli con i dati scritti sopra e valgono anche per le pagine nuove. Se cambi un campo qui, resta come l'hai scritto.;They are filled in from the data above and also apply to new pages. If you change a field here, it stays as you wrote it.
+Cartiglio;Title block
+Quello predefinito di QElectroTech;The QElectroTech default
+I tuoi;Yours
+Forniti con QElectroTech;Supplied with QElectroTech
+nel cartiglio: {1};in the title block: {1}
+si vede nel cartiglio;shown in the title block
+non si vede in questo cartiglio;not shown in this title block
+Anteprima;Preview
+Dove salvarlo;Where to save it
+File da creare;File to create
+Percorso completo. Se esiste già, aggiungo _2, _3…;Full path. If it already exists, _2, _3… is added
+Aprilo in QElectroTech;Open it in QElectroTech
+Il nome del file si aggiorna da quadro e commessa finché non lo cambi tu.;The file name follows panel and job number until you change it.
+Crea il progetto;Create the project
+Creo il file…;Creating the file…
+Creato: {1};Created: {1}
+Creato:;Created:
+Non creato: {1};Not created: {1t}
+Il programma non risponde: rilancialo.;The program is not responding: start it again.
+manca il nome del file;the file name is missing
+"non trovo il cartiglio ""{1}""";"title block ""{1}"" not found"
+Modulo del nuovo progetto:;New project form:
+campo sconosciuto: {1} (validi: {2});unknown field: {1} (valid ones: {2})
+Archivio materiali;Material catalogue
+Archivio materiali:;Material catalogue:
+Cerca (codice, descrizione, marca…: più parole = tutte);Search (part number, description, brand…: several words = all of them)
+anche obsoleti;obsolete ones too
+tutte le colonne;all columns
++ Nuovo articolo;+ New article
+Marche…;Brands…
+Marche;Brands
+Clic su una cella per modificarla · clic sull'intestazione per ordinare · il codice in rosso è doppio (stesso codice e stessa marca) · prima di ogni salvataggio la versione precedente va in personale/backup_catalogo.;Click a cell to edit it · click a header to sort · a part number in red is duplicated (same number and same brand) · before each save the previous version goes to personale/backup_catalogo.
+Scrivi il nuovo nome e premi Rinomina: cambia su tutti gli articoli di quella marca (se il nome esiste già, le due marche si uniscono). Poi ricordati di salvare.;Write the new name and press Rename: it changes on all the articles of that brand (if the name already exists, the two brands are merged). Then remember to save.
+Filtra marche;Filter brands
+Articoli;Articles
+Nuovo nome;New name
+Chiudi;Close
+Rinomina;Rename
+Modifiche non salvate;Unsaved changes
+{1n} articoli;{1} articles
+{1}: tutti;{1t}: all
+Produttore;Manufacturer
+Famiglia;Family
+Tipologia;Kind
+Copia;Copy
+Nuovo articolo uguale a questo;New article like this one
+Togli l'articolo dall'archivio;Remove the article from the catalogue
+Togliere {1} dall'archivio?;Remove {1t} from the catalogue?
+questo articolo;this article
+{1n} di {2} articoli trovati ({3} in archivio);{1} of {2} articles found ({3} in the catalogue)
+Mostra altri 200;Show 200 more
+{1n} articoli non hanno il codice. Salvare lo stesso?;{1} articles have no part number. Save anyway?
+Salvo…;Saving…
+Salvato: {1} articoli. Copia della versione precedente in backup_catalogo.;Saved: {1} articles. Copy of the previous version in backup_catalogo.
+Non salvato: {1};Not saved: {1t}
+Preparo la tabella…;Preparing the table…
+Leggo la tabella…;Reading the table…
+"Creata la tabella con {1} articoli. Modificala, salvala e poi premi ""Importa da Excel"".";"Created the table with {1} articles. Edit it, save it and then press ""Import from Excel""."
+Qui ci sono ancora modifiche da salvare.;There are still changes to be saved here.
+Non esportato: {1};Not exported: {1t}
+Non importato: {1};Not imported: {1t}
+In Excel mancano {1} articoli: {2}. Li tolgo anche dall'archivio?;{1} articles are missing in Excel: {2}. Remove them from the catalogue too?
+Non ho importato nulla.;Nothing was imported.
+Nessuna modifica trovata: hai salvato la tabella in Excel?;No change found: did you save the table in Excel?
+Importati: {1} nuovi, {2} cambiati, {3} tolti. Controlla e premi Salva.;Imported: {1} new, {2} changed, {3} removed. Check and press Save.
+{1n} articoli: {2} → {3} (da salvare);{1} articles: {2} → {3} (to be saved)
+Il programma è stato chiuso: le modifiche non si possono più salvare;The program was closed: changes can no longer be saved
+Non riesco a leggere il catalogo: {1};Cannot read the catalogue: {1t}
+colonne non valide;invalid columns
+il catalogo è stato modificato da un altro programma dopo che l'hai aperto: ricarica la pagina (le tue modifiche non salvate andranno rifatte);the catalogue was changed by another program after you opened it: reload the page (your unsaved changes will have to be redone)
+Nella tabella Excel ci sono modifiche non ancora importate. Esportando di nuovo si perdono. Continuo?;The Excel table contains changes not imported yet. Exporting again loses them. Continue?
+questa tabella non è l'ultima esportata: esportala di nuovo;this table is not the last one exported: export it again
+le colonne del catalogo sono cambiate dopo l'esportazione: esporta di nuovo la tabella;the columns of the catalogue have changed since the export: export the table again
+nella tabella manca (o è doppia) la colonna {1}: rimettila, oppure esporta di nuovo;the column {1} is missing (or duplicated) in the table: put it back, or export again
+la colonna {1} è stata ordinata da sola e non corrisponde più alle altre. Annulla l'ordinamento in Excel e ordina tutta la tabella;column {1} was sorted on its own and no longer matches the others. Undo the sorting in Excel and sort the whole table
+OMRON {1};OMRON {1t}
+Siemens {1};Siemens {1t}
+SIEMENS {1};SIEMENS {1t}
+Canale PLC ingresso;PLC input channel
+Canale PLC uscita;PLC output channel
+Canale PLC ingresso analogico;PLC analogue input channel
+Canale PLC uscita analogica;PLC analogue output channel
+Canale PLC ingresso analogico (pin lunghi);PLC analogue input channel (long pins)
+Canale PLC uscita analogica (pin lunghi);PLC analogue output channel (long pins)
+Contatto in campo;Field contact
+Contatto in campo (interno quadro);Field contact (inside panel)
+Utilizzatore;Load
+Utilizzatore (interno quadro);Load (inside panel)
+Potenziale;Potential
+Alimentazione modulo;Module supply
+Campo;Field
+CPU 1214C DC/DC/Rele;CPU 1214C DC/DC/Relay
+SM 1221 8 ingressi 24Vdc;SM 1221 8 inputs 24Vdc
+SM 1221 16 ingressi 24Vdc;SM 1221 16 inputs 24Vdc
+SM 1222 8 uscite 24Vdc;SM 1222 8 outputs 24Vdc
+SM 1222 16 uscite 24Vdc;SM 1222 16 outputs 24Vdc
+SM 1222 8 uscite rele;SM 1222 8 relay outputs
+SM 1222 16 uscite rele;SM 1222 16 relay outputs
+SM 1223 8 ingressi / 8 uscite 24Vdc;SM 1223 8 inputs / 8 outputs 24Vdc
+SM 1223 16 ingressi / 16 uscite 24Vdc;SM 1223 16 inputs / 16 outputs 24Vdc
+SM 1223 8 ingressi / 8 uscite rele;SM 1223 8 inputs / 8 relay outputs
+SM 1223 16 ingressi / 16 uscite rele;SM 1223 16 inputs / 16 relay outputs
+ET200SP 16 ingressi 24Vdc;ET200SP 16 inputs 24Vdc
+ET200SP 16 uscite 24Vdc 0,5A;ET200SP 16 outputs 24Vdc 0,5A
+16 ingressi 24Vdc;16 inputs 24Vdc
+16 uscite rele;16 relay outputs
+16 uscite 24Vdc PNP;16 outputs 24Vdc PNP
+CPU 8 ingressi / 6 uscite rele 230 VAC;CPU 8 inputs / 6 relay outputs 230 VAC
+CPU 8 ingressi / 6 uscite NPN 230 VAC;CPU 8 inputs / 6 outputs NPN 230 VAC
+CPU 8 ingressi / 6 uscite rele 24 VDC;CPU 8 inputs / 6 relay outputs 24 VDC
+CPU 8 ingressi / 6 uscite NPN 24 VDC;CPU 8 inputs / 6 outputs NPN 24 VDC
+CPU 8 ingressi / 6 uscite PNP 24 VDC;CPU 8 inputs / 6 outputs PNP 24 VDC
+CPU 8 ingressi / 6 uscite 24 VDC;CPU 8 inputs / 6 outputs 24 VDC
+CPU 12 ingressi / 8 uscite rele 230 VAC;CPU 12 inputs / 8 relay outputs 230 VAC
+CPU 12 ingressi / 8 uscite NPN 230 VAC;CPU 12 inputs / 8 outputs NPN 230 VAC
+CPU 12 ingressi / 8 uscite rele 24 VDC;CPU 12 inputs / 8 relay outputs 24 VDC
+CPU 12 ingressi / 8 uscite NPN 24 VDC;CPU 12 inputs / 8 outputs NPN 24 VDC
+CPU 12 ingressi / 8 uscite PNP 24 VDC;CPU 12 inputs / 8 outputs PNP 24 VDC
+CPU 12 ingressi / 8 uscite 24 VDC;CPU 12 inputs / 8 outputs 24 VDC
+CPU 18 ingressi / 12 uscite rele 230 VAC;CPU 18 inputs / 12 relay outputs 230 VAC
+CPU 18 ingressi / 12 uscite NPN 230 VAC;CPU 18 inputs / 12 outputs NPN 230 VAC
+CPU 18 ingressi / 12 uscite rele 24 VDC;CPU 18 inputs / 12 relay outputs 24 VDC
+CPU 18 ingressi / 12 uscite NPN 24 VDC;CPU 18 inputs / 12 outputs NPN 24 VDC
+CPU 18 ingressi / 12 uscite PNP 24 VDC;CPU 18 inputs / 12 outputs PNP 24 VDC
+CPU 18 ingressi / 12 uscite 24 VDC;CPU 18 inputs / 12 outputs 24 VDC
+CPU 24 ingressi / 16 uscite rele 230 VAC;CPU 24 inputs / 16 relay outputs 230 VAC
+CPU 24 ingressi / 16 uscite NPN 230 VAC;CPU 24 inputs / 16 outputs NPN 230 VAC
+CPU 24 ingressi / 16 uscite rele 24 VDC;CPU 24 inputs / 16 relay outputs 24 VDC
+CPU 24 ingressi / 16 uscite NPN 24 VDC;CPU 24 inputs / 16 outputs NPN 24 VDC
+CPU 24 ingressi / 16 uscite PNP 24 VDC;CPU 24 inputs / 16 outputs PNP 24 VDC
+CPU 24 ingressi / 16 uscite 24 VDC;CPU 24 inputs / 16 outputs 24 VDC
+CPU 36 ingressi / 24 uscite rele 230 VAC;CPU 36 inputs / 24 relay outputs 230 VAC
+CPU 36 ingressi / 24 uscite NPN 230 VAC;CPU 36 inputs / 24 outputs NPN 230 VAC
+CPU 36 ingressi / 24 uscite rele 24 VDC;CPU 36 inputs / 24 relay outputs 24 VDC
+CPU 36 ingressi / 24 uscite NPN 24 VDC;CPU 36 inputs / 24 outputs NPN 24 VDC
+CPU 36 ingressi / 24 uscite PNP 24 VDC;CPU 36 inputs / 24 outputs PNP 24 VDC
+CPU 36 ingressi / 24 uscite 24 VDC;CPU 36 inputs / 24 outputs 24 VDC
+Espansione 12 ingressi / 8 uscite;Expansion 12 inputs / 8 outputs
+Espansione 24 ingressi / 16 uscite;Expansion 24 inputs / 16 outputs
+Espansione 8 ingressi;Expansion 8 inputs
+Espansione 16 uscite;Expansion 16 outputs
+Espansione 32 uscite;Expansion 32 outputs
+4 ingressi 24Vdc PNP;4 inputs 24Vdc PNP
+8 ingressi 24Vdc PNP;8 inputs 24Vdc PNP
+16 ingressi 24Vdc PNP;16 inputs 24Vdc PNP
+2 uscite 24Vdc PNP;2 outputs 24Vdc PNP
+4 uscite 24Vdc PNP;4 outputs 24Vdc PNP
+8 uscite 24Vdc PNP;8 outputs 24Vdc PNP
+8 ingressi analogici differenziali 4-20 mA;8 differential analogue inputs 4-20 mA
+8 ingressi analogici differenziali -10...+10 V;8 differential analogue inputs -10...+10 V
+32 ingressi 24Vdc, connettore MIL 40 poli;32 inputs 24Vdc, connector MIL 40 pins
+32 uscite 24Vdc PNP, connettore MIL 40 poli;32 outputs 24Vdc PNP, connector MIL 40 pins
+8 uscite rele indipendenti;8 outputs independent relay
+Modulo impulsi 10 ingressi / 6 uscite PNP, connettore MIL 40 poli;Pulse module 10 inputs / 6 outputs PNP, connector MIL 40 pins
+4 ingressi analogici;4 analogue inputs
+8 ingressi analogici;8 analogue inputs
+4 uscite analogiche;4 analogue outputs
+8 uscite analogiche in tensione;8 voltage analogue outputs
+4 ingressi / 2 uscite analogiche;4 inputs / 2 analogue outputs
+4 ingressi analogici universali;4 universal analogue inputs
+CPU 18 ingressi / 12 uscite PNP 230 VAC;CPU 18 inputs / 12 outputs PNP 230 VAC
+CPU 24 ingressi / 16 uscite PNP 230 VAC;CPU 24 inputs / 16 outputs PNP 230 VAC
+Espansione 8 uscite rele;Expansion 8 relay outputs
+Espansione 8 uscite PNP;Expansion 8 outputs PNP
+2 ingressi / 1 uscita analogica;2 inputs / 1 analogue output
+Scheda opzionale 2 ingressi analogici;Option board 2 analogue inputs
+Scheda opzionale 2 uscite analogiche 0-10 V;Option board 2 analogue outputs 0-10 V
+Scheda opzionale 2 ingressi / 2 uscite analogiche;Option board 2 inputs / 2 analogue outputs
+CPU 24 ingressi / 16 uscite PNP;CPU 24 inputs / 16 outputs PNP
+CPU 14 ingressi / 10 uscite PNP;CPU 14 inputs / 10 outputs PNP
+32 ingressi 24Vdc, connettore Fujitsu 40 poli;32 inputs 24Vdc, connector Fujitsu 40 pins
+2 ingressi analogici differenziali 4-20 mA;2 differential analogue inputs 4-20 mA
+2 ingressi analogici differenziali -10...+10 V;2 differential analogue inputs -10...+10 V
+4 ingressi analogici differenziali 4-20 mA;4 differential analogue inputs 4-20 mA
+4 ingressi analogici differenziali -10...+10 V;4 differential analogue inputs -10...+10 V
+8 ingressi analogici 4-20 mA a un capo;8 analogue inputs 4-20 mA single-ended
+2 uscite analogiche 4-20 mA;2 analogue outputs 4-20 mA
+2 uscite analogiche -10...+10 V;2 analogue outputs -10...+10 V
+4 uscite analogiche 4-20 mA;4 analogue outputs 4-20 mA
+4 uscite analogiche -10...+10 V;4 analogue outputs -10...+10 V
+2 ingressi termocoppia;2 thermocouple inputs
+2 ingressi termoresistenza 3 fili;2 3-wire RTD inputs
+4 ingressi termoresistenza 3 fili;4 3-wire RTD inputs
+8 ingressi di sicurezza PNP;8 safety inputs PNP
+4 uscite di sicurezza PNP;4 safety outputs PNP
+SM 1231 4 ingressi analogici;SM 1231 4 analogue inputs
+SM 1231 8 ingressi analogici;SM 1231 8 analogue inputs
+SM 1231 4 ingressi termocoppia;SM 1231 4 thermocouple inputs
+SM 1232 2 uscite analogiche;SM 1232 2 analogue outputs
+SM 1232 4 uscite analogiche;SM 1232 4 analogue outputs
+SM 1234 4 ingressi / 2 uscite analogiche;SM 1234 4 inputs / 2 analogue outputs
+SB 1231 1 ingresso analogico;SB 1231 1 analogue input
+SB 1232 1 uscita analogica;SB 1232 1 analogue output
+SB 1221 G2 8 ingressi 24Vdc;SB 1221 G2 8 inputs 24Vdc
+SB 1231 G2 4 ingressi analogici;SB 1231 G2 4 analogue inputs
+SB 1232 G2 4 uscite analogiche;SB 1232 G2 4 analogue outputs
+SB 1233 G2 2 ingressi / 2 uscite analogiche;SB 1233 G2 2 inputs / 2 analogue outputs
+ET200SP 8 ingressi 24Vdc;ET200SP 8 inputs 24Vdc
+ET200SP 8 uscite 24Vdc 0,5A;ET200SP 8 outputs 24Vdc 0,5A
+ET200SP 2 ingressi analogici in tensione;ET200SP 2 voltage analogue inputs
+ET200SP 2 ingressi analogici in corrente;ET200SP 2 current analogue inputs
+ET200SP 4 ingressi analogici in corrente;ET200SP 4 current analogue inputs
+ET200SP 8 ingressi analogici in corrente;ET200SP 8 current analogue inputs
+ET200SP 2 ingressi analogici tensione/corrente;ET200SP 2 voltage/current analogue inputs
+ET200SP 4 ingressi analogici tensione/corrente 2 fili;ET200SP 4 2-wire voltage/current analogue inputs
+ET200SP 2 uscite analogiche in tensione;ET200SP 2 voltage analogue outputs
+ET200SP 4 uscite analogiche;ET200SP 4 analogue outputs
+ET200SP F-DI 8 ingressi di sicurezza;ET200SP F-DI 8 safety inputs
+ET200SP F-DQ 4 uscite di sicurezza PM;ET200SP F-DQ 4 safety outputs PM
+8 ingressi 24Vdc;8 inputs 24Vdc
+8 uscite 24Vdc 0,5A;8 outputs 24Vdc 0,5A

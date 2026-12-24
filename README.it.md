@@ -6,7 +6,7 @@
 
 Strumenti per gli schemi [QElectroTech](https://qelectrotech.org) (`.qet`): pagine PLC, morsettiere, modifiche in blocco (anche con Excel), distinta, motori e carichi, controllo e correzione. Funziona su Linux e Windows, sul tuo computer, senza connessione. Serve solo Python 3.8 o successivo.
 
-Per ora la pagina, le istruzioni complete e le tabelle dei dati sono in italiano. Il progetto prima si chiamava ControllaQET.
+La pagina è in italiano e in inglese: segue la lingua del computer e si cambia in alto a destra. Le istruzioni complete, i nomi nel codice e le intestazioni dei file dei dati sono in italiano; i commenti nel codice sono in inglese. Il progetto prima si chiamava ControllaQET.
 
 > **In sviluppo.** I controlli sono indicativi e non sostituiscono il progettista, i manuali e le norme. Progetto indipendente e non ufficiale, non fa parte di QElectroTech.
 
@@ -14,7 +14,7 @@ Per ora la pagina, le istruzioni complete e le tabelle dei dati sono in italiano
 
 Chi lo ha creato non ha tempo di gestirlo da solo. Correzioni e miglioramenti sono benvenuti con una *pull request*; per un errore basta una *issue*. Vanno bene sia l'italiano sia l'inglese. Se vuoi occuparti del progetto con continuità, scrivilo in una *issue*: si può diventare collaboratori.
 
-Prima di proporre una modifica lancia le prove: `python3 -m unittest discover -s test`. Per i pin dei moduli PLC indica manuale e pagina.
+`controlla_qet.py` comincia con una guida al codice e un glossario dei nomi. Prima di proporre una modifica lancia le prove: `python3 -m unittest discover -s test`. Per i pin dei moduli PLC indica manuale e pagina.
 
 ## Cosa fa
 
@@ -27,12 +27,17 @@ La pagina si apre nel browser, con una scheda per ogni lavoro:
 | **Parametri** | Modifiche in blocco di fili, dati dei componenti, cartiglio e testi, su tutto lo schema o su una parte; oppure uno per uno, esportando una tabella Excel e rileggendola |
 | **Morsettiere** | Ordine e disegno delle morsettiere, singole e doppie |
 | **Distinta** | Dati per la distinta di QElectroTech, con un catalogo proprio |
+| **Confronto** | Cosa è cambiato tra due revisioni di uno schema: componenti, fili, morsetti, canali PLC, testi e cartiglio. L'elenco si stampa o si esporta in Excel |
 | **Controllo** | Sigle, rimandi, fili, morsetti e indirizzi PLC; fusibili e termiche rispetto a fili, carico e tabelle; ortografia e termini non uniformi |
 | **Dati** | Le tabelle e le regole usate dal programma |
 
 Avviato senza un file, il programma mostra tre pulsanti: apri uno schema, crea un progetto nuovo con la copertina già compilata, apri il catalogo dei materiali. Il progetto nuovo ha già compilati anche il cartiglio (scelto tra quelli installati con QElectroTech o i tuoi, con l'anteprima) e le proprietà del progetto, con gli stessi dati. Il catalogo si esporta in Excel e si reimporta; finché non ne hai uno tuo ne vedi uno piccolo di esempio.
 
-Lo schema originale non viene mai modificato: le modifiche finiscono in una sola copia, `<nome>_controllo.qet`, con annullamento dell'ultima.
+Lo schema originale non viene mai modificato: le modifiche finiscono in una sola copia, `<nome>_controllo.qet`, con annullamento dell'ultima. "Chiudi e apri in QET" chiude il programma e apre quella copia in QElectroTech.
+
+## Scaricare
+
+Prendi lo zip dall'[ultima versione](https://github.com/orlandil/QET-Toolkit/releases/latest) ed estrailo dove vuoi. Per aggiornare, estrai la versione nuova e copiaci dentro la tua vecchia cartella `personale/`.
 
 ## Uso
 
@@ -41,24 +46,29 @@ C'è un solo programma da avviare: tutto il resto è nelle sue schede e nella pa
 ```
 python3 controlla_qet.py                               # pagina di avvio: apri, nuovo progetto, catalogo
 python3 controlla_qet.py esempi/nastro_di_prova.qet    # apre subito uno schema
+python3 controlla_qet.py --help                        # tutte le opzioni
 ```
 
 Su Windows fai doppio clic su `avvia_windows.bat` o trascinaci sopra lo schema `.qet`. Le istruzioni complete sono in [LEGGIMI.txt](LEGGIMI.txt).
 
 ## Dati modificabili
 
-Tabelle e regole sono file CSV nella cartella `dati/`. Le righe che iniziano con `#`, in cima a ogni file, spiegano a cosa serve e come si compila ogni colonna. Si cambiano dalla scheda "Dati": le modifiche vanno in `personale/`, che ha la precedenza e resta fuori da git.
+Tabelle e regole sono file CSV nella cartella `dati/`. Le righe che iniziano con `#`, in cima a ogni file, spiegano a cosa serve e come si compila ogni colonna. Si cambiano dalla scheda "Dati": le modifiche vanno in `personale/`, che ha la precedenza.
 
 I valori in `dati/` sono punti di partenza da verificare. Nei moduli PLC la colonna "Fonte pin" dice da dove arrivano i pin e quali sono da controllare.
+
+## Aggiungere una lingua
+
+Copia `lingue/en.csv`, per esempio in `lingue/fr.csv`, e traduci la seconda colonna. Lascia `{1}`, `{2}`... al loro posto: stanno per nomi e numeri. La lingua nuova compare da sola nell'elenco della pagina. Quello che non è tradotto resta in italiano.
 
 ## Stato delle prove
 
 - Provato su Linux con QET 0.9, con la stabile 0.100 e con la versione di sviluppo 0.200.1.
-- Non ancora provato su Windows.
+- A ogni modifica GitHub lancia le prove automatiche su Linux e Windows. Su Windows nessuno ha ancora usato il programma.
 
 ## Sviluppo con IA
 
-Il codice è stato scritto con l'aiuto di Claude (Anthropic), su indicazioni e prove di chi mantiene il progetto. Nelle segnalazioni usa schemi inventati, mai quelli di clienti.
+Il codice è stato scritto con l'aiuto di Claude (Anthropic), su indicazioni e prove di chi mantiene il progetto. Nelle segnalazioni usa schemi inventati.
 
 ## Licenze
 

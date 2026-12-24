@@ -17,11 +17,14 @@ COME FUNZIONA
      QET), "Nuovo progetto" con la copertina compilata, "Apri il catalogo".
   2. Scelto lo schema, la pagina mostra le schede con strumenti e controlli.
   3. Nella scheda Controllo spunta le correzioni giuste e premi "Applica".
-  4. Apri in QET la copia "<nome>_controllo.qet" e controllala.
+  4. Premi "Chiudi e apri in QET": si chiude il programma e si apre in QET la
+     copia "<nome>_controllo.qet". Controllala.
   La copia e' una sola: ogni modifica la aggiorna. In alto nella pagina ci sono
   "Annulla ultima modifica" e "Riparti dall'originale". Se la copia e' aperta in
   QET, salvala e chiudila prima di modificare dalla pagina.
   L'originale non viene mai modificato. Nulla esce dal computer.
+
+  La lingua (italiano o inglese) si cambia in alto a destra.
 
 NUOVO PROGETTO
   Compili i dati una volta: finiscono in copertina, nel cartiglio di tutte le
@@ -105,6 +108,12 @@ PAGINE PLC DA TABELLA
   Il Canale parte da 0; i canali non scritti diventano RISERVA.
   Morsettiera vuota = apparecchio interno. Comune vuoto = quello delle
   impostazioni. Controlla sul manuale i moduli con "DA VERIFICARE".
+
+CONFRONTO
+  Cosa e' cambiato tra due revisioni: componenti, fili, morsetti, canali PLC,
+  testi, cartiglio. "Scegli l'altra revisione" e, se serve, togli la spunta che
+  la considera la piu' vecchia. L'elenco si stampa o si esporta in Excel.
+  Gli schemi non vengono modificati.
 
 ORTOGRAFIA
   "E' giusta" aggiunge la parola a personale/parole_personali.txt.

@@ -6,7 +6,7 @@
 
 Local tools for [QElectroTech](https://qelectrotech.org) projects (`.qet`): PLC pages, terminal strips, bulk editing (also through Excel), BOM data, motors and loads, checks and fixes. It runs on Linux and Windows, on your own computer, without a connection. All it needs is Python 3.8 or later.
 
-The interface, the full instructions and the data tables are in Italian for now. The project was previously called ControllaQET.
+The interface is in English and Italian. It follows the language of your computer, and you can change it at the top right of the page. The full instructions, the code identifiers and the headers of the data files are in Italian; the code comments are in English. The project was previously called ControllaQET.
 
 > **Work in progress.** The checks are indicative and do not replace the designer, the manuals or the standards. This is an independent, unofficial project, not affiliated with the QElectroTech team.
 
@@ -14,7 +14,7 @@ The interface, the full instructions and the data tables are in Italian for now.
 
 The author does not have time to manage it alone. Fixes and improvements are welcome as pull requests; for a bug, an issue is enough. English and Italian are both fine. If you would like to look after the project over time, say so in an issue: you can become a collaborator.
 
-Before proposing a change, run the tests: `python3 -m unittest discover -s test`. For PLC module pins, give the manual and the page.
+`controlla_qet.py` starts with an overview of the code and a glossary of the Italian names. Before proposing a change, run the tests: `python3 -m unittest discover -s test`. For PLC module pins, give the manual and the page.
 
 ## What it does
 
@@ -22,17 +22,22 @@ The page opens in your browser, with one tab per job:
 
 | Tab | What it is for |
 |---|---|
-| **Motori e carichi** (motors and loads) | The chain of each motor (protection, control, inverter, terminals, cable) and the load on each phase |
+| **Motors and loads** | The chain of each motor (protection, control, inverter, terminals, cable) and the load on each phase |
 | **PLC** | PLC pages from an I/O table, filled in on the page or in Excel, added to a copy of the project or written to a separate file |
-| **Parametri** (parameters) | Bulk changes to wires, component data, title blocks and texts, on the whole project or part of it; or one by one, by exporting an Excel table and importing it back |
-| **Morsettiere** (terminal strips) | Order and drawing of terminal strips, single and double |
-| **Distinta** (BOM) | Data for the QElectroTech bill of materials, with your own catalogue |
-| **Controllo** (checks) | Labels, cross-references, wires, terminals and PLC addresses; fuses and overload relays against wires, load and tables; spelling and inconsistent terms |
-| **Dati** (data) | The tables and rules used by the program |
+| **Parameters** | Bulk changes to wires, component data, title blocks and texts, on the whole project or part of it; or one by one, by exporting an Excel table and importing it back |
+| **Terminal strips** | Order and drawing of terminal strips, single and double |
+| **Bill of materials** | Data for the QElectroTech bill of materials, with your own catalogue |
+| **Compare** | What changed between two revisions of a project: components, wires, terminals, PLC channels, texts and title block. The list can be printed or exported to Excel |
+| **Check** | Labels, cross-references, wires, terminals and PLC addresses; fuses and overload relays against wires, load and tables; spelling and inconsistent terms |
+| **Data** | The tables and rules used by the program |
 
 Started without a file, the program shows three buttons: open a project, create a new one with the cover page already filled in, or open the materials catalogue. A new project also gets its title block (chosen from the ones installed with QElectroTech or your own, with a preview) and its project properties filled in from the same data. The catalogue can be exported to Excel and imported back; until you have your own you see a small sample one.
 
-The original project is never modified: changes go to a single copy, `<name>_controllo.qet`, and the last one can be undone.
+The original project is never modified: changes go to a single copy, `<name>_controllo.qet`, and the last one can be undone. "Close and open in QET" ends the program and opens that copy in QElectroTech.
+
+## Download
+
+Take the zip from the [latest release](https://github.com/orlandil/QET-Toolkit/releases/latest) and extract it anywhere. To update, extract the new version and copy your old `personale/` folder into it.
 
 ## Usage
 
@@ -41,24 +46,29 @@ There is only one program to start; everything is in its tabs and on the start p
 ```
 python3 controlla_qet.py                               # start page: open, new project, catalogue
 python3 controlla_qet.py esempi/nastro_di_prova.qet    # open a project directly
+python3 controlla_qet.py --help                        # all the options
 ```
 
 On Windows, double-click `avvia_windows.bat` or drop the `.qet` file on it. The full instructions are in [LEGGIMI.txt](LEGGIMI.txt) (Italian).
 
 ## Editable data
 
-Tables and rules are CSV files in the `dati/` folder. The lines starting with `#` at the top of each file explain what it is for and how to fill in each column. You can edit them from the "Dati" tab: your changes go to `personale/`, which takes precedence and stays out of git.
+Tables and rules are CSV files in the `dati/` folder. The lines starting with `#` at the top of each file explain what it is for and how to fill in each column. You can edit them from the "Data" tab: your changes go to `personale/`, which takes precedence.
 
 The values in `dati/` are starting points to be verified. For PLC modules, the "Fonte pin" column says where the pins come from and which ones still need checking.
+
+## Adding a language
+
+Copy `lingue/en.csv` to, for example, `lingue/fr.csv` and translate the second column. Leave `{1}`, `{2}`... in place: they stand for names and numbers. The new language then appears in the list on the page. Anything not translated stays in Italian.
 
 ## Test status
 
 - Tested on Linux with QET 0.9, with the stable 0.100 and with the development version 0.200.1.
-- Not yet tested on Windows.
+- Automatic tests run on GitHub at every change, on Linux and Windows. Nobody has used the program on Windows yet.
 
 ## Developed with AI
 
-The code was written with the help of Claude (Anthropic), following the directions and tests of the project's maintainer. When reporting a problem, use made-up projects, never your customers'.
+The code was written with the help of Claude (Anthropic), following the directions and tests of the project's maintainer. When reporting a problem, use made-up projects.
 
 ## Licences
 

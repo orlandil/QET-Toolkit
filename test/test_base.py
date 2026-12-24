@@ -1,13 +1,19 @@
 """python3 -m unittest discover test   (nessuna libreria da installare)"""
+import ast
+import base64
 import csv
+import html.parser
 import json
 import queue
 import re
+import shutil
+import subprocess
 import sys
 import tempfile
 import threading
 import unittest
 import urllib.request
+import uuid
 import io
 import zipfile
 import xml.etree.ElementTree as ET
@@ -18,6 +24,9 @@ sys.path.insert(0, str(BASE))
 import controlla_qet as q
 import genera_plc as g
 import blocco
+import confronto
+import lingua
+import nuovo_progetto
 import tabella_excel
 
 
@@ -25,10 +34,152 @@ class Prove(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         q.PERSONALE = Path(self.tmp.name)
+        lingua.SCELTA, lingua._attuale = Path(self.tmp.name) / "lingua.txt", "it"
         q.carica_regole()
 
     def tearDown(self):
         self.tmp.cleanup()
+
+    def test_confronto(self):
+        """Tra due revisioni trova quello che è cambiato, e niente se cambiano solo gli identificativi interni."""
+        t = (BASE / "esempi/nastro_di_prova.qet").read_text(encoding="utf-8")
+
+        def controllo(x):
+            f = Path(self.tmp.name) / "r.qet"
+            f.write_text(x, encoding="utf-8")
+            c = q.Controllo(f)
+            c.esegui()
+            return c
+
+        def diverso(a, b):
+            return confronto.confronta(controllo(a), controllo(b), lambda z: bool(q.TITOLO_MORSETTIERE.search(z)), q.testo_html)
+        self.assertEqual(diverso(t, t), [])
+        nuovi = {}
+        self.assertEqual(diverso(t, re.sub(r"\{[0-9a-f-]{36}\}", lambda m: nuovi.setdefault(m[0], "{%s}" % uuid.uuid4()), t)), [])
+        r = ET.fromstring(t)
+        for m in r.iter("terminals"):       # QET 0.200.1 riscrive i morsetti in un altro ordine: non è una differenza
+            m[:] = reversed(list(m))
+        self.assertEqual(diverso(t, ET.tostring(r, encoding="unicode")), [])
+        r = ET.fromstring(t)
+        fili = max((d.find("conductors") for d in r.findall("diagram")), key=len)
+        v = list(fili)
+        fili.remove(v[0])
+        v[1].set("num", "999")
+        e = next(e for e in r.iter("element") if any(i.get("name") == "label" and i.text == "QM1" for i in e.iter("elementInformation")))
+        ET.SubElement(e.find("elementInformations"), "elementInformation", name="designation", show="1").text = "LC1D09"
+        d = diverso(t, ET.tostring(r, encoding="unicode"))
+        self.assertEqual([(x["g"], x["t"]) for x in d], [("Componenti", "cambiato"), ("Collegamenti", "tolto"), ("Collegamenti", "cambiato")])
+        self.assertIn(("", "LC1D09"), [(x["prima"], x["dopo"]) for x in d])
+        self.assertEqual({x["t"] for x in diverso(ET.tostring(r, encoding="unicode"), t)}, {"nuovo", "cambiato"})
+        self.assertEqual([x[0] for x in confronto.fogli(d)], ["Componenti", "Collegamenti"])
+
+    def test_confronto_e_chiudi_dalla_pagina(self):
+        f = Path(self.tmp.name) / "a.qet"
+        shutil.copyfile(str(BASE / "esempi/nastro_di_prova.qet"), str(f))
+        c = q.Controllo(f)
+        c.esegui()
+        url, aperti = queue.Queue(), []
+        vero, q.apri_qet = q.apri_qet, aperti.append
+        try:
+            s = threading.Thread(target=q.servi, args=(c, f, url.put), daemon=True)
+            s.start()
+            u = url.get(timeout=10)
+            manda = lambda p, d: json.loads(urllib.request.urlopen(urllib.request.Request(u + p, json.dumps(d).encode())).read())
+            r = manda("confronta", {"nome": "b.qet", "dati": base64.b64encode(f.read_bytes()).decode()})
+            self.assertEqual((r["ok"], r["righe"], r["da"], r["a"]), (True, [], "b.qet", "a.qet"))
+            self.assertIn("non riesco a leggere", manda("confronta", {"nome": "b.qet", "dati": "AAAA"})["errore"])
+            self.assertTrue(manda("chiudi_qet", {})["ok"])
+            s.join(10)
+            self.assertFalse(s.is_alive())
+            self.assertEqual(aperti, [f])
+        finally:
+            q.apri_qet = vero
+
+    def test_aiuto(self):
+        for a, codice in ((["--help"], 0), (["-h"], 0), (["--sbagliata"], 1)):
+            r = subprocess.run([sys.executable, str(BASE / "controlla_qet.py")] + a, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=30)
+            self.assertEqual(r.returncode, codice)
+            self.assertIn(b"python3 controlla_qet.py", r.stdout)
+
+    def test_lingua_completa(self):
+        """Ogni frase che il programma può mostrare ha la sua traduzione in lingue/en.csv."""
+        lingua._attuale = "en"
+        manca = []
+
+        def prova(s, dove):
+            """%s può essere un nome, un pezzo facoltativo o il finale di una parola: basta che uno dei casi sia tradotto."""
+            s = re.sub(r"%[.\d]*[dgf]", "7", s).replace("%%", "%")
+            casi = [s.replace("%s", x) for x in ("XX", "", " (XX)", "i", "x.csv", "a destra", "passa da XX")]
+            casi += [x[:1].upper() + x[1:] for x in casi]
+            if " " in s.strip() and len(re.findall(r"[^\W\d_]{3,}", s)) > 1 and all(lingua.t(x) == x for x in casi):
+                manca.append("%s: %s" % (dove, s[:100]))
+        for f in ("controlla_qet.py", "blocco.py", "tabella_excel.py", "nuovo_progetto.py", "catalogo.py", "confronto.py"):
+            for n in ast.walk(ast.parse((BASE / f).read_text(encoding="utf-8"))):
+                if not isinstance(n, ast.Call):
+                    continue
+                nome = getattr(n.func, "attr", getattr(n.func, "id", ""))
+                if nome not in ("segna", "proponi", "ValueError", "T", "errore"):
+                    continue
+                for a in n.args:
+                    a = a.left if isinstance(a, ast.BinOp) and isinstance(a.op, ast.Mod) else a
+                    if isinstance(a, ast.Constant) and isinstance(a.value, str):
+                        prova(a.value, "%s:%d" % (f, n.lineno))
+
+        class Testi(html.parser.HTMLParser):
+            def handle_data(self, d):
+                d = " ".join(d.split())
+                if len(re.findall(r"[^\W\d_]{3,}", d)) > 1:
+                    prova(d, "pagina")
+
+            def handle_starttag(self, tag, attributi):
+                for k, v in attributi:
+                    if k in ("title", "placeholder", "aria-label"):
+                        prova(v or "", "pagina")
+        for nome in dir(q):
+            if nome.startswith("HTML_"):
+                Testi().feed(getattr(q, nome))
+        for n in q.SCHEMI:
+            s = q.spiegazioni(n)
+            for x in [q.SCHEMI[n][0]] + s["testo"] + list(s["colonne"].values()):
+                prova(x, "dati/" + n)
+        self.assertEqual("\n".join(manca), "")
+
+    def test_lingua_inglese(self):
+        """In inglese: nome delle pagine create, tabella Excel che si rilegge, valori scritti in inglese."""
+        lingua._attuale = "en"
+        self.assertEqual(lingua.t("Applica: 2 correzioni, 1 campo di distinta"), "Apply: 2 corrections, 1 bill of materials field")
+        self.assertEqual(lingua.t("Riga 3: la pagina 9 non c'è"), "Row 3: there is no page 9")
+        self.assertEqual(lingua.t("KM1"), "KM1")
+        f = Path(self.tmp.name) / "a.qet"
+        shutil.copyfile(str(BASE / "esempi/nastro_di_prova.qet"), str(f))
+        c = q.Controllo(f)
+        c.esegui()
+        m = [x for x in c.morsettiere_iniziali() if x["nome"] == "X1"]
+        dati, _ = c.aggiungi_pagine(c.dati, m)
+        self.assertIn('title="TERMINAL STRIP X1 - GENERATED"', dati.decode())
+        f.write_bytes(dati)
+        d = q.Controllo(f)
+        d.esegui()
+        d.morsettiere_iniziali()
+        lingua._attuale = "it"          # cambiando lingua la pagina di prima viene sostituita, non raddoppiata
+        due = d.aggiungi_pagine(d.dati, m)[0].decode()
+        self.assertEqual((due.count("GENERATED"), due.count("GENERATA")), (0, 1))
+        for scritta_in, letta_in in (("en", "it"), ("it", "en")):
+            lingua._attuale = scritta_in
+            x, base = tabella_excel.scrivi_xlsx(c, "s"), tabella_excel.valori(c)
+            lingua._attuale = letta_in
+            mod, righe, avvisi = tabella_excel.modifiche(c, tabella_excel.leggi_xlsx(x)[1], base)
+            self.assertEqual((mod, avvisi), ({}, []))
+        lingua._attuale = "en"
+        self.assertEqual([blocco._valore("color", "red"), blocco._valore("displaytext", "yes"), blocco._valore("date", "empty")], ["#ff0000", "1", "null"])
+        self.assertEqual([blocco._valore("color", "rosso"), blocco._valore("displaytext", "sì")], ["#ff0000", "1"])
+        self.assertIn(b'title="COVER"', nuovo_progetto.xml_progetto(nuovo_progetto.valori_iniziali()))
+        for v in (tabella_excel.TITOLI, tabella_excel.FOGLI):       # due titoli uguali non si potrebbero più distinguere
+            self.assertEqual(len(set(v)), len({lingua.t(x) for x in v}))
+        lingua.scegli("en")
+        lingua._attuale = None
+        self.assertEqual(lingua.lingua(), "en")
+        self.assertRaises(ValueError, lingua.scegli, "xx")
 
     def test_schema_di_prova(self):
         c = q.Controllo(BASE / "esempi/nastro_di_prova.qet")
@@ -50,6 +201,22 @@ class Prove(unittest.TestCase):
         for v in visti[1:]:
             self.assertEqual(v, visti[0])
         self.assertEqual(q.Pagina(2, ET.fromstring('<diagram folio="Q%autonum" auto_page_num="07"/>'), 9).folio, "Q07")
+
+    def test_lampada_non_collegata(self):
+        """La lampada di un pulsante luminoso (stato Other) non è un errore; un contatto senza bobina sì; collegata non dice niente."""
+        def esito(stato, morsetti=2, collegata=False):
+            c = q.Controllo(BASE / "esempi/nastro_di_prova.qet")
+            s = next(x for x in c.simboli.values() if x.tipo == "slave" and x.link and not x.e_plc and len(x.term) == 2)
+            s.stato, s.term = stato, s.term * (morsetti // 2)
+            if not collegata:
+                s.link = []
+            c.esiti = []
+            c.rimandi()
+            return [(e[0], e[3].split()[0]) for e in c.esiti if e[2] == s.pos and e[3].split()[0] in ("Lampada", "Contatto")]
+        self.assertEqual(esito("Other"), [(q.INFO, "Lampada")])
+        self.assertEqual(esito("NO"), [(q.ERR, "Contatto")])
+        self.assertEqual(esito("Other", 4), [(q.ERR, "Contatto")])      # lampada + contatto: il contatto va collegato
+        self.assertEqual(esito("Other", collegata=True), [])
 
     def test_controllo_spento(self):
         v = q.tabella("controlli")

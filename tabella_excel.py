@@ -1,5 +1,8 @@
-"""I parametri di uno schema QET in un file Excel (.xlsx), una riga per ogni componente, filo, pagina e testo.
-Usato dalla scheda "Parametri" di controlla_qet.py. Solo libreria standard. Il codice è stato scritto con Claude (Anthropic)."""
+"""The parameters of a QET diagram in an Excel file (.xlsx): one row for each component, wire, page and text.
+
+Used by the "Parametri" tab of controlla_qet.py. An .xlsx is a zip of XML files: here it is written and read with the
+standard library only. The code was written with Claude (Anthropic).
+"""
 import collections
 import io
 import re
@@ -8,18 +11,19 @@ import zipfile
 from xml.sax.saxutils import escape
 
 import blocco
+from lingua import originale, t as T
 
-# titoli delle colonne: gli stessi nomi di QET 0.100 in italiano. Dove QET è rimasto in francese (campi ausiliari) sono tradotti
+# column titles: the same names as QET 0.100 in Italian. Where QET is still in French (auxiliary fields) they are translated
 _AUSILIARI = (("description", "Descrizione testuale"), ("designation", "Numero dell'articolo"), ("manufacturer", "Costruttore"), ("manufacturer_reference", "Numero del comando"),
               ("machine_manufacturer_reference", "Numero interno"), ("supplier", "Fornitore"), ("quantity", "Quantità"), ("unity", "Unità"))
 COMPONENTI = collections.OrderedDict((
     ("label", "Etichetta"), ("plant", "Installazione (=)"), ("location", "Posizione (+)"), ("function", "Funzione"))
     + _AUSILIARI + (("comment", "Commento"),) + tuple(("auxiliary%d" % i, "Blocco ausiliario %d" % i) for i in range(1, 5)))
-ALTRI = {"%s_auxiliary%d" % (k, i): "%s ausiliario %d" % (t, i) for i in range(1, 5) for k, t in _AUSILIARI}     # colonne presenti solo se compilate
+ALTRI = {"%s_auxiliary%d" % (k, i): "%s ausiliario %d" % (t, i) for i in range(1, 5) for k, t in _AUSILIARI}     # columns present only when filled in
 FILI = collections.OrderedDict([("num", "Testo")], **blocco.FILI)
 FILI["numsize"] = "Dimensione del testo"
 TESTI = collections.OrderedDict((("testo", "Testo"), ("pt", "Dimensione"), ("font", "Carattere"), ("x", "Posizione X"), ("y", "Posizione Y"), ("rotation", "Rotazione")))
-# titoli delle tabelle esportate prima del cambio di nomi: si leggono ancora
+# titles of the tables exported before the names changed: still understood
 VECCHI = {
     "Componenti": dict({"Sigla": "Etichetta", "Impianto": "Installazione (=)", "Posizione": "Posizione (+)", "Descrizione": "Descrizione testuale", "Codice articolo": "Numero dell'articolo",
                         "Produttore": "Costruttore", "Codice d'ordine": "Numero del comando", "Codice interno": "Numero interno"},
@@ -29,28 +33,35 @@ VECCHI = {
     "Pagine": {"Titolo della pagina": "Titolo", "Impianto": "Installazione (=)", "Posizione": "Posizione (+)", "Revisione": "Indice della revisione"},
     "Testi": {"Grandezza": "Dimensione", "X": "Posizione X", "Y": "Posizione Y"},
 }
+# titles written by the program: when a table is read they go back to Italian from any language
+FOGLI = ("Componenti", "Fili", "Pagine", "Testi", "PLC")
+TITOLI = (["Dove", "Simbolo", "Pagina", "Da", "A", "Componente", "Tipo", "Modulo", "Codice", "Indirizzo", "Pin", "Descrizione", "Apparecchio", "Morsettiera", "Comune"]
+          + [v for d in (COMPONENTI, ALTRI, FILI, blocco.PAGINE, TESTI) for v in d.values()])
 NUMERI = {"numsize", "condsize", "pt", "x", "y", "rotation"}
 NS = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
 RN = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
-SEGNO = "_controllaqet"                 # foglio nascosto che riconosce il file
+SEGNO = "_controllaqet"                 # hidden sheet that identifies the file
 
 
 def _num(v):
+    """Number as shown in the table: at most two decimals, with the comma."""
     return ("%g" % round(float(v or 0), 2)).replace(".", ",")
 
 
 def uguale(par, a, b):
+    """Are two values of the parameter par the same, however they are written?"""
     if par in NUMERI:
         try:
             return abs(float(a.replace(",", ".")) - float(b.replace(",", "."))) < .005
         except ValueError:
             pass
     if par in ("color", "text_color", "displaytext"):
-        a, b = a.lower().replace("ì", "i"), b.lower().replace("ì", "i")
+        a, b = (originale(x.strip().lower(), [*blocco.COLORI, "sì", "no"]).replace("ì", "i") for x in (a, b))     # yes and sì are the same value
     return a.strip() == b.strip()
 
 
 def _numero(v, minimo, massimo):
+    """Number typed in the table, within the limits."""
     try:
         n = float(v.replace(",", "."))
     except ValueError:
@@ -61,19 +72,20 @@ def _numero(v, minimo, massimo):
 
 
 def fogli(c):
-    """[(nome, [(titolo, parametro o None se solo da leggere)], {chiave: (valori, dove, nome, cambia, blocchi)})]
-    cambia(parametro, nuovo valore) -> [((elemento, tipo, nome), valore)]; blocchi: parametri che su quella riga non si possono cambiare.
-    c: lo schema controllato, oppure fogli già pronti (quelli di fogli_plc)"""
+    """[(name, [(title, parameter or None if read-only)], {key: (values, where, name, change, blocked)})]
+    change(parameter, new value) -> [((element, kind, name), value)]; blocked: parameters that cannot be changed on that row.
+    c: the checked diagram, or sheets already prepared (those of fogli_plc).
+    """
     if isinstance(c, list):
         return c
     r = []
-    # ---- componenti
+    # ---- components
     altri = sorted({k for s in c.simboli.values() for k, v in s.info.items() if v.strip()} - set(COMPONENTI) - {"formula"})
     par = collections.OrderedDict(COMPONENTI, **{k: ALTRI.get(k, k) for k in altri})
     voci = collections.OrderedDict()
     for s in sorted(c.simboli.values(), key=lambda s: (s.pag.i, s.y, s.x)):
         if s.tipo in ("slave", "next_report", "previous_report"):
-            continue                    # i contatti prendono i dati dalla bobina
+            continue                    # contacts take their data from the coil
 
         def cambia(k, v, s=s):
             if k == "label":
@@ -82,7 +94,7 @@ def fogli(c):
             return [((s.xml, "info", k) if e is None else (e, "testo", None), v)]
         voci[s.uuid] = ([s.pos, s.nome] + [s.info.get(k, "").strip() for k in par], s.pos, s.sigla or s.nome, cambia, ())
     r.append(("Componenti", [("Dove", None), ("Simbolo", None)] + [(t, k) for k, t in par.items()], voci))
-    # ---- fili
+    # ---- wires
     voci = collections.OrderedDict()
     for p, _, a, b, f in c.fili:
         def cambia(k, v, f=f):
@@ -100,13 +112,13 @@ def fogli(c):
             chiave += "'"
         voci[chiave] = ([p.folio, c.capo(a), c.capo(b)] + val, p.folio, "filo " + (val[0] or "senza numero"), cambia, ())
     r.append(("Fili", [("Pagina", None), ("Da", None), ("A", None)] + [(t, k) for k, t in FILI.items()], voci))
-    # ---- pagine
+    # ---- pages
     voci = collections.OrderedDict()
     for p in c.pagine:
         voci[str(p.i)] = ([p.folio] + [blocco._leggibile(k, p.xml.get(k)) for k in blocco.PAGINE], p.folio, "pagina " + p.folio,
                           lambda k, v, x=p.xml: [((x, "attr", k), blocco._valore(k, v or "vuoto"))], ())
     r.append(("Pagine", [("Pagina", None)] + [(t, k) for k, t in blocco.PAGINE.items()], voci))
-    # ---- testi
+    # ---- texts
     voci = collections.OrderedDict()
 
     def riga(t, s, testo, leggi, scrivi_testo):
@@ -139,7 +151,7 @@ def fogli(c):
                 continue
             d, mio = dati(t, testo), (t.get("text_from") or "UserText") == "UserText"
             voci["%s|%s|%d" % (s.uuid, t.get("uuid"), k)] = (
-                [s.pos, s.sigla or s.nome, blocco.TIPI[blocco.tipo_testo(s, t)]] + [d[x] for x in TESTI], s.pos, "testo \"%s\"" % testo[:40],
+                [s.pos, s.sigla or s.nome, T(blocco.TIPI[blocco.tipo_testo(s, t)])] + [d[x] for x in TESTI], s.pos, "testo \"%s\"" % testo[:40],
                 riga(t, s, testo, d, lambda v, e=t.find("text"): ((e, "testo", None), v)), (() if mio else ("testo",)) + (() if d["pt"] else ("pt", "font")))
     for p in c.pagine:
         for k, t in enumerate(p.xml.findall("inputs/input")):
@@ -153,7 +165,7 @@ def fogli(c):
             if m:
                 d["pt"] = _num(m.group(2))
             voci["%d|libero|%d" % (p.i, k)] = (
-                [p.folio, "", "Testo libero"] + [d[x] for x in TESTI], p.folio, "testo \"%s\"" % testo[:40],
+                [p.folio, "", T("Testo libero")] + [d[x] for x in TESTI], p.folio, "testo \"%s\"" % testo[:40],
                 riga(t, None, testo, d, lambda v, t=t: ((t, "attr", "text"), v)), (("testo", "font") if ricco else ()) + (() if d["pt"] else ("pt",)))
     r.append(("Testi", [("Dove", None), ("Componente", None), ("Tipo", None)] + [(t, k) for k, t in TESTI.items()], voci))
     return r
@@ -164,32 +176,33 @@ CANALI = (("des", "Descrizione"), ("campo", "Apparecchio"), ("mors", "Morsettier
 
 
 def canali_plc(M):
-    """{ID: (modulo, gruppo, canale)}. L'ID contiene il codice: se il modulo viene cambiato con un altro, le righe vecchie non si applicano."""
+    """{ID: (module, group, channel)}. The ID contains the part number: if the module is replaced by another one, the old rows do not apply."""
     return collections.OrderedDict(("|".join((m["sigla"], m["codice"], g["tipo"], str(k))), (m, g, x)) for m in M for g in m["gruppi"] for k, x in enumerate(g["canali"]))
 
 
 def fogli_plc(M):
-    """La tabella I/O della scheda PLC: un foglio solo, una riga per canale. M: i moduli di genera_plc.moduli"""
+    """The I/O table of the PLC tab: a single sheet, one row per channel. M: the modules of genera_plc.moduli."""
     voci = collections.OrderedDict()
     for chiave, (m, g, x) in canali_plc(M).items():
-        voci[chiave] = ([m["sigla"], m["codice"], TIPI_PLC[g["tipo"]], x["ad"], x["pin"]] + [x[p] for p, _ in CANALI], "%s, %s" % (m["sigla"], x["ad"]), "canale " + x["ad"],
+        voci[chiave] = ([m["sigla"], m["codice"], T(TIPI_PLC[g["tipo"]]), x["ad"], x["pin"]] + [x[p] for p, _ in CANALI], "%s, %s" % (m["sigla"], x["ad"]), "canale " + x["ad"],
                         lambda p, v, chiave=chiave: [((chiave, "plc", p), " ".join(v.split()))], ("campo", "mors", "com") if g["tipo"][0] == "A" else ())
     return [("PLC", [(t, None) for t in ("Modulo", "Codice", "Tipo", "Indirizzo", "Pin")] + [(t, p) for p, t in CANALI], voci)]
 
 
 def valori(c):
-    """{foglio: {chiave: {parametro: valore}}} dello schema com'è adesso"""
+    """{sheet: {key: {parameter: value}}} of the diagram as it is now."""
     return {nome: {k: {p: v[0][i] for i, (_, p) in enumerate(col) if p} for k, v in voci.items()} for nome, col, voci in fogli(c)}
 
 
 def grigie(c):
-    """{foglio: {ID: {titolo: valore}}} delle colonne da non toccare: servono a scoprire un ordinamento che ha mischiato le righe"""
+    """{sheet: {ID: {title: value}}} of the read-only columns: used to discover a sort that mixed up the rows."""
     return {nome: {k: {t: v[0][i] for i, (t, p) in enumerate(col) if not p} for k, v in voci.items()} for nome, col, voci in fogli(c)}
 
 
 def controlla_ordine(c, lette, base, ferme, avvisi=None):
-    """Le righe si riordinano liberamente, ma intere. Se una parte delle colonne è rimasta indietro ci si ferma.
-    avvisi: lista a cui aggiungere il dubbio su una colonna sola, al posto di fermarsi (nel PLC le descrizioni si spostano anche apposta)"""
+    """Rows can be sorted freely, but whole. If some of the columns were left behind, stop.
+    avvisi: list for the doubt about a single column, instead of stopping (in the PLC table descriptions are also moved on purpose).
+    """
     rimedio = " Annulla l'ordinamento in Excel (Ctrl+Z) e rifallo scegliendo \"Espandi selezione\", oppure usa le freccette nei titoli. Se non puoi più annullare, esporta di nuovo."
     colonne = {nome: col for nome, col, _ in fogli(c)}
     for nome, (testa, dati) in lette.items():
@@ -197,7 +210,7 @@ def controlla_ordine(c, lette, base, ferme, avvisi=None):
             for t, v in ferme.get(nome, {}).get(x[0] if x else "", {}).items():
                 if t in testa and testa.index(t) < len(x) and x[testa.index(t)].strip() not in ("", v.strip()):
                     raise ValueError("%s, riga %d: nella colonna %s c'è \"%s\", ma per quell'ID era \"%s\". Le righe sono state ordinate senza portarsi dietro tutte le colonne, oppure la cella è stata cambiata.%s" % (nome, n, t, x[testa.index(t)], v, rimedio))
-        # una sola colonna ordinata per conto suo: gli stessi valori, ma quasi tutti su un'altra riga
+        # a single column sorted on its own: the same values, but almost all on another row
         titoli = {t: p for t, p in colonne.get(nome, ()) if p}
         for i, t in enumerate(testa):
             if t not in titoli:
@@ -213,7 +226,7 @@ def controlla_ordine(c, lette, base, ferme, avvisi=None):
 
 
 def come_letta(c, lette, base):
-    """La base dopo aver applicato la tabella: quello che c'è scritto nelle sue celle"""
+    """The base after applying the table: what is written in its cells."""
     r = {n: {k: dict(v) for k, v in x.items()} for n, x in base.items()}
     for nome, col, _ in fogli(c):
         testa, dati = lette.get(nome, ([], []))
@@ -225,8 +238,9 @@ def come_letta(c, lette, base):
 
 
 def modifiche(c, lette, base):
-    """lette: fogli letti da Excel; base: valori scritti quando la tabella è stata esportata o applicata.
-    Conta come modifica solo quello che l'utente ha cambiato rispetto a base. -> (modifiche, anteprima, avvisi)"""
+    """lette: sheets read from Excel; base: values written when the table was exported or applied.
+    Only what the user changed with respect to base counts as a change. -> (changes, preview, warnings)
+    """
     mod, righe, avvisi, errori, vecchi, ignorate = collections.OrderedDict(), [], [], [], 0, 0
     for nome, col, voci in fogli(c):
         if nome not in lette:
@@ -274,7 +288,7 @@ def modifiche(c, lette, base):
                 if par == "label" and c.simboli[chiave].info.get("formula", "").strip() not in ("", ora):
                     avvisi.append("%s in %s ha una sigla automatica in QET: potrebbe tornare com'era quando apri lo schema." % (chi, dove))
                 righe.append(dict(dove=dove, nome=nome, testo=chi, cosa="%s: da %s a %s" % (titolo, ora or "vuoto", v or "vuoto")))
-            # la grandezza sposta il testo per non coprire il simbolo; se X o Y sono scritte a mano valgono quelle
+            # the size moves the text so that it does not cover the symbol; if X or Y are written by hand they win
             for par, nuove in sorted(fatte, key=lambda z: z[0] != "pt"):
                 for (e, tipo, k), v in nuove:
                     if par == "font" and (e, tipo, k) in mod:
@@ -289,8 +303,9 @@ def modifiche(c, lette, base):
     return mod, righe, avvisi
 
 
-# ---------------- file .xlsx ----------------
+# ---------------- .xlsx file ----------------
 def _colonna(i):
+    """Name of a column from its position: 0 -> A, 26 -> AA."""
     s = ""
     i += 1
     while i:
@@ -300,23 +315,26 @@ def _colonna(i):
 
 
 def scrivi_xlsx(c, segno):
-    """Byte del file. Prima colonna = ID che lega la riga al suo elemento: le righe si possono ordinare come si vuole. Tutte le celle sono di tipo testo, così +Q1 non diventa una formula."""
+    """Bytes of the file. First column = ID that ties the row to its element: rows can be sorted at will.
+    All the cells are text, so +Q1 does not become a formula.
+    """
     pulito = lambda v: re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", "", v)
     cella = lambda i, n, v, st: '<c r="%s%d" s="%d"%s' % (_colonna(i), n, st, ' t="inlineStr"><is><t xml:space="preserve">%s</t></is></c>' % escape(pulito(v)) if v else "/>")
     tab = []
     for nome, col, voci in fogli(c):
-        col = [("ID", None)] + col
+        suoi = nome == "Catalogo"       # the columns of the catalogue belong to its owner: they are not translated
+        col = [("ID", None)] + [(x if suoi else T(x), p) for x, p in col]
         larg = [max([len(t) + 4] + [len(v[0][i - 1]) + 2 for v in voci.values()] + [{"des": 45, "campo": 18, "mors": 18}.get(p, 0)]) if i else 5 for i, (t, p) in enumerate(col)]
-        ferma = {"Componenti": 4, "PLC": 6}.get(nome, 3)        # la sigla resta in vista scorrendo a destra
+        ferma = {"Componenti": 4, "PLC": 6}.get(nome, 3)        # the label stays in view when scrolling to the right
         o = ['<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="%s"><sheetViews><sheetView workbookViewId="0"><pane xSplit="%d" ySplit="1" topLeftCell="%s2" activePane="bottomRight" state="frozen"/></sheetView></sheetViews><cols>' % (NS[1:-1], ferma, _colonna(ferma))]
         o += ['<col min="%d" max="%d" width="%d"%s customWidth="1"/>' % (i + 1, i + 1, min(w, 45), ' style="1"' if i else "") for i, w in enumerate(larg)]
         o.append('</cols><sheetData><row r="1">' + "".join(cella(i, 1, t, 2 if p else 3) for i, (t, p) in enumerate(col)) + "</row>")
         for n, (k, v) in enumerate(voci.items(), 2):
             o.append('<row r="%d">' % n + cella(0, n, k, 4) + "".join(cella(i, n, x, 1 if col[i][1] and col[i][1] not in v[4] else 4) for i, x in enumerate(v[0], 1)) + "</row>")
-        # un foglio protetto non si può ordinare: le colonne da non toccare rifiutano la scrittura con una regola di convalida
+        # a protected sheet cannot be sorted: the read-only columns refuse typing through a validation rule
         ferme = " ".join("%s1:%s%d" % (_colonna(i), _colonna(i), len(voci) + 1) for i, (_, p) in enumerate(col) if not p)
-        o.append('</sheetData><autoFilter ref="A1:%s%d"/><dataValidations count="1"><dataValidation type="custom" errorStyle="stop" allowBlank="0" showErrorMessage="1" errorTitle="Sola lettura" error="Questa colonna serve a ritrovare la riga: non si modifica. Scrivi nelle colonne con il titolo blu." sqref="%s"><formula1>FALSE</formula1></dataValidation></dataValidations></worksheet>' % (_colonna(len(col) - 1), len(voci) + 1, ferme))
-        tab.append((nome, "".join(o)))
+        o.append('</sheetData><autoFilter ref="A1:%s%d"/><dataValidations count="1"><dataValidation type="custom" errorStyle="stop" allowBlank="0" showErrorMessage="1" errorTitle="%s" error="%s" sqref="%s"><formula1>FALSE</formula1></dataValidation></dataValidations></worksheet>' % (_colonna(len(col) - 1), len(voci) + 1, T("Sola lettura"), T("Questa colonna serve a ritrovare la riga: non si modifica. Scrivi nelle colonne con il titolo blu."), ferme))
+        tab.append((T(nome), "".join(o)))
     tab.append((SEGNO, '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="%s"><sheetData><row r="1">%s</row></sheetData></worksheet>' % (NS[1:-1], cella(0, 1, segno, 4))))
     tipo = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/"
     capo = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
@@ -329,7 +347,7 @@ def scrivi_xlsx(c, segno):
         "xl/_rels/workbook.xml.rels": capo + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
         + "".join('<Relationship Id="rId%d" Type="%sworksheet" Target="worksheets/sheet%d.xml"/>' % (i, tipo, i) for i in range(1, len(tab) + 1))
         + '<Relationship Id="rId%d" Type="%sstyles" Target="styles.xml"/></Relationships>' % (len(tab) + 1, tipo),
-        # stili: 1 cella da modificare, 2 titolo modificabile, 3 titolo solo da leggere, 4 cella solo da leggere
+        # styles: 1 editable cell, 2 editable title, 3 read-only title, 4 read-only cell
         "xl/styles.xml": capo + '<styleSheet xmlns="%s"><fonts count="3"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><sz val="11"/><color rgb="FF666666"/><name val="Calibri"/></font></fonts>'
         '<fills count="5"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF2F5F8A"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FF808080"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFEEEEEE"/></patternFill></fill></fills>'
         '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="5"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
@@ -344,12 +362,13 @@ def scrivi_xlsx(c, segno):
 
 
 def non_aperta(fx):
+    """Stops if Excel or LibreOffice left the lock file of an open table."""
     if fx.with_name(".~lock.%s#" % fx.name).exists() or fx.with_name("~$" + fx.name).exists():
         raise ValueError("la tabella risulta aperta: chiudila in Excel o LibreOffice e riprova. Se è già chiusa (per esempio dopo un blocco del computer), aprila e richiudila una volta")
 
 
 def leggi_xlsx(dati):
-    """-> (segno, {foglio: (titoli, [(numero di riga, [celle])])}). La prima cella è la chiave."""
+    """-> (mark, {sheet: (titles, [(row number, [cells])])}). The first cell is the key. Sheets and titles come back in Italian."""
     try:
         with zipfile.ZipFile(io.BytesIO(dati)) as z:
             if sum(i.file_size for i in z.infolist()) > 300e6:
@@ -388,4 +407,5 @@ def leggi_xlsx(dati):
     if not fogli_.get(SEGNO) or not fogli_[SEGNO][0][1]:
         raise ValueError("questo file non è una tabella esportata da qui")
     segno = fogli_.pop(SEGNO)[0][1][0]
-    return segno, {n: ([VECCHI.get(n, {}).get(t, t) for t in r[0][1]], r[1:]) for n, r in fogli_.items() if r}
+    fogli_ = {originale(n, FOGLI + ("Catalogo",)): r for n, r in fogli_.items() if r}
+    return segno, {n: ([VECCHI.get(n, {}).get(t, t if n == "Catalogo" else originale(t, TITOLI)) for t in r[0][1]], r[1:]) for n, r in fogli_.items()}

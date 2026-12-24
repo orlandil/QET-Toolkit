@@ -1,16 +1,47 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# Copyright (C) 2026 gli autori di QET Toolkit. SPDX-License-Identifier: GPL-2.0-or-later
-"""Controllo e correzione di uno schema QElectroTech (.qet). Linux e Windows.
+# Copyright (C) 2026 the QET Toolkit authors. SPDX-License-Identifier: GPL-2.0-or-later
+"""QET Toolkit: checks and edits QElectroTech diagrams (.qet) from a page in the browser. Linux and Windows.
 
-Uso:   python3 controlla_qet.py schema.qet
-       python3 controlla_qet.py                      (pagina di avvio: apri uno schema, nuovo progetto, catalogo)
-       python3 controlla_qet.py schema.qet --rapporto (solo rapporto, senza correzioni)
+Run "python3 controlla_qet.py --help" for the usage. Standard library only, Python 3.8 or later.
+The original diagram is never modified: every change goes into one copy, "<name>_controllo.qet".
 
-Lo schema originale non viene MAI modificato: le correzioni scelte finiscono in una
-copia "<nome>_controllo.qet", sempre la stessa. Accanto allo schema viene scritto "<nome>_controllo.html".
-Serve solo Python 3.8 o successivo, nessuna libreria da installare.
-La cartella dati e il file dizionario_it_en.txt.gz devono stare nella stessa cartella di questo programma.
+HOW THIS FILE IS ORGANISED (in this order)
+  1. Editable data        the CSV files of "dati" and "personale": reading, checking, saving; catalogue of articles
+  2. Diagram model        Simbolo (symbol) and Pagina (page), plus helpers that cut and insert bytes in the file
+  3. Controllo            the heart: reads the .qet, rebuilds the electrical nets, runs the checks (list in esegui),
+                          collects findings (segna) and corrections (proponi), builds terminal strips and parts list,
+                          and writes the corrected copy (correggi)
+  4. Page                 HTML_..., JS_... and CSS: one block per tab. The page is a single HTML text, no external files
+  5. Actions of the page  one function per tab (plc, excel, confronta...), called by the web server
+  6. Web server           avvio = start page, servi = page of a diagram. It listens only on this computer, on a free port,
+                          and every address contains a random token
+
+THREE RULES THAT EXPLAIN MANY CHOICES
+  - The .qet is never written again from the XML tree: the program replaces only the bytes that change, so everything it
+    does not understand stays exactly as QElectroTech wrote it. Then it reads the result again and compares it.
+  - A check that is not sure says "to be verified", not "error"; a correction is applied only if the user ticks it.
+  - Numbers and words that depend on habits or standards are in the CSV files, not in the code.
+
+OTHER FILES
+  blocco.py           bulk changes            tabella_excel.py    Excel files, reading and writing
+  confronto.py        compare two revisions   genera_plc.py       PLC pages from an I/O table
+  nuovo_progetto.py   new project and cover   catalogo.py         page of the articles catalogue
+  lingua.py           translations: messages are written in Italian here, "lingue/en.csv" holds the English
+
+GLOSSARY (names are in Italian)
+  schema diagram        pagina page          simbolo symbol       sigla label (K1)     morsetto terminal
+  morsettiera strip     filo wire            fili_rete wires of a net                  rete electrical net
+  cartiglio title block copertina cover      distinta parts list  carico load          protezione protection
+  taglia rating         portata ampacity     sezione cross-section                     fase phase
+  quadro panel          bobina coil          contatto contact     rimando cross reference
+  esiti findings        ERR error            ATT to be verified   INFO information     proposte corrections
+  scelte chosen ones    copia copy           annulla undo         riparti start again  scheda tab
+  leggi read            scrivi write         salva save           apri open            cerca search
+  prova preview         togli remove         aggiungi add         vecchio/nuovo old/new
+  dati data             personale own data   regole rules         voce item            riga/righe row/rows
+
+The code was written with Claude (Anthropic).
 """
 import base64
 import bisect
@@ -31,6 +62,7 @@ import secrets
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import webbrowser
@@ -40,18 +72,21 @@ from pathlib import Path
 
 import blocco
 import catalogo as archivio
+import confronto
 import genera_plc
+import lingua
 import nuovo_progetto
 import tabella_excel
+from lingua import t as T
 
-# ---------------- DATI MODIFICABILI ----------------
-# Tabelle, parole e abitudini stanno in file CSV, non qui:
-#   dati/        valori generici, uguali per tutti
-#   personale/   le tue versioni: se un file c'è anche qui, vince questo
-# Si cambiano dalla scheda "Dati" della pagina, oppure con Excel o LibreOffice.
+# ---------------- EDITABLE DATA ----------------
+# Tables, words and habits are in CSV files, not here:
+#   dati/        generic values, the same for everybody
+#   personale/   your own versions: when a file is also here, this one wins
+# They are changed from the "Data" tab of the page, or with Excel or LibreOffice.
 QUI = Path(__file__).resolve().parent
 DATI, PERSONALE = QUI / "dati", QUI / "personale"
-# file: (titolo, colonne, {colonna: "n" numero obbligatorio, "n?" facoltativo, "t" testo obbligatorio, [valori ammessi]})
+# file: (title, columns, {column: "n" compulsory number, "n?" optional number, "t" compulsory text, [allowed values]})
 SCHEMI = {
     "protezioni_motore": ("Termiche e salvamotori", "kW;Min A;Max A;Avviamento;Scritta vicina;Nota", {"kW": "n", "Min A": "n", "Max A": "n", "Avviamento": ["diretto", "stella-triangolo"]}),
     "fusibili": ("Fusibili", "Apparecchio;Tensione V;Valore;Unita;Fusibile A;Nota", {"Apparecchio": "t", "Tensione V": "n?", "Valore": "n", "Unita": ["kW", "W", "VA", "A"], "Fusibile A": "n"}),
@@ -63,26 +98,27 @@ SCHEMI = {
     "sigle_standard": ("Sigle standard", "Simbolo contiene;Morsetti minimi;Regola;Sigla;Descrizione", {"Simbolo contiene": "t", "Morsetti minimi": "n?", "Regola": ["inizia con", "contiene"], "Sigla": "t"}),
     "moduli_plc": ("Moduli PLC", "Codice;Marca;Descrizione;Tipo;Canali;Pin;Passo;Alimentazioni;Fonte pin", {"Codice": "t", "Tipo": ["DI", "DO", "AI", "AO"], "Canali": "n", "Pin": "t", "Passo": "n?"}),
 }
-NOTA_CSV = re.compile(r'\s*"?#')          # righe di spiegazione nei file CSV: il programma le salta
-A_RIGHE = ("impostazioni", "controlli")     # qui il file personale può contenere solo le righe cambiate
+NOTA_CSV = re.compile(r'\s*"?#')          # explanation lines in the CSV files: skipped when reading the data
+A_RIGHE = ("impostazioni", "controlli")     # here the personal file may contain only the changed rows
 REGOLE = {}
-POTENZIALI_COMUNI = TITOLO_MORSETTIERE = TITOLI_ESCLUSI = None      # calcolati da carica_regole
+POTENZIALI_COMUNI = TITOLO_MORSETTIERE = TITOLI_ESCLUSI = None      # filled in by carica_regole
 PORTATA, TAGLIE, PAROLE_TECNICHE, PAROLE_PREFERITE = {}, [], set(), set()
-# Numeri di filo da considerare "non compilati".
+# Wire numbers that count as "not filled in".
 FILO_VUOTO = {"", "_"}
-# Simboli che di norma non hanno sigla (parola nel percorso del simbolo).
+# Symbols that normally have no label (word in the path of the symbol).
 SENZA_SIGLA = re.compile(r"terre|earth|diode|scherm|ecran|network_supplies|/plc/", re.I)
 # ----------------------------------------------------
 
 SENZA_NOME = "(SENZA NOME)"
-CODA = "_controllo"           # la copia di lavoro è <nome>_controllo.qet
-# Indirizzi PLC. Siemens (I0.0, %Q1.7, E0.0, A0.0) si riconoscono ovunque. Omron CJ/CP (0.00, 100.15) e NX (I001, Q15000,
-# AI109) somigliano a tarature e sigle: valgono solo sui simboli del PLC (vedi Simbolo.indirizzi).
+CODA = "_controllo"           # the working copy is <name>_controllo.qet
+# PLC addresses. Siemens ones (I0.0, %Q1.7, E0.0, A0.0) are recognised everywhere. Omron CJ/CP (0.00, 100.15) and NX (I001, Q15000,
+# AI109) look like settings and labels: they count only on PLC symbols (see Simbolo.indirizzi).
 IND_SIEMENS = re.compile(r"^%?[IQEA]\d+\.[0-7]$")
 IND_OMRON = re.compile(r"^(\d{1,4}\.(0\d|1[0-5])|[IQ]\d{3,5}|A[IQO]\d{1,5})$")
 RISERVA = re.compile(r"^\W*(RISERVA|SCORTA|LIBERO|SPARE)\b", re.I)
-GENERATA = re.compile(r"^MORSETTIERA (.+?)(?: \(\d+/\d+\))? - GENERATA$")
-# simboli creati da genera_plc.py, dentro la categoria "plc" (o plc_2, plc_3... se la prima è ancora in uso)
+GENERATA = re.compile(r"^(?:MORSETTIERA|TERMINAL STRIP) (.+?)(?: \(\d+/\d+\))? - (?:GENERATA|GENERATED)$")
+TITOLO_DISEGNO = r"(?:MORSETTIERA|TERMINAL STRIP)\s+(\S+)"       # text above every terminal strip drawing
+# symbols made by genera_plc.py, in the category "plc" (or plc_2, plc_3... when the first one is still in use)
 SIMBOLO_PLC = re.compile(r"import/plc(_\d+)?/(canale|modulo)_\w+\.elmt$")
 PAGINA_PLC = re.compile(r"import/plc(_\d+)?/(canale_(di|do|ai|ao)(_pin_lungo)?|modulo_\w+|campo_d[io](_lungo)?|morsetto|potenziale|alimentazione|01coming_arrow|02going_arrow)\.elmt$")
 CATEGORIA_PLC = re.compile(r"plc(_\d+)?$")
@@ -94,21 +130,23 @@ ERR, ATT, INFO = "errore", "attenzione", "info"
 
 
 def num(s):
-    """Numero di filo senza spazi e senza note tra parentesi, es. '11001 (CHA GIALLO)'."""
+    """Wire number without spaces and without notes in brackets, e.g. '11001 (CHA GIALLO)' -> '11001'."""
     return re.sub(r"\s*\(.*?\)\s*", "", s or "").strip()
 
 
 def testo_html(s):
+    """Plain text of a QET free text, which is stored as a full HTML document."""
     s = re.sub(r"<style.*?</style>", " ", s or "", flags=re.S)
     return " ".join(html.unescape(re.sub(r"<[^>]+>", " ", s)).split())
 
 
 def numero(t):
+    """Number written by a person: decimal comma or point."""
     return float(str(t).strip().replace(",", "."))
 
 
 def controlla_righe(nome, righe, inizio=2):
-    """Lista degli errori trovati nelle righe di una tabella. inizio: numero della prima riga di dati nel file."""
+    """Errors found in the rows of a data table, checked against SCHEMI. inizio: line of the file where the data start."""
     err, chiavi = [], set()
     for n, x in enumerate(righe, inizio):
         for col, tipo in SCHEMI[nome][2].items():
@@ -143,11 +181,11 @@ def controlla_righe(nome, righe, inizio=2):
 
 
 def spiegazioni(nome):
-    """Righe # in testa a dati/<nome>.csv: {"testo": [frasi], "colonne": {colonna: come si compila}}. Le mostra anche la scheda Dati."""
+    """Lines starting with # at the top of dati/<name>.csv, also shown by the Data tab: {"testo": [sentences], "colonne": {column: how to fill it in}}."""
     r = {"testo": [], "colonne": {}}
     for x in (DATI / (nome + ".csv")).read_text(encoding="utf-8-sig").splitlines():
         if NOTA_CSV.match(x):
-            x = x.strip().strip('";,').lstrip("# ").strip()
+            x = (next(csv.reader([x.strip()], delimiter=";"))[0] if x.lstrip().startswith('"') else x).strip().rstrip(";,").lstrip("# ").strip()
             k, _, v = x.partition(": ")
             if k in SCHEMI[nome][1].split(";"):
                 r["colonne"][k] = v
@@ -157,6 +195,7 @@ def spiegazioni(nome):
 
 
 def leggi_tabella(f, nome):
+    """Reads one CSV table as a list of {column: value}. Accepts UTF-8 or the Windows encoding and ; , or tab, because the file may come back from Excel."""
     dati = f.read_bytes()
     try:
         t = dati.decode("utf-8-sig")
@@ -178,6 +217,9 @@ def leggi_tabella(f, nome):
 
 
 def tabella(nome, solo_generica=False):
+    """Rows of a table: the version in personale/ wins over the one in dati/.
+    For the tables in A_RIGHE the personal file holds only the changed rows, which are merged into the generic ones.
+    """
     f, mio = DATI / (nome + ".csv"), PERSONALE / (nome + ".csv")
     try:
         g = leggi_tabella(f, nome)
@@ -198,7 +240,7 @@ def tabella(nome, solo_generica=False):
 
 
 def salva_tabella(nome, righe):
-    """Scrive la versione personale. La precedente resta come .bak."""
+    """Writes the personal version of a table. The previous one is kept as .bak, and comes back if the new values cannot be loaded."""
     if nome not in SCHEMI:
         raise ValueError("tabella sconosciuta")
     col = SCHEMI[nome][1].split(";")
@@ -229,7 +271,7 @@ def salva_tabella(nome, righe):
 
 
 def posizione_quadro(p):
-    """Dalla scheda Morsettiere: la posizione scelta diventa quella del quadro per tutti gli schemi. Cambia solo quella voce."""
+    """From the Terminal strips tab: the chosen location becomes "the panel" for every diagram. Only that setting is changed."""
     p = str(p).strip().lstrip("+")
     if not p or re.search(r"[\s*;]", p):
         raise ValueError("posizione non valida")
@@ -240,6 +282,7 @@ def posizione_quadro(p):
 
 
 def ripristina_tabella(nome):
+    """Back to the generic values: the personal file becomes .bak."""
     if nome not in SCHEMI:
         raise ValueError("tabella sconosciuta")
     f = PERSONALE / (nome + ".csv")
@@ -249,6 +292,9 @@ def ripristina_tabella(nome):
 
 
 def carica_regole():
+    """Loads every table into REGOLE and into the compiled expressions used by the checks.
+    Everything is parsed first and assigned only at the end, so a wrong file never leaves half of the rules changed.
+    """
     global POTENZIALI_COMUNI, TITOLO_MORSETTIERE, TITOLI_ESCLUSI
     T = {n: tabella(n) for n in SCHEMI}
     imp = {x["Voce"]: x["Valore"] for x in T["impostazioni"]}
@@ -272,7 +318,7 @@ def carica_regole():
     R["standard_ordine_pagine"] = pag["ordine"]
     R["copertina"] = [(x["Testo"], x["Unita"]) for x in T["pagine"] if x["Tipo"] == "copertina"]
     R["sigle_standard"] = [(x["Simbolo contiene"], int(numero(x["Morsetti minimi"] or 0)), x["Regola"], x["Sigla"].upper(), x["Descrizione"]) for x in T["sigle_standard"]]
-    # tutto letto senza errori: da qui in poi si cambia
+    # everything read without errors: from here on the rules change
     REGOLE.clear()
     REGOLE.update(R)
     POTENZIALI_COMUNI = re.compile("^(%s)$" % "|".join(re.escape(x).replace(r"\*", ".*") for x in imp["potenziali_comuni"].split()), re.I)
@@ -287,7 +333,7 @@ def carica_regole():
 
 
 def file_personale(nome):
-    """File scritti dal programma: stanno in personale/. Quelli delle versioni precedenti vengono copiati lì."""
+    """Path of a file written by the program, in personale/. A file left in the main folder by an old version is copied there."""
     f = PERSONALE / nome
     if not f.exists() and (QUI / nome).exists():
         PERSONALE.mkdir(exist_ok=True)
@@ -299,7 +345,9 @@ CATALOGO = {"quando": None, "voci": []}
 
 
 def catalogo(esempio=False):
-    """Voci di personale/catalogo.csv: codice, descrizione, produttore, fornitore, simbolo. esempio: se non c'è, usa il catalogo di esempio."""
+    """Entries of personale/catalogo.csv, read again only when the file changes. esempio: without a personal catalogue use the sample one.
+    The columns are recognised by name (part number, description, manufacturer, supplier, symbol), in Italian or English.
+    """
     f = file_personale("catalogo.csv")
     if esempio and not f.exists():
         f = archivio.ESEMPIO
@@ -331,6 +379,7 @@ def catalogo(esempio=False):
 
 
 def cerca_catalogo(t, quanti=40):
+    """(first entries containing all the words of t, how many there are in total)."""
     parole = t.lower().split()
     r, n = [], 0
     for v in catalogo(True):
@@ -343,7 +392,7 @@ def cerca_catalogo(t, quanti=40):
 
 
 def aggiungi_catalogo(righe):
-    """Aggiunge articoli al catalogo. Tiene tutte le colonne del file (anche quelle che il controllo non usa)."""
+    """Adds articles to the catalogue, skipping those already there. Every column of the file is kept, including the unknown ones."""
     f = file_personale("catalogo.csv")
     campi = ("designation", "description", "manufacturer", "supplier", "simbolo")
     nomi = {"designation": "codice|articolo|code", "description": "descriz|description", "manufacturer": "produttore|marca|costruttore",
@@ -382,7 +431,7 @@ def aggiungi_catalogo(righe):
             tab.append(x)
             n += 1
         elif k in nuove and v["simbolo"] and gia[k][dove["simbolo"]] and not adatto(gia[k][dove["simbolo"]], v["simbolo"]):
-            gia[k][dove["simbolo"]] += "," + v["simbolo"]     # stesso codice, altro simbolo ammesso
+            gia[k][dove["simbolo"]] += "," + v["simbolo"]     # same part number, another symbol allowed
     if n:
         PERSONALE.mkdir(exist_ok=True)
         if f.exists():
@@ -395,16 +444,18 @@ def aggiungi_catalogo(righe):
 
 
 def adatto(simbolo, componente):
-    """Il tipo scritto nel catalogo (parole separate da virgola) compare nel simbolo dello schema?"""
+    """Does the symbol type written in the catalogue (words separated by commas) appear in the symbol of the diagram?"""
     v = [x.strip().lower() for x in simbolo.split(",") if x.strip()]
     return not v or any(x in componente.lower() for x in v)
 
 
 class Unione:
+    """Union-find: groups the terminals that belong to the same electrical node."""
     def __init__(self):
         self.p = {}
 
     def trova(self, a):
+        """Representative of the group of a; the path is shortened on the way."""
         self.p.setdefault(a, a)
         while self.p[a] != a:
             self.p[a] = self.p[self.p[a]]
@@ -412,11 +463,19 @@ class Unione:
         return a
 
     def unisci(self, a, b):
+        """Puts a and b in the same group."""
         self.p[self.trova(a)] = self.trova(b)
 
 
 class Simbolo:
+    """A symbol placed on a page: its data, texts, links and terminals with their position on the page.
+
+    tipo is the QET link_type: simple, master (coil), slave (contact), terminal, next_report / previous_report (page arrows).
+    """
     def __init__(self, pag, e, d):
+        """pag: Pagina; e: <element> of the page; d: <definition> of the symbol in the collection, None if it is missing.
+        The page only stores terminal coordinates: name and uuid are taken from the nearest terminal of the definition.
+        """
         self.xml = e
         self.pag, self.uuid, self.tipo_file = pag, e.get("uuid"), e.get("type", "")
         self.x, self.y = float(e.get("x", 0)), float(e.get("y", 0))
@@ -424,6 +483,7 @@ class Simbolo:
         self.tipo = (d.get("link_type") if d is not None else None) or "simple"
         kind = {}
         self.nome = self.tipo_file.split("/")[-1].replace(".elmt", "")
+        # the definition gives the name in the language in use, the kind of coil or contact and the terminals
         def_t = []
         if d is not None:
             kind = {k.get("name"): (k.text or "") for k in d.iter("kindInformation")}
@@ -434,8 +494,10 @@ class Simbolo:
         self.info = {i.get("name"): (i.text or "") for i in e.iter("elementInformation")}
         self.sigla = self.info.get("label", "").strip()
         self.testi = [(t.text or "").strip() for t in e.findall("dynamic_texts/dynamic_elmt_text/text")]
+        # the symbol shows a label: without one it is reported
         self.vuole_sigla = any(t.text == "label" for t in e.iter("info_name"))
         self.link = [k.get("uuid") for k in e.findall("links_uuids/link_uuid")]
+        # each terminal of the page is matched with the nearest one of the definition, then rotated and moved to page coordinates
         self.term = []
         for t in e.findall("terminals/terminal"):
             tx, ty = float(t.get("x")), float(t.get("y"))
@@ -450,7 +512,9 @@ class Simbolo:
 
     @property
     def gruppi(self):
-        """Coppie (monte, valle) dei morsetti di un apparecchio passante, es. fusibile o contatto."""
+        """Pairs (upstream, downstream) of the terminals of a pass-through device such as a fuse or a contact; [] when it is not one.
+        The terminals must form two facing rows: they are split along the vertical (or horizontal) axis and matched by position.
+        """
         n = len(self.term)
         if n < 2 or n % 2:
             return []
@@ -466,23 +530,24 @@ class Simbolo:
 
     @property
     def e_plc(self):
-        """Modulo o canale di un PLC?"""
+        """Is it a PLC module or channel?"""
         return (self.sottotipo == "plc" or "/plc/" in self.tipo_file.lower() or "plc_address" in self.info
                 or bool(re.search(r"\bPLC\b", self.nome, re.I))
                 or any(re.match(r"^(CJ[12][WMG]|CP[12][A-Z]|NX)-?[A-Z0-9]", x) for x in self.testi + [self.info.get("designation", "")]))
 
     def e_indirizzo(self, t):
+        """Is the text t a PLC address? Omron ones look like ordinary numbers, so they count only on PLC symbols."""
         return bool(IND_SIEMENS.match(t) or self.e_plc and IND_OMRON.match(t))
 
     @property
     def indirizzi(self):
-        """Indirizzi PLC scritti sul simbolo, senza il % iniziale."""
+        """PLC addresses written on the symbol, without the leading %."""
         plc = self.e_plc
         return [t.lstrip("%") for t in self.testi if IND_SIEMENS.match(t) or plc and IND_OMRON.match(t)]
 
     @property
     def riserva(self):
-        """Canale PLC di riserva: lo dice la funzione del canale oppure la scritta sotto (pagine di genera_plc.py)."""
+        """Spare PLC channel: the function of the channel says so, or the text below it (pages of genera_plc.py)."""
         if self.tipo != "slave" or not self.e_plc:
             return False
         for k in ("plc_function", "function"):
@@ -493,19 +558,23 @@ class Simbolo:
 
     @property
     def pos(self):
+        """Position as QET writes it in cross-references: page-row letter-column number, e.g. 4-D1. 25 px = margin plus headers."""
         r, c = int((self.y - 25) // self.pag.hr), int((self.x - 25) // self.pag.wc)
         return "%s-%s%d" % (self.pag.folio, chr(65 + max(0, min(25, r))), max(0, c))
 
     @property
     def descr(self):
+        """Label and symbol name, for the messages."""
         return "%s (%s)" % (self.sigla, self.nome) if self.sigla else self.nome
 
 
 class Pagina:
+    """A page (diagram): number as read on the drawing, title and size of the grid cells."""
     def __init__(self, i, d, totale=1):
+        """i: position in the project; d: <diagram>; totale: number of pages, needed by %total."""
         self.i, self.xml = i, d
-        # numero automatico di QET: %id = posizione della pagina, %total = quante sono, %autonum = numerazione automatica.
-        # "%id/%total" diventa solo il numero: le posizioni si leggono 4-D1, non 4/12-D1.
+        # automatic numbers of QET: %id = position of the page, %total = how many there are, %autonum = automatic numbering.
+        # "%id/%total" becomes just the number: positions are read 4-D1, not 4/12-D1.
         f = re.sub(r"\s*(/|-|\bdi\b|\bof\b)\s*%total", "", d.get("folio") or "")
         for a, b in (("%id", str(i + 1)), ("%total", str(totale)), ("%autonum", d.get("auto_page_num") or "")):
             f = f.replace(a, b)
@@ -514,8 +583,9 @@ class Pagina:
 
 
 def posizioni(dati, quali):
-    """(inizio, fine, inizio della chiusura) degli elementi XML per cui quali(percorso dei tag, attributi) è vero.
-    Un elemento vuoto (<collection/>) non ha chiusura: None."""
+    """(start, end, start of the closing tag) of the XML elements for which quali(path of the tags, attributes) is true.
+    Byte offsets are used, so the rest of the file can be copied exactly as it is. An empty element (<collection/>) has no closing tag: None.
+    """
     pezzi, pila, via, par = [], [], [], xml.parsers.expat.ParserCreate()
 
     def apre(t, a):
@@ -534,13 +604,14 @@ def posizioni(dati, quali):
 
 
 def togli_elementi(dati, quali):
+    """Removes the elements selected by quali, leaving every other byte untouched."""
     for i, j, _ in reversed(posizioni(dati, quali)):
         dati = dati[:i] + dati[j:]
     return dati
 
 
 def aggiungi_dentro(dati, quali, nuovo):
-    """Mette nuovo in fondo al primo elemento trovato; None se non c'è."""
+    """Appends nuovo inside the first element found; None if there is no such element."""
     v = posizioni(dati, quali)
     if not v:
         return None
@@ -552,7 +623,14 @@ def aggiungi_dentro(dati, quali, nuovo):
 
 
 class Controllo:
+    """A project read from file, with everything the program knows about it.
+
+    simboli {uuid: Simbolo}; pagine [Pagina]; fili [(page, number, end, end, <conductor>)] where an end is (symbol uuid, terminal index);
+    fili_di {end: its wires}; esiti = findings; proposte = corrections offered on the page.
+    The file is never written here: correggi() and the other writers return the new bytes and the caller decides where they go.
+    """
     def __init__(self, percorso, standard=False):
+        """percorso: the .qet file; standard: also check the rules of the company standard."""
         if not REGOLE:
             carica_regole()
         self.con_standard = standard
@@ -570,6 +648,7 @@ class Controllo:
         self.pagine = [Pagina(i, d, len(pp)) for i, d in enumerate(pp)]
         self.simboli, self.fili, self.persi = {}, [], 0
         for p in self.pagine:
+            # old files identify the terminals with a number that is unique only inside the page
             per_id = {}
             for e in p.xml.findall("elements/element"):
                 s = Simbolo(p, e, self.defs.get(e.get("type")))
@@ -589,8 +668,9 @@ class Controllo:
         self._canali_plc()
 
     def _canali_plc(self):
-        """Nelle pagine PLC per QET 0.100 i canali non sono collegati al modulo (QET disegnerebbe i rimandi sopra il
-        riepilogo): qui li lega la sigla, solo in memoria. self.canali_sciolti: modulo -> suoi canali."""
+        """On PLC pages for QET 0.100 the channels are not linked to their module (QET would draw the cross-references over the summary):
+        here they are linked by label, in memory only. self.canali_sciolti: module -> its channels.
+        """
         self.canali_sciolti, per = collections.defaultdict(list), {}
         plc = [s for s in self.simboli.values() if s.sigla and SIMBOLO_PLC.search(s.tipo_file)]
         for s in plc:
@@ -604,6 +684,7 @@ class Controllo:
                 self.canali_sciolti[m.uuid].append(s)
 
     def _collezione(self, c, p):
+        """Collects the symbol definitions embedded in the project: {"embed://import/...": <definition>}."""
         for x in c:
             q = p + "/" + (x.get("name") or "")
             if x.tag == "category":
@@ -612,6 +693,7 @@ class Controllo:
                 self.defs[q] = x.find("definition")
 
     def _capo(self, c, n, per_id):
+        """End n ("1" or "2") of a conductor as (symbol uuid, terminal index). Newer files give element and terminal uuid, older ones a numeric id."""
         t, el = c.get("terminal" + n), c.get("element" + n)
         if el and el in self.simboli:
             for k, q in enumerate(self.simboli[el].term):
@@ -620,14 +702,18 @@ class Controllo:
         return per_id.get(t)
 
     def segna(self, grav, gruppo, dove, cosa):
+        """Adds a finding: severity (ERR, ATT, INFO), group, where, what."""
         self.esiti.append((grav, gruppo, dove, cosa))
 
     def proponi(self, gruppo, dove, cosa, prima, dopo, modifiche, scelta=False, nota=""):
-        """modifiche(nuovo) -> lista di (elemento, tipo, nome, valore)."""
+        """Offers a correction on the page. modifiche: function(new text) -> [(element, kind, name, value)], or a list of word positions.
+        scelta: already ticked; nota: small explanation under the correction.
+        """
         self.proposte.append(dict(id=len(self.proposte), gruppo=gruppo, dove=dove, cosa=cosa, prima=prima,
                                   dopo=dopo, modifiche=modifiche, scelta=scelta, nota=nota))
 
     def _cambia_sigla(self, s):
+        """Function(new label) -> changes needed to rename the symbol: label, formula, visible text and its loose PLC channels."""
         def f(nuovo):
             r, trovata = [v for q in self.canali_sciolti.get(s.uuid, ()) for v in self._cambia_sigla(q)(nuovo)], False
             for i in s.xml.iter("elementInformation"):
@@ -643,24 +729,29 @@ class Controllo:
         return f
 
     def capo(self, t):
+        """Wire end described for the messages: label, terminal, position."""
         s = self.simboli[t[0]]
         n = s.term[t[1]]["nome"]
         return "%s%s in %s" % (s.sigla or s.nome, " morsetto " + n if n else "", s.pos)
 
-    # ---------------- controlli ----------------
+    # ---------------- checks ----------------
     def esegui(self):
+        """Runs every check, in order: some use the results of the previous ones (e.g. taglie needs reti).
+        A check switched off in controlli.csv still runs, because its data are used elsewhere, but its findings are dropped.
+        """
         for f in (self.sigle, self.rimandi, self.scollegati, self.numeri,
                   self.morsettiere, self.plc, self.reti, self.taglie, self.motori_e_carichi, self.inverter, self.contattori,
                   self.potenziali_pulsantiere, self.distinta, self.ortografia, self.stile, self.pagine_e_copertina, self.standard, self.dati_progetto):
             e, p = len(self.esiti), len(self.proposte)
             f()
-            if not REGOLE["controlli"].get(f.__name__, True):     # spento in controlli.csv: i dati servono, gli avvisi no
+            if not REGOLE["controlli"].get(f.__name__, True):     # switched off in controlli.csv: the data are needed, the findings are not
                 del self.esiti[e:], self.proposte[p:]
         if self.persi:
             self.segna(ATT, "Fili non leggibili", "-", "%d fili hanno un capo che non riesco a "
                        "ricostruire: non sono stati controllati." % self.persi)
 
     def sigle(self):
+        """Labels used by different symbols and symbols without a label."""
         g = "Sigle ripetute"
         per = collections.defaultdict(list)
         for s in self.simboli.values():
@@ -699,12 +790,16 @@ class Controllo:
             self.segna(ATT, g, ", ".join(sorted({s.pos for s in v})), "%d morsett%s senza il nome della morsettiera." % (len(v), "o" if len(v) == 1 else "i"))
 
     def rimandi(self):
+        """Contacts without coil, page arrows without partner, links to deleted symbols, coils without contacts."""
         for s in self.simboli.values():
             vivi = [u for u in s.link if u in self.simboli]
             if len(vivi) < len(s.link):
                 self.segna(ERR, "Bobine, contatti e rimandi", s.pos, "%s è collegato a un simbolo che non esiste più." % s.descr)
             elif vivi:
                 continue
+            elif s.tipo == "slave" and s.stato.lower() == "other" and len(s.term) <= 2 and not s.e_plc and not SIMBOLO_PLC.search(s.tipo_file):
+                # lamp of an illuminated push-button: neither NO nor NC. It may also stand alone, so it is not an error
+                self.segna(INFO, "Bobine, contatti e rimandi", s.pos, "Lampada non collegata (%s): se fa parte di un pulsante luminoso collegala al pulsante, altrimenti va bene così." % (s.sigla or s.nome))
             elif s.tipo == "slave":
                 self.segna(ERR, "Bobine, contatti e rimandi", s.pos, ("Canale PLC senza il suo modulo (%s)." if SIMBOLO_PLC.search(s.tipo_file) else "Contatto non collegato a nessuna bobina (%s).") % (s.sigla or s.nome))
             elif s.tipo in ("next_report", "previous_report"):
@@ -714,6 +809,9 @@ class Controllo:
                 self.segna(ATT, "Bobine, contatti e rimandi", s.pos, "Bobina %s senza nessun contatto collegato." % s.sigla)
 
     def scollegati(self):
+        """Symbol terminals without a wire, and symbols that touch each other without a wire in between.
+        Terminals with a wire on one side only and spare PLC channels are normal: they are summed up in one line each.
+        """
         g = "Morsetti dei simboli senza filo"
         punti = collections.defaultdict(list)
         for s in self.simboli.values():
@@ -722,6 +820,7 @@ class Controllo:
         toccano, coppie = set(), set()
         for v in punti.values():
             liberi = [t for t in v if not self.fili_di.get(t)]
+            # two terminals in the same point look connected, but QET does not connect them without a wire
             if len({t[0] for t in v}) > 1 and liberi:
                 toccano.update(liberi)
                 coppie.add(tuple(sorted(v)))
@@ -733,6 +832,7 @@ class Controllo:
         for s in self.simboli.values():
             if TITOLI_ESCLUSI.search(s.pag.titolo) or not s.term:
                 continue
+            # free terminals, except those already reported because they touch another symbol
             lib = [t for k, t in enumerate(s.term) if not self.fili_di.get((s.uuid, k)) and (s.uuid, k) not in toccano]
             if not lib:
                 continue
@@ -756,6 +856,9 @@ class Controllo:
             self.segna(INFO, g, ", ".join(sorted(set(v))), "Morsettiera %s: %d morsetti con filo da un solo lato." % (n, len(v)))
 
     def numeri(self):
+        """Wires without number, different numbers on the same node, the same number on separate nodes.
+        Two groupings are used: diretti = wires only, estesi = also through terminals and page arrows.
+        """
         g = "Numeri dei fili"
         diretti, estesi = Unione(), Unione()
         for p, n, a, b, _ in self.fili:
@@ -773,6 +876,7 @@ class Controllo:
                         estesi.unisci((s.uuid, 0), (u, 0))
 
         def gruppi(un):
+            """{node: {number: [wires]}}"""
             r = collections.defaultdict(lambda: collections.defaultdict(list))
             for f in self.fili:
                 if num(f[1]) not in FILO_VUOTO:
@@ -780,19 +884,23 @@ class Controllo:
             return r
 
         def elenco(q):
+            """Numbers with the places where they are read, for the messages."""
             return "; ".join("%s in %s" % (n, ", ".join(sorted({self.simboli[f[2][0]].pos for f in ff})[:4])) for n, ff in q.items())
 
+        # same node through wires only: different numbers are certainly a mistake
         gia = set()
         for q in gruppi(diretti).values():
             if len(q) > 1:
                 gia.add(frozenset(q))
                 f = next(iter(q.values()))[0]
                 self.segna(ERR, g, self.simboli[f[2][0]].pos, "Stesso punto elettrico con numeri diversi: %s." % elenco(q))
+        # same node through terminals or page arrows: the number may change on purpose, so it is only a warning
         est = gruppi(estesi)
         for q in est.values():
             if len(q) > 1 and frozenset(q) not in gia:
                 f = next(iter(q.values()))[0]
                 self.segna(ATT, g, self.simboli[f[2][0]].pos, "Il numero cambia passando da un morsetto o da un rimando pagina: %s." % elenco(q))
+        # the other way round: one number on nodes that are not connected, unless it is a common potential
         reti = collections.defaultdict(dict)
         for k, q in est.items():
             for n, ff in q.items():
@@ -811,7 +919,11 @@ class Controllo:
             self.segna(INFO, g, "-", "Numeri con uno spazio di troppo in fondo: %s." % ", ".join(s.strip() for s in sp))
 
     def morsettiere(self):
+        """Compares the terminals used in the diagram with the drawings of the terminal strips, in both directions.
+        self.disegno {strip: (page, symbols)} is also the starting order of the Terminal strips tab.
+        """
         g = "Morsettiere"
+        # {strip: {wire number: positions}} read from the terminal symbols of the diagram
         nello_schema = collections.defaultdict(lambda: collections.defaultdict(set))
         for s in self.simboli.values():
             if s.tipo == "terminal" and s.sigla:
@@ -821,20 +933,21 @@ class Controllo:
                             nello_schema[s.sigla.upper()][num(f[1])].add(s.pos)
         ripetuti = collections.defaultdict(collections.Counter)
         self.disegno = {}
-        disegnate = {}      # nome morsettiera -> (pagina, numeri disegnati)
+        disegnate = {}      # name of the strip -> (page, numbers drawn)
         for p in self.pagine:
             if not TITOLO_MORSETTIERE.search(p.titolo) or GENERATA.match(p.titolo):
                 continue
+            # titles of the strips drawn on this page, with their position
             teste = []
             for i in p.xml.findall("inputs/input"):
-                m = re.search(r"MORSETTIERA\s+(\S+)", testo_html(i.get("text")), re.I)
+                m = re.search(TITOLO_DISEGNO, testo_html(i.get("text")), re.I)
                 if m:
                     teste.append((float(i.get("x")), float(i.get("y")), m.group(1).upper()))
                     disegnate.setdefault(m.group(1).upper(), (p, set()))
             for s in self.simboli.values():
                 if s.pag is not p:
                     continue
-                # il titolo di un morsetto è quello sopra di lui, il più vicino verso sinistra
+                # the title of a terminal is the one above it, the nearest towards the left
                 sopra = [t for t in teste if t[1] < s.y and t[0] <= s.x + 20]
                 if sopra:
                     riga = max(t[1] for t in sopra)
@@ -843,7 +956,7 @@ class Controllo:
                     disegnate[nome][1].update(v - FILO_VUOTO)
                     ripetuti[nome].update(v - FILO_VUOTO)
                     self.disegno.setdefault(nome, (p, []))[1].append(s)
-        # le pagine create da questo programma valgono solo dove non c'è un disegno fatto a mano
+        # pages made by this program count only where there is no drawing made by hand
         a_mano = set(disegnate)
         for p in self.pagine:
             m = GENERATA.match(p.titolo)
@@ -852,10 +965,11 @@ class Controllo:
                 vista = disegnate.setdefault(n, (p, set()))[1]
                 for i in p.xml.findall("inputs/input"):
                     t = html.unescape(testo_html(i.get("text"))).replace("|<", "").strip()
-                    if (i.get("font") or "").split(",")[1:2] == ["7"] and t != "SCORTA":
+                    if (i.get("font") or "").split(",")[1:2] == ["7"] and t not in ("SCORTA", "SPARE"):
                         vista |= {k for k in nello_schema.get(n, {}) if t.endswith("…") and k.startswith(t[:-1])} or {t}
         if not disegnate:
             return
+        # first what is in the diagram and not in the drawing, then the opposite
         for n, (p, vista) in sorted(disegnate.items()):
             schema = nello_schema.get(n, {})
             for k, v in sorted(schema.items()):
@@ -872,7 +986,7 @@ class Controllo:
             d = [k for k, n in v.items() if n > 1 and not POTENZIALI_COMUNI.match(k)]
             if d:
                 self.segna(INFO, g, "pag. " + disegnate[m][0].folio, "In %s questi numeri compaiono su più morsetti: %s. Normale se sono ponticellati." % (m, ", ".join(sorted(d))))
-        # disegnato in M ma nello schema, sulle pagine di M, quel filo è su un morsetto con altro nome
+        # drawn in M, but on the pages of M that wire is on a terminal with another name
         for m, (p, vista) in sorted(disegnate.items()):
             pagine_m = {s.pag.i for s in self.simboli.values() if s.sigla.upper() == m and s.tipo == "terminal"}
             for k in sorted(vista - set(nello_schema.get(m, {}))):
@@ -887,6 +1001,7 @@ class Controllo:
             self.segna(ATT, g, ", ".join(pos[:4]), "La morsettiera %s è usata nello schema ma non è disegnata." % n)
 
     def plc(self):
+        """PLC addresses used twice and output cards labelled as inputs."""
         g = "Indirizzi PLC"
         per = collections.defaultdict(list)
         for s in self.simboli.values():
@@ -894,7 +1009,7 @@ class Controllo:
                 per[t].append(s)
         for k, v in sorted(per.items()):
             canali = {s.uuid for s in v if s.tipo == "slave"}
-            v = [s for s in v if not (s.tipo == "master" and canali & set(s.link))]     # il modulo ripete gli indirizzi dei suoi canali
+            v = [s for s in v if not (s.tipo == "master" and canali & set(s.link))]     # the module repeats the addresses of its channels
             if len(v) > 1:
                 self.segna(ERR, g, ", ".join(s.pos for s in v), "L'indirizzo %s è usato %d volte." % (k, len(v)))
         for s in self.simboli.values():
@@ -907,6 +1022,7 @@ class Controllo:
                              lambda v, nodi=nodi: [(t, "testo", None, v) for t in nodi])
 
     def dati_progetto(self):
+        """Title block fields that differ between pages, defaults for new pages, repeated page numbers."""
         g = "Dati del progetto"
         nomi = {"plant": "impianto", "filename": "nome file", "author": "autore", "indexrev": "revisione"}
         nuovo = self.root.find("newdiagrams/inset")
@@ -924,10 +1040,10 @@ class Controllo:
             if n > 1:
                 self.segna(ERR, g, "pag. " + k, "Il numero di pagina %s è usato %d volte." % (k, n))
 
-    # ---------------- fusibili e termiche ----------------
+    # ---------------- fuses and overload relays ----------------
     @staticmethod
     def _ampere(testi):
-        """(min, max, testo): taglia fissa se min == max, campo di taratura altrimenti."""
+        """(min, max, text) of the first rating found: equal for a fixed rating, a range for an adjustable one. Values in mA are skipped."""
         for t in testi:
             if re.search(r"\d\s*mA\b", t) and not re.search(r"\d\s*A\b", t):
                 continue
@@ -943,9 +1059,11 @@ class Controllo:
         return None
 
     def _testi_liberi(self, p):
+        """[(x, y, text)] of the free texts of a page."""
         return [(float(i.get("x")), float(i.get("y")), testo_html(i.get("text"))) for i in p.xml.findall("inputs/input")]
 
     def _kw(self, s):
+        """Power written on the symbol, otherwise in a nearby free text that contains "MOTOR"; None if there is none."""
         def leggi(t):
             m = re.search(r"(\d+(?:[.,]\d+)?)\s*KW\b", t, re.I)
             return float(m.group(1).replace(",", ".")) if m else None
@@ -957,7 +1075,7 @@ class Controllo:
         return min(v)[1] if v else None
 
     def _sezione(self, s, coppie, lato):
-        """Sezione dei fili a monte (0) o a valle (1): dal campo del filo, altrimenti dal testo più vicino."""
+        """(cross-section, where it was read) of the wires upstream (lato 0) or downstream (1): wire field first, then the nearest text in mm."""
         def leggi(t):
             m = re.search(r"(\d+(?:[.,]\d+)?)\s*(?:mm|$)", t.strip())
             return float(m.group(1).replace(",", ".")) if m else None
@@ -980,10 +1098,13 @@ class Controllo:
         return leggi(re.split(r"(?<=mm)", t)[0]), "testo \"%s\"" % t
 
     def _e_protezione(self, s):
+        """Is it a fuse, a circuit breaker or a motor protection?"""
         return s.sottotipo == "protection" or bool(re.search(r"fuses|magnetotermic|salvamotor", s.tipo_file, re.I))
 
     def _a_valle(self, s, coppie):
-        """Segue i fili oltre contatti, morsetti e rimandi: (carichi, protezioni, apparecchi con taglia)."""
+        """Follows the wires through contacts, terminals and page arrows: (loads, protections, pass-through devices with a rating).
+        It stops at the next protection; neutral, earth and DC potentials are not followed.
+        """
         carichi, prot, passanti, visti = {}, {}, {}, set()
         coda = [(s.uuid, c[1]) for c in coppie]
         while coda:
@@ -991,6 +1112,7 @@ class Controllo:
             if r in visti:
                 continue
             visti.add(r)
+            # neutral, earth and DC would lead to the whole panel
             if any(re.match(r"^(PE|.*N|[-+].*)$", num(f[1])) for f in self.fili_rete[r]):
                 continue
             for t in self.punti_rete[r]:
@@ -999,13 +1121,14 @@ class Controllo:
                     continue
                 g = q.gruppi
                 su = {a: b for a, b in g}
+                # entering a protection from its upstream side: the search stops there
                 if self._e_protezione(q):
                     if t[1] in su:
                         prot[q.uuid] = q
                 elif (q.tipo == "slave" and q.sottotipo == "power") or re.search("filtro", q.tipo_file, re.I):
                     coppia = su.get(t[1])
                     if coppia is None:
-                        # il filtro ha anche il morsetto di terra: cerca l'uscita sulla stessa colonna
+                        # the filter also has the earth terminal: look for the output in the same column
                         sotto = [k for k, z in enumerate(q.term) if abs(z["x"] - q.term[t[1]]["x"]) < 1 and z["y"] > q.term[t[1]]["y"]]
                         coppia = sotto[0] if sotto else None
                     if coppia is not None:
@@ -1016,7 +1139,7 @@ class Controllo:
         return list(carichi.values()), list(prot.values()), list(passanti.values())
 
     def _corrente(self, q, visti=()):
-        """Corrente stimata di un carico (A) dalla potenza scritta; None se non c'è."""
+        """kW of a load, or of the motors behind an inverter; None if any of them is not written."""
         if "inverter" in q.tipo_file.lower():
             m = self._motori_di(q)
             v = [self._kw(z) for z in m]
@@ -1024,6 +1147,9 @@ class Controllo:
         return self._kw(q) if "engines" in q.tipo_file else None
 
     def reti(self):
+        """Builds the electrical nodes used by all the checks that follow the wires: self.estesi (union-find through terminals and page
+        arrows), self.fili_rete {node: wires}, self.punti_rete {node: ends}.
+        """
         self.estesi = Unione()
         for p, n, a, b, _ in self.fili:
             self.estesi.unisci(a, b)
@@ -1042,6 +1168,9 @@ class Controllo:
             self.punti_rete[r].update((f[2], f[3]))
 
     def taglie(self):
+        """Fuses, circuit breakers and overload relays compared with wires, downstream devices, load and tables.
+        self.tabella is the Protection summary on the page.
+        """
         g = "Fusibili e termiche"
         self.tabella = []
         prot = [s for s in self.simboli.values() if self._e_protezione(s) and not TITOLI_ESCLUSI.search(s.pag.titolo)]
@@ -1056,12 +1185,14 @@ class Controllo:
             i1, i2, scritto = taglia
             sez, fonte = self._sezione(s, coppie, 1) if coppie else (None, "")
             carichi, prot_v, passanti = self._a_valle(s, coppie) if coppie else ([], [], [])
+            # massimo and minimo bound the ratings that can be suggested: wires and devices from above, load from below
             massimo, minimo = None, 0
             iz = PORTATA.get(sez)
             if iz:
                 massimo = iz
                 if i2 > iz:
                     avvisi.append((ATT, "%g A su fili da %g mm² (%s): portata indicativa %g A. Vanno verificati la posa e il raggruppamento." % (i2, sez, fonte, iz)))
+            # a contactor or filter downstream must not be smaller than the protection
             for q in passanti:
                 a = self._ampere(q.testi)
                 if a and a[1] < i2 and q.tipo == "simple":
@@ -1071,6 +1202,7 @@ class Controllo:
                 a = self._ampere(q.testi)
                 if REGOLE["controlli"]["selettivita"] and a and a[0] == a[1] and i1 == i2 and a[1] >= i1:
                     avvisi.append((ATT, "%g A, ma a valle c'è %s da %g A: la selettività non è garantita, e quello a valle di solito si può togliere." % (i2, q.sigla or q.nome, a[1])))
+            # load downstream: exact row of the table if there is one, otherwise the A/kW estimate
             kw = [(q, self._corrente(q)) for q in carichi]
             noti = [k for _, k in kw if k]
             mono = len(coppie) < 3
@@ -1080,7 +1212,7 @@ class Controllo:
                 minimo = ib
                 det = "%g kW, circa %.1f A stimati" % (sum(noti), ib)
                 if tab:
-                    pass        # c'e' la riga in tabella: vale quella, la stima in A/kW sui motori piccoli sbaglia
+                    pass        # the table has a row for this load: it wins, because the A/kW estimate is wrong on small motors
                 elif i2 < ib:
                     avvisi.append((ERR, "%s è troppo piccola per il carico a valle: %s." % (scritto.replace("\n", " "), det)))
                 elif i1 < i2 and ib < i1:
@@ -1093,6 +1225,7 @@ class Controllo:
                 self.segna(ATT, g, s.pos, "%s: %s" % (nome, avvisi[-1][1]))
             else:
                 atteso = ""
+            # something is wrong: suggest a rating and offer to write it on the diagram
             if avvisi:
                 ok = [t for t in TAGLIE if t >= minimo and (massimo is None or t <= massimo)]
                 if i1 < i2:
@@ -1107,6 +1240,7 @@ class Controllo:
                     sugg = "valore della tua tabella per %s; controlla anche spunto, manuale e sezione dei fili" % tab[2]
                 self.proponi(g, s.pos, "%s: scrivi la taglia giusta" % nome, scritto, atteso.replace(" ", "").replace(".", ","),
                              lambda v, nodi=nodi: [(t, "testo", None, v) for t in nodi], nota=sugg)
+            # row of the Protection summary: it also says what could not be verified
             manca = [q.sigla or q.nome for q, k in kw if not k]
             carico = ("%g kW" % sum(noti) if noti else "potenza non scritta") if kw else (
                 "altre protezioni" if prot_v else "non ricostruito")
@@ -1117,11 +1251,13 @@ class Controllo:
                                  "%.1f A" % ib if noti else "-", "da verificare" if avvisi else
                                  ("nessun problema su: " + ", ".join(verificato) if verificato else "non verificabile"), s.pos))
 
-    # ---------------- motori e carico sulle fasi ----------------
+    # ---------------- motors and load on the phases ----------------
     def _rete_esclusa(self, r):
+        """Neutral, earth and DC nodes: following them would join everything together."""
         return any(re.match(r"^(PE|GND|\d*N|[-+].*)$", num(f[1])) for f in self.fili_rete[r])
 
     def _fase(self, r):
+        """Phase of a node read from its wire numbers (L1, 2L1, R, S, T...), otherwise None."""
         for f in self.fili_rete[r]:
             m = re.match(r"^[\dA-Z.]*L([123])$", num(f[1])) or re.match(r"^\d*([RST])$", num(f[1]))
             if m:
@@ -1130,11 +1266,11 @@ class Controllo:
 
     @staticmethod
     def _e_comando(q):
-        """Termostati, selettori e simili disegnati in serie al carico."""
+        """Thermostats, selectors and the like drawn in series with the load."""
         return q.tipo == "simple" and len(q.term) == 2 and bool(re.search(r"temperatur|termost|interrutt|selett|commutat|pressost", q.nome + q.tipo_file, re.I))
 
     def _a_monte(self, partenza, salta=()):
-        """Risale da un gruppo di morsetti verso l'alimentazione: fase, protezioni, teleruttori, inverter, morsettiere."""
+        """Climbs from some terminals towards the supply and collects what it meets: phase, protections, contactors, inverters, terminal strips."""
         o = dict(fase=None, prot=[], km=[], inv=[], mors=[])
         coda, visti = [self.estesi.trova(t) for t in partenza], set()
         while coda:
@@ -1142,7 +1278,7 @@ class Controllo:
             if r in visti or self._rete_esclusa(r):
                 continue
             visti.add(r)
-            o["fase"] = self._fase(r) or o["fase"]      # conta la fase più a monte
+            o["fase"] = self._fase(r) or o["fase"]      # the phase furthest upstream counts
             for t in sorted(self.punti_rete[r]):
                 q = self.simboli[t[0]]
                 if q.uuid in salta:
@@ -1151,6 +1287,7 @@ class Controllo:
                     if q.sigla and q.sigla not in o["mors"] and not o["prot"]:
                         o["mors"].append(q.sigla)
                     continue
+                # an inverter ends the climb: its own supply is followed separately
                 if "inverter" in q.tipo_file.lower() and q.tipo == "simple":
                     if q not in o["inv"]:
                         o["inv"].append(q)
@@ -1165,6 +1302,7 @@ class Controllo:
                     continue
                 if not (prot or km or re.search("filtro", q.tipo_file, re.I)):
                     continue
+                # cross the device from the downstream terminal to the upstream one
                 su = {b: a for a, b in q.gruppi}.get(t[1])
                 if su is None and not prot and not km:
                     sopra = [k for k, z in enumerate(q.term) if abs(z["x"] - q.term[t[1]]["x"]) < 1 and z["y"] < q.term[t[1]]["y"]]
@@ -1178,11 +1316,12 @@ class Controllo:
         return o
 
     def _alimentazione(self, q):
-        """Risalita di ogni morsetto di un carico: tiene solo quelli che arrivano a una fase."""
+        """The climb of every terminal of a load, keeping only those that reach a phase."""
         r = [self._a_monte([(q.uuid, k)], (q.uuid,)) for k in range(len(q.term)) if self.fili_di.get((q.uuid, k))]
         return [o for o in r if o["fase"]]
 
     def _motori_di(self, inv):
+        """Motors connected to the output of an inverter."""
         m = []
         for k in range(len(inv.term)):
             r = self.estesi.trova((inv.uuid, k))
@@ -1194,7 +1333,7 @@ class Controllo:
         return m
 
     def _potenza(self, q):
-        """(kW assorbiti, tipo, è un motore) dalle scritte; kW None se manca."""
+        """(kW absorbed, kind of load, is it a motor) read from the texts; kW is None when it is missing."""
         if "inverter" in q.tipo_file.lower():
             return self._corrente(q), "inverter", True
         if "engines" in q.tipo_file:
@@ -1211,7 +1350,7 @@ class Controllo:
 
     @staticmethod
     def corrente_per_fase(kw, fasi, motore):
-        """Stesse regole del calcolatore quadri: 400 V trifase e bifase, 230 V monofase."""
+        """Current per phase in A. Same rules as the panel calculator: three-phase and two-phase at 400 V, single-phase at 230 V."""
         c = REGOLE
         va = kw * 1000 / c["cos_fi"]
         if fasi == 3:
@@ -1223,9 +1362,11 @@ class Controllo:
         return va / c["tensione_trifase" if fasi == 2 else "tensione_monofase"]
 
     def motori_e_carichi(self):
+        """Fills the Motors and loads tab: the chain of every motor (self.catena), the load on the phases (self.fasi) and the main protection."""
         g = "Motori"
         self.catena, self.carichi, self.non_stimati = [], [], []
         utili = [s for s in self.simboli.values() if s.tipo == "simple" and not TITOLI_ESCLUSI.search(s.pag.titolo) and s.term]
+        # motors behind an inverter are counted through the inverter, not twice
         sotto_inverter = set()
         for s in utili:
             if "inverter" in s.tipo_file.lower():
@@ -1243,6 +1384,7 @@ class Controllo:
             if chiave in visti:
                 continue
             visti.add(chiave)
+            # phases that reach the load: three = three-phase, two = phase to phase, one = phase to neutral
             fasi = sorted({o["fase"] for o in al})
             kw, tipo, motore = self._potenza(s)
             prot = []
@@ -1257,6 +1399,7 @@ class Controllo:
             for p in prot:
                 usi[p.uuid] += 1
             self.carichi.append(dict(sigla=s.sigla or s.nome, pos=s.pos, tipo=tipo, kw=kw, fasi=fasi, i=self.corrente_per_fase(kw, len(fasi), motore)))
+        # a phase that enters a protection as L1 must not come out as L2
         for p in self.simboli.values():
             if self._e_protezione(p):
                 for a, b in p.gruppi:
@@ -1264,7 +1407,7 @@ class Controllo:
                     if x and y and x != y:
                         n = [next((num(f[1]) for f in self.fili_di.get((p.uuid, k), [])), "?") for k in (a, b)]
                         self.segna(ERR, "Numeri dei fili", p.pos, "La fase cambia nome attraversando %s: entra %s ed esce %s." % (p.sigla or p.nome, n[0], n[1]))
-        # catena: una riga per motore
+        # chain: one row per motor
         for m in utili:
             if "engines" not in m.tipo_file:
                 continue
@@ -1274,6 +1417,7 @@ class Controllo:
             o = self._a_monte([(m.uuid, k) for k in range(len(m.term))], (m.uuid,))
             inv = o["inv"][0] if o["inv"] else None
             prot, km, fase = list(o["prot"]), list(o["km"]), o["fase"]
+            # with an inverter the protections and contactors are those upstream of it
             if inv:
                 for z in self._alimentazione(inv):
                     fase = fase or z["fase"]
@@ -1306,7 +1450,7 @@ class Controllo:
             pr = ["%s %s" % (p.sigla or p.nome, (self._ampere(p.testi) or ("", "", "(senza taglia)"))[2].replace("\n", " ")) for p in prot[:1]]
             self.catena.append((nome, m.pos, "%g kW" % kw if kw else "-", ", ".join(pr) or "-", ", ".join(k.sigla or k.nome for k in km) or "-",
                                 (inv.sigla or inv.nome) if inv else "-", ", ".join(o["mors"]) or "-", sez or "-", ", ".join(manca) or "completa"))
-        # carico sulle fasi
+        # load on the phases
         g = "Carico sulle fasi"
         c = REGOLE
         fasi = {k: sum(z["i"] for z in self.carichi if k in z["fasi"]) for k in ("L1", "L2", "L3")}
@@ -1316,11 +1460,14 @@ class Controllo:
             return
 
         def squilibrio(v):
+            """Largest distance from the average of the three phases, in percent."""
             m = sum(v.values()) / 3
             return max(abs(x - m) for x in v.values()) / m * 100 if m else 0
+        # rating of the main protection: most loaded phase plus the reserve, next commercial size
         serve = massimo * (1 + c["riserva_generale_percento"] / 100)
         self.serve = next((t for t in TAGLIE if t >= max(serve, 6) - 1e-9), None)
         if usi:
+            # the main protection is the one crossed by most loads, the furthest upstream if there are several
             piu = max(usi.values())
             gen = max((u for u in usi if usi[u] == piu), key=lambda u: ordine[u])
             a = self._ampere(self.simboli[gen].testi)
@@ -1333,6 +1480,7 @@ class Controllo:
                     self.segna(ATT, g, p.pos, "%s da %g A lascia meno del %g%% di riserva sulla corrente stimata (%.1f A)." % (self.generale[0], a[1], c["riserva_generale_percento"], massimo))
         self.squilibrio = squilibrio(fasi)
         if self.squilibrio > c["squilibrio_massimo_percento"]:
+            # try to move every single-phase and two-phase load and keep the best move
             migliore = None
             for z in self.carichi:
                 n = len(z["fasi"])
@@ -1351,9 +1499,9 @@ class Controllo:
                 self.squilibrio, fasi["L1"], fasi["L2"], fasi["L3"], " Spostando %s da %s a %s scende al %.0f%%." % (
                     migliore[1]["sigla"], "-".join(migliore[1]["fasi"]), "-".join(migliore[2]), migliore[0]) if migliore else ""))
 
-    # ---------------- testi: accesso comune ----------------
+    # ---------------- texts: shared access ----------------
     def _campi(self):
-        """(elemento, attributo o None, testo, è html, dove) di tutti i testi scritti a mano."""
+        """(element, attribute or None, text, is it HTML, where) of every text written by hand. Built once: the positions found later refer to it."""
         if hasattr(self, "_campi_v"):
             return self._campi_v
         campi = [(self.root, "title", self.root.get("title") or "", False, "progetto")]
@@ -1377,7 +1525,7 @@ class Controllo:
 
     @staticmethod
     def _pezzi(t, h):
-        """Intervalli di testo visibile, fuori da tag e fogli di stile."""
+        """Intervals of visible text, outside tags and style sheets, so that a correction never touches the HTML."""
         if not h:
             return [(0, len(t))]
         r, pos = [], 0
@@ -1387,7 +1535,7 @@ class Controllo:
         return r + [(pos, len(t))]
 
     def _cerca(self, regola):
-        """{testo trovato: [(campo, inizio, fine)]} per un'espressione regolare."""
+        """{text found: [(field, start, end)]} for a regular expression. Web addresses are skipped."""
         r = collections.OrderedDict()
         for k, (e, a, t, h, dove) in enumerate(self._campi()):
             for i, j in self._pezzi(t, h):
@@ -1397,6 +1545,7 @@ class Controllo:
         return r
 
     def _dove(self, usi):
+        """Places where a text is used, at most four."""
         pos = []
         for k, _, _ in usi:
             if self._campi()[k][4] not in pos:
@@ -1404,18 +1553,22 @@ class Controllo:
         return ", ".join(pos[:4]) + (" e altri %d" % (len(pos) - 4) if len(pos) > 4 else "")
 
     def _sostituisci(self, usi, w):
+        """Changes that write w in place of every occurrence."""
         return [(self._campi()[k][0], self._campi()[k][1], i, j, w) for k, i, j in usi]
 
-    # ---------------- regole ricavate dai controlli già fatti ----------------
+    # ---------------- rules learnt from the checks made so far ----------------
     def stile(self):
+        """Units, accents, wrong phrases, different terms for the same thing, duplicate texts."""
         g = "Testi da uniformare"
         def tocca(regola, nuovo, cosa, grav=INFO):
+            """Reports and offers every match of regola that nuovo() would write differently."""
             for w, v in self._cerca(regola).items():
                 n = nuovo(w)
                 if n != w:
                     self.segna(grav, g, self._dove(v), "\"%s\": %s" % (w, cosa(n)))
                     self.proponi(g, self._dove(v), "Testo", w, n, self._sostituisci(v, w))
         def come(n, w):
+            """The replacement in the same case as the original word."""
             return n if w == w.upper() else n.lower()
         for sbagliata, giusta in REGOLE["frasi_sbagliate"]:
             tocca(re.compile(r"(?<!\w)" + re.escape(sbagliata).replace(r"\ ", r"\s+") + r"(?!\w)", re.I),
@@ -1429,7 +1582,7 @@ class Controllo:
             n = [x for x in n if x[1]]
             if len(n) > 1:
                 self.segna(INFO, g, "-", "Termini diversi forse per la stessa cosa: %s." % ", ".join("%s (%d)" % x for x in n))
-        # due testi uguali uno sull'altro
+        # two equal texts on top of each other
         for p in self.pagine:
             if GENERATA.match(p.titolo):
                 continue
@@ -1443,6 +1596,7 @@ class Controllo:
                 visti.setdefault(t, []).append((x, y))
 
     def pagine_e_copertina(self):
+        """Empty pages, repeated or missing titles, identical symbols on top of each other, cover page."""
         g = "Pagine e copertina"
         titoli = collections.defaultdict(list)
         for p in self.pagine:
@@ -1463,13 +1617,16 @@ class Controllo:
             self._copertina(g)
 
     def _copertina(self, g):
-        """Campi della copertina (dati/pagine.csv, Tipo copertina) vuoti: segnala e, per potenza e corrente, propone il valore calcolato.
-        Il valore può stare nella stessa scritta ("Potenza (kW): 12") o in una scritta a destra sulla stessa riga."""
+        """Empty fields of the cover (dati/pagine.csv, type copertina): reported and, for power and current, filled with the calculated value.
+        The value may be in the same text ("Potenza (kW): 12") or in a text to the right on the same line.
+        """
         ins = self.pagine[0].xml.findall("inputs/input")
         def righe(i):
+            """Text of a field with ¶ in place of the line breaks."""
             t = i.get("text") or ""
             return testo_html(re.sub(r"</p>|<br\s*/?>", " ¶ ", t)) if "<" in t else t.replace("\n", " ¶ ")
         def vuoto(v, unita):
+            """Is there nothing but the unit, dashes and separators?"""
             return re.sub(r"[-\s./x¶]", "", re.sub(r"\b%s\b" % re.escape(unita), "", v, flags=re.I) if unita else v) == ""
         etichetta = re.compile(r":\s*(¶|$)")
         dove = "pag. " + self.pagine[0].folio
@@ -1516,10 +1673,11 @@ class Controllo:
                          "calcolato dai carichi letti nello schema%s: correggilo se serve" % manca)
 
     def _maestro(self, s):
+        """The symbol this one is linked to, e.g. the coil of a contact."""
         return next((self.simboli[u] for u in s.link if u in self.simboli), None)
 
     def _contatti_verso(self, bobina):
-        """Contatti in serie alla bobina, seguendo i fili ma non i potenziali comuni."""
+        """Contacts in series with a coil, following the wires but not the common potentials."""
         trovati, visti, coda = {}, set(), [(bobina.uuid, k) for k in range(len(bobina.term))]
         while coda:
             r = self.estesi.trova(coda.pop())
@@ -1536,6 +1694,7 @@ class Controllo:
         return trovati.values()
 
     def contattori(self):
+        """Reversing pairs without interlock, too many auxiliary contacts, safety contactors without feedback, optional checks on protections."""
         g = "Teleruttori"
         poli = []
         for s in self.simboli.values():
@@ -1575,6 +1734,7 @@ class Controllo:
                     self.segna(ATT, g, s.pos, "%s ha un fusibile sul neutro: meglio un 1P+N con neutro solo sezionato." % (s.sigla or s.nome))
 
     def inverter(self):
+        """Inverters smaller than their motor, or much larger."""
         g = "Inverter"
         inv = [s for s in self.simboli.values() if "inverter" in s.tipo_file.lower() and len(s.term) > 8]
         for s in inv:
@@ -1585,15 +1745,17 @@ class Controllo:
                 self.segna(ERR, g, s.pos, "%s è da %g kW ma il motore collegato è da %g kW." % (s.sigla, p, m))
 
     def _modello(self, s):
+        """Longest text that looks like an inverter model."""
         return next((" ".join(t.split()) for t in sorted(s.testi, key=len, reverse=True) if re.search(r"\d", t) and re.search(r"[A-Z]{2,}.*-|J1000|V20|G120|GD\d|VF", t)), "")
 
     def _kw_inverter(self, s):
+        """Power of an inverter: written on it, otherwise on another inverter of the same model."""
         for t in s.testi + [s.info.get(k, "") for k in ("description", "designation")]:
             m = re.search(r"(\d+(?:[.,]\d+)?)\s*KW\b", t, re.I)
             if m:
                 return float(m.group(1).replace(",", "."))
         mod = self._modello(s)
-        for q in self.simboli.values():     # stesso modello, potenza scritta su un altro esemplare
+        for q in self.simboli.values():     # same model, power written on another one
             if mod and q is not s and "inverter" in q.tipo_file.lower() and self._modello(q) == mod:
                 for t in q.testi + [q.info.get("description", "")]:
                     m = re.search(r"(\d+(?:[.,]\d+)?)\s*KW\b", t, re.I)
@@ -1602,8 +1764,11 @@ class Controllo:
         return None
 
     def _da_tabella(self, s, carichi, taglia):
-        """(min, max, spiegazione) previsti da protezioni_motore.csv e fusibili.csv, o None."""
+        """(min, max, explanation) expected by protezioni_motore.csv and fusibili.csv, or None.
+        Used only when the protection feeds a single device.
+        """
         def fus(tipo, v, unita, volt=None):
+            """Fuse for a device of that type and size: the row with the same or the next larger value."""
             r = [x for x in REGOLE["fusibili"] if x[0] == tipo and x[3] == unita and x[2] >= v - 1e-6 and (x[1] is None or x[1] == volt)]
             return min(r, key=lambda x: x[2])[4] if r else None
         if len(carichi) != 1:
@@ -1621,7 +1786,7 @@ class Controllo:
                 if r:
                     x = min(r)
                     return x[1], x[2], "motore da %g kW con la scritta %s" % (p, x[4])
-                # la riga stella-triangolo non si usa da sola: dallo schema non so l'avviamento
+                # the star-delta row is never used by itself: the diagram does not tell the starting method
                 r = [x for x in REGOLE["motori"] if not x[4] and x[3] == "diretto" and p - 1e-6 <= x[0] <= p * REGOLE["salto_massimo_tabella_motori"]]
                 return (min(r)[1], min(r)[2], "motore da %g kW" % p) if r else None
             return None
@@ -1631,7 +1796,7 @@ class Controllo:
             a = fus("alimentatore", numero(m.group(2)), "A", float(m.group(1)))
             return (a, a, "alimentatore %s V / 24 V da %s A" % (m.group(1), m.group(2))) if a else None
         for tipo in dict.fromkeys(x[0] for x in REGOLE["fusibili"] if x[0] not in ("inverter", "alimentatore")):
-            if re.search(re.escape(tipo[:-1] if len(tipo) > 5 else tipo), t, re.I):     # senza l'ultima lettera: vale anche il plurale
+            if re.search(re.escape(tipo[:-1] if len(tipo) > 5 else tipo), t, re.I):     # without the last letter, so the plural matches too
                 for unita in dict.fromkeys(x[3] for x in REGOLE["fusibili"] if x[0] == tipo):
                     m = re.search(r"(\d+(?:[.,]\d+)?)\s*%s\b" % unita, t, 0 if unita == "A" else re.I)
                     a = m and fus(tipo, numero(m.group(1)), unita)
@@ -1640,12 +1805,13 @@ class Controllo:
         return None
 
     def potenziali_pulsantiere(self):
+        """Different positive potentials on the same push-button panel."""
         g = "Potenziali"
         nomi = set()
         for p in self.pagine:
             for i in p.xml.findall("inputs/input"):
                 t = testo_html(i.get("text"))
-                m = re.search(r"MORSETTIERA\s+(\S+)", t, re.I)
+                m = re.search(TITOLO_DISEGNO, t, re.I)
                 if m and re.search(r"PULSANTIER|REMOTAT|CONSOLL", t, re.I):
                     nomi.add(m.group(1).upper())
         for n in sorted(nomi):
@@ -1660,7 +1826,7 @@ class Controllo:
                 self.segna(ATT, g, ", ".join(sorted(set().union(*[sorted(v)[:2] for v in pot.values()]))[:5]), "Sulla pulsantiera %s ci sono positivi diversi: %s. Meglio non mischiarli." % (n, ", ".join(sorted(pot))))
 
     def standard(self):
-        """Regole dello standard aziendale: solo su richiesta, perché alcuni clienti ne hanno uno proprio."""
+        """Rules of the company standard: only on request, because some customers have their own."""
         if not self.con_standard:
             return
         g = "Standard aziendale"
@@ -1683,10 +1849,12 @@ class Controllo:
         if fuori:
             self.segna(INFO, g, "-", "Ordine delle pagine diverso dallo standard: %s." % "; ".join(fuori))
 
-    # ---------------- ortografia ----------------
+    # ---------------- spelling ----------------
     def ortografia(self):
+        """Spelling of every text written by hand, with dizionario_it_en.txt.gz (word and frequency) plus the technical and personal words."""
         g = "Ortografia"
         qui = Path(__file__).resolve().parent
+        # {word: frequency}
         voc = {}
         try:
             with gzip.open(qui / "dizionario_it_en.txt.gz", "rt", encoding="utf-8") as f:
@@ -1698,17 +1866,18 @@ class Controllo:
             return
         for w in PAROLE_TECNICHE | {m.lower() for m in REGOLE["marche"]}:
             voc.setdefault(w, 6)
-        giuste = set()      # accettate con "È giusta": mai più segnalate, comunque siano scritte
+        giuste = set()      # accepted with "It is correct": never reported again, in whatever case they are written
         try:
             for w in file_personale("parole_personali.txt").read_text(encoding="utf-8").split():
                 giuste.add(w.lower())
                 voc.setdefault(w.lower(), 6)
         except OSError:
             pass
-        # nomi propri e sigle del progetto non sono errori
+        # proper names and labels of the project are not errors
         propri = " ".join(p.xml.get(a) or "" for p in self.pagine for a in ("plant", "author", "filename", "locmach"))
         for w in re.findall(r"[^\W\d_]{4,}", propri + " " + " ".join(s.sigla for s in self.simboli.values())):
             voc.setdefault(w.lower(), 0)
+        # sorted, to find abbreviations by their beginning
         ordinate = sorted(voc)
         campi = self._campi()
         parola = re.compile(r"(?<![\w/.@%])[^\W\d_]{4,}(?:…(?=\s+\w)|(?![\w@]))")
@@ -1725,6 +1894,7 @@ class Controllo:
                     progetto[w.lower()] += 1
                     usi[w].append((k, m.start(), m.end()))
         errate = {}
+        # for every unknown word: the correction, or None when nothing similar is found
         for w, v in usi.items():
             if w.lower() in giuste:
                 continue
@@ -1745,9 +1915,10 @@ class Controllo:
             if all(z == "." for z in seguito):
                 q = bisect.bisect_left(ordinate, b)
                 if q < len(ordinate) and ordinate[q].startswith(b):
-                    continue        # abbreviazione, es. DESIGNAZ.
+                    continue        # abbreviation, e.g. DESIGNAZ.
             if all(z == "'" for z in seguito) and any(b[:-1] + z in voc for z in {"a": "à", "e": "èé", "i": "ì", "o": "ò", "u": "ù"}.get(b[-1], "")):
-                continue            # accento scritto con l'apostrofo, es. MODALITA'
+                continue            # accent written as an apostrophe, e.g. MODALITA'
+            # two words written together
             taglio = [(b[:i], b[i:]) for i in range(4, len(b) - 3) if b[:i] in voc and b[i:] in voc]
             errate[w] = self._suggerisci(b, voc, progetto) or (" ".join(max(taglio, key=lambda x: min(voc[x[0]], voc[x[1]]))) if taglio else None)
         for w, nuovo in sorted(errate.items()):
@@ -1767,24 +1938,27 @@ class Controllo:
 
     @staticmethod
     def _suggerisci(w, voc, progetto):
+        """Most likely correct word at one or two typing errors of distance, otherwise None."""
         lettere = "abcdefghijklmnopqrstuvwxyzàèéìòù"
 
         def uno(w):
+            """Every word at one error of distance: a letter missing, added, swapped or wrong."""
             d = [(w[:i], w[i:]) for i in range(len(w) + 1)]
             r = {a + b[1:] for a, b in d if b} | {a + b[1] + b[0] + b[2:] for a, b in d if len(b) > 1}
             r |= {a + c + b[1:] for a, b in d if b for c in lettere} | {a + c + b for a, b in d for c in lettere}
             return r
 
         def meglio(v):
+            """Best candidate: preferred words, words already used in the project, same letters, frequency."""
             v = [x for x in v if x in voc and len(x) > 2]
-            # prima le parole già usate nel progetto, poi le più comuni
+            # words already used in the project first, then the most common ones
             return max(v, key=lambda x: (x in PAROLE_PREFERITE, min(progetto[x], 1), sorted(x) == sorted(w), voc[x], x)) if v else None
         a = uno(w)
         return meglio(a) or (meglio({y for x in a for y in uno(x)}) if 6 <= len(w) <= 16 else None)
 
-    # ---------------- editor delle morsettiere ----------------
+    # ---------------- terminal strip editor ----------------
     def _indirizzo(self, q, k):
-        """Indirizzo PLC (es. I64.3) scritto accanto a un morsetto della scheda."""
+        """PLC address (e.g. I64.3) written next to a terminal of the card."""
         testi = [(float(d.get("x")), float(d.get("y")), (d.findtext("text") or "").strip()) for d in q.xml.findall("dynamic_texts/dynamic_elmt_text")]
         testi = [t for t in testi if q.e_indirizzo(t[2])]
         t = q.xml.findall("terminals/terminal")
@@ -1794,7 +1968,7 @@ class Controllo:
         testi.sort(key=lambda x: x[a])
         v = float(t[k].get("xy"[a]))
         con_filo = sorted(float(z.get("xy"[a])) for z in t)
-        if len(con_filo) == len(testi):         # un morsetto per canale: vale l'ordine
+        if len(con_filo) == len(testi):         # one terminal per channel: the order decides
             return testi[con_filo.index(v)][2]
         d, passo = min((abs(x[a] - v), x[2]) for x in testi), (testi[-1][a] - testi[0][a]) / (len(testi) - 1)
         return d[1] if d[0] < passo / 2 else ""
@@ -1802,7 +1976,7 @@ class Controllo:
     CAMPI_DISTINTA = ("designation", "description", "manufacturer", "supplier", "quantity")
 
     def componenti(self):
-        """Componenti per la distinta: uno per sigla, con i campi che legge la nomenclatura di QET."""
+        """Components of the bill of materials: one per label, with the fields read by the QET nomenclature."""
         gruppi = collections.OrderedDict()
         for s in self.simboli.values():
             if s.tipo not in ("simple", "master") or TITOLI_ESCLUSI.search(s.pag.titolo):
@@ -1823,6 +1997,7 @@ class Controllo:
         return r
 
     def distinta(self):
+        """Missing part numbers and brands in conflict with the catalogue or with the symbol."""
         g = "Distinta materiali"
         v = self.componenti()
         senza = [c for c in v if not c["campi"]["designation"]]
@@ -1859,7 +2034,7 @@ class Controllo:
                 self.segna(ATT, g, ", ".join(n), "Il codice %s è su %d simboli senza sigla: se è lo stesso pezzo disegnato più volte, in distinta viene contato %d volte." % (k, len(n), len(n)))
 
     def posizione(self, s):
-        """Campo Posizione del componente, scritto come +Q1. I contatti prendono quella della bobina."""
+        """Location field of the component, written like +Q1. Contacts take that of their coil."""
         if s.tipo == "slave" and self._maestro(s):
             s = self._maestro(s)
         v = s.info.get("location", "").strip().upper()
@@ -1867,23 +2042,23 @@ class Controllo:
 
     @staticmethod
     def in_quadro(p):
-        """La posizione p (+Q1) è tra quelle dell'impostazione posizioni_quadro?"""
+        """Is the location p (+Q1) one of those in the setting posizioni_quadro?"""
         return any(re.fullmatch(re.escape(x.upper().lstrip("+")).replace(r"\*", ".*"), p[1:]) for x in REGOLE["posizioni_quadro"].split())
 
     def posizioni(self):
-        """Posizioni usate nello schema: [[posizione, quanti componenti, in quadro per l'impostazione]]"""
+        """Locations used in the diagram: [[location, how many components, is it panel according to the setting]]"""
         n = collections.Counter(self.posizione(s) for s in self.simboli.values() if s.sigla and s.tipo != "slave")
         return [[p, k, self.in_quadro(p)] for p, k in sorted(n.items()) if p]
 
     def _esterno(self, q, casa):
-        """Il componente q è fuori dal quadro della morsettiera? casa: posizione della morsettiera. None = non si sa."""
+        """Is component q outside the panel of the terminal strip? casa: location of the strip. None = unknown."""
         p = self.posizione(q)
         if p:
             return p != casa if casa else not self.in_quadro(p)
         return True if q.tipo == "simple" and re.match(r"-?M\d", q.sigla) and not self._e_protezione(q) else None
 
     def _destinazioni(self, s, k, visti=(), casa=""):
-        """Dove vanno i fili di un morsetto, attraversando i rimandi di pagina: [(sigla e riferimento, esterno, posizione)]"""
+        """Where the wires of a terminal go, across page arrows: [(label and reference, external, location)]"""
         r = []
         for f in self.fili_di.get((s.uuid, k), []):
             t = f[3] if f[2] == (s.uuid, k) else f[2]
@@ -1905,8 +2080,9 @@ class Controllo:
         return list(dict.fromkeys(r))
 
     def punti_morsettiera(self, mors=()):
-        """Ogni simbolo di morsetto nello schema è un punto: numero di filo e destinazioni sui due lati.
-        mors: morsettiere con le scelte fatte nella pagina; "sopra" è la posizione da tenere sul lato alto."""
+        """Every terminal symbol of the diagram is a "point": wire number and destinations on its two sides.
+        mors: strips with the choices made on the page; "sopra" is the location to keep on the upper side.
+        """
         r, sopra = {}, {}
         for m in mors:
             if m.get("sopra"):
@@ -1916,10 +2092,11 @@ class Controllo:
                 continue
             ordine = sorted(range(len(s.term)), key=lambda k: (s.term[k]["y"], s.term[k]["x"]))
             n = collections.Counter(num(f[1]) for k in ordine for f in self.fili_di.get((s.uuid, k), []) if num(f[1]) not in FILO_VUOTO)
+            # half of the terminals on each side; the destinations tell which side is the panel
             meta = max(1, len(ordine) // 2)
             lati = [list(dict.fromkeys(d for k in parte for d in self._destinazioni(s, k, (s.uuid,), sopra.get(s.uuid) or self.posizione(s)))) for parte in (ordine[:meta], ordine[meta:])]
             fuori, dentro = ([any(d[1] is x for d in v) for v in lati] for x in (True, False))
-            if not fuori[1] and (fuori[0] or dentro[1] and not dentro[0]):      # quadro sopra e campo sotto, comunque sia girato il morsetto
+            if not fuori[1] and (fuori[0] or dentro[1] and not dentro[0]):      # panel on top and field below, whichever way the terminal is rotated
                 lati.reverse()
             nota = "due lati esterni" if all(fuori) else "due lati interni" if all(dentro) and not any(fuori) else ""
             z = next((d[2] for d in lati[1] if d[1] and d[2]), "")
@@ -1928,7 +2105,9 @@ class Controllo:
         return r
 
     def morsettiere_iniziali(self, salvato=None):
-        """[{nome, doppia, pag, blocchi: [[{n, p, x}, ...], ...]}] dal disegno esistente, dallo schema e dal lavoro salvato."""
+        """[{nome, doppia, pag, blocchi: [[{n, p, x}, ...], ...]}] from the existing drawing, the diagram and the saved work.
+        A block is a physical terminal with one or two levels; each level has a number n and the points p connected to it.
+        """
         salvato = salvato or {}
         punti = self.punti = self.punti_morsettiera(salvato.values())
         gia = {u for m in salvato.values() for b in m["blocchi"] for l in b for u in l["p"]}
@@ -1951,8 +2130,9 @@ class Controllo:
                         t = next((num(t) for t in s.testi if num(t)), "")
                         if t:
                             blocchi.append([dict(n=t, p=[], x=0)])
-                # senza disegno si parte da morsetti singoli
+                # without a drawing start from single terminals
                 doppia = sum(len(b) > 1 for b in blocchi) * 2 > len(blocchi)
+            # points of the diagram that have no place yet: next to an equal number, otherwise at the end
             liberi = collections.defaultdict(list)
             for u, p in punti.items():
                 if p["m"] == nome and u not in gia:
@@ -1974,17 +2154,21 @@ class Controllo:
         return r
 
     def disegna_morsettiera(self, m):
-        """Pagine di primitive: ("r", x1, y1, x2, y2) e ("t", x, y, rotazione, punti, testo)."""
+        """Pages of drawing primitives: ("r", x1, y1, x2, y2) and ("t", x, y, rotation, points, text).
+        Used both for the SVG preview and for the pages inserted in the diagram, so the two always match.
+        """
         passo, su, giu = 24, 262, 382
         per_pag = 39
         def corto(t, n):
+            """At most n characters."""
             return t if len(t) <= n else t[:n - 1] + "…"
         def largo(t, pt):
+            """Width in px of a monospaced text."""
             return len(t) * pt * 4 / 3 * 0.602
         pagine = []
         blocchi = [b for b in m["blocchi"]]
         for i in range(0, max(1, len(blocchi)), per_pag):
-            o = [("t", 40, 28, 0, 11, "MORSETTIERA " + m["nome"])]
+            o = [("t", 40, 28, 0, 11, T("MORSETTIERA " + m["nome"]))]
             for j, b in enumerate(blocchi[i:i + per_pag]):
                 x, doppia = 50 + j * passo, len(b) > 1
                 o.append(("r", x, su, x + passo, giu))
@@ -1993,7 +2177,7 @@ class Controllo:
                     o.append(("r", x, su, x + passo, meta))
                 for z, l in enumerate(b[:2]):
                     punti = [self.punti[u] for u in l["p"] if u in self.punti]
-                    n = corto(" ".join(dict.fromkeys(p["n"] for p in punti if p["n"])) or l["n"] or ("" if doppia and z else "SCORTA"), 9 if doppia else 19) + ("|<" if l.get("d") else "")
+                    n = corto(" ".join(dict.fromkeys(p["n"] for p in punti if p["n"])) or l["n"] or ("" if doppia and z else T("SCORTA")), 9 if doppia else 19) + ("|<" if l.get("d") else "")
                     alto, basso = (su, meta) if doppia and not z else (meta, giu) if doppia else (su, giu)
                     if n:
                         o.append(("t", x + 3, (alto + basso) / 2 + largo(n, 7) / 2 + 4, 270, 7, n))
@@ -2006,6 +2190,7 @@ class Controllo:
         return pagine
 
     def svg_morsettiera(self, m):
+        """The drawing as SVG, one string per page."""
         r = []
         for o in self.disegna_morsettiera(m):
             n = sum(1 for z in o if z[0] == "r" and z[4] == 382)
@@ -2022,10 +2207,12 @@ class Controllo:
         return r
 
     def aggiungi_pagine(self, dati, lista):
-        """Aggiunge in fondo allo schema le pagine con il disegno delle morsettiere, copiando cartiglio e formato."""
+        """(new bytes, how many pages): appends the drawings of the terminal strips, copying title block and format of an existing page.
+        The pages generated earlier for the same strips are replaced.
+        """
         lista = [m for m in lista if m["nome"] != SENZA_NOME]
         nomi = {m["nome"] for m in lista}
-        # toglie le pagine generate in precedenza per le stesse morsettiere
+        # remove the pages generated earlier for the same strips
         def generata(v, a):
             m = GENERATA.match(" ".join(a.get("title", "").split())) if v[-1] == "diagram" else None
             return m and m.group(1).upper() in nomi
@@ -2040,7 +2227,7 @@ class Controllo:
             for i, o in enumerate(pagine):
                 folio, ordine = folio + 1, ordine + 1
                 d = ET.Element("diagram", dict(modello.xml.attrib))
-                d.set("title", "MORSETTIERA %s%s - GENERATA" % (m["nome"], " (%d/%d)" % (i + 1, len(pagine)) if len(pagine) > 1 else ""))
+                d.set("title", T("MORSETTIERA %s%s - GENERATA" % (m["nome"], " (%d/%d)" % (i + 1, len(pagine)) if len(pagine) > 1 else "")))
                 d.set("folio", str(folio) if (modello.xml.get("folio") or "").isdigit() else modello.xml.get("folio") or "")
                 d.set("order", str(ordine))
                 if modello.xml.find("defaultconductor") is not None:
@@ -2063,12 +2250,13 @@ class Controllo:
             raise ValueError("verifica delle pagine nuove fallita, copia non scritta")
         return nuovo, len(fatte)
 
-    # ---------------- pagine PLC dentro lo schema ----------------
+    # ---------------- PLC pages inside the diagram ----------------
     def pagine_plc(self):
-        """(pagine PLC create dal programma e mai toccate, sigle e indirizzi PLC disegnati nelle altre pagine).
+        """(PLC pages made by the program and never touched, labels and PLC addresses drawn on the other pages).
 
-        Una pagina modificata a mano, o collegata a simboli di altre pagine, non si può rifare senza perdere lavoro:
-        resta com'è, e con lei le altre pagine degli stessi moduli."""
+        A page changed by hand, or linked to symbols of other pages, cannot be made again without losing work:
+        it stays as it is, and with it the other pages of the same modules.
+        """
         di = collections.defaultdict(list)
         for s in self.simboli.values():
             di[s.pag.i].append(s)
@@ -2086,8 +2274,12 @@ class Controllo:
         return nostre, altri
 
     def inserisci_plc(self, moduli, crea):
-        """Mette in fondo allo schema le pagine dei moduli PLC. moduli: {sigla: gruppi} di genera_plc.prepara;
-        crea: funzione che dai moduli scelti fa il progetto. Restituisce (byte, resoconto)."""
+        """Appends the pages of the PLC modules to the diagram. moduli: {label: groups} from genera_plc.prepara;
+        crea: function that makes the project out of the chosen modules. Returns (bytes, summary).
+
+        Steps: remove the previous PLC pages and their unused symbols, generate the new ones, take title block and numbering from the diagram,
+        link the supply arrows to those already drawn, then read everything back and compare it with the original.
+        """
         nostre, altri = self.pagine_plc()
         gia, usate = collections.OrderedDict(), collections.OrderedDict()
         plc = [s for s in altri if s.e_plc or s.indirizzi]
@@ -2115,7 +2307,7 @@ class Controllo:
                 return conta[0] in nostre
             return False
         dati = togli_elementi(self.dati, vecchia)
-        # definizioni dei simboli rimaste senza pagine; quelle ancora usate restano, le nuove prendono un altro nome
+        # symbol definitions left without pages are removed; those still in use stay, and the new ones take another name
         libera = lambda n: b"embed://import/" + n.encode("utf-8") + b"/" not in dati
         cat = ["project", "collection", "category", "category"]
         dentro = [x.get("name", "") for x in ET.fromstring(dati).findall("collection/category[@name='import']/category")]
@@ -2127,11 +2319,11 @@ class Controllo:
             return v == cat and liv[3] == "import" and a.get("name") in orfane
         dati = togli_elementi(dati, orfana)
         nome = next(n for n in ["plc"] + ["plc_%d" % k for k in range(2, len(dentro) + 3)] if n not in set(dentro) - orfane)
-        # frecce di rimando: quelle dello schema già collegate alle pagine rifatte, poi quelle libere con lo stesso filo
+        # page arrows: first those of the diagram already linked to the pages being replaced, then the free ones with the same wire
         filo = lambda s: next((num(f[1]) for f in self.fili_di.get((s.uuid, 0), []) if num(f[1])), "")
         vecchie = {s.uuid: s for s in self.simboli.values() if s.pag.i in nostre and s.tipo in RIMANDI}
         fuori = [s for s in altri if s.tipo in RIMANDI]
-        unite, libere = {}, collections.defaultdict(list)       # (filo, tipo della freccia dello schema) -> freccia
+        unite, libere = {}, collections.defaultdict(list)       # (wire, type of the arrow in the diagram) -> arrow
         for s in fuori:
             v = [vecchie[u] for u in s.link if u in vecchie]
             if v:
@@ -2149,12 +2341,12 @@ class Controllo:
         folio = max(numeri or [prima_])
 
         def etichetta(k):
-            """Numero di pagina da scrivere nel cartiglio della k-esima pagina nuova."""
+            """Page number to write in the title block of the k-th new page."""
             f = modello.get("folio") or ""
             return f if "%" in f or not numeri else str(folio + k)
 
         def numero(k):
-            """Lo stesso numero come si legge, per la colonna Pagina del riepilogo."""
+            """The same number as it is read, for the Page column of the summary."""
             return Pagina(prima_ + k - 1, ET.Element("diagram", dict(modello.attrib, folio=etichetta(k)))).folio
         testo = crea(scelti, {f for f, t in unite if t == "previous_report"}, numero).xml()
         nuovo = ET.fromstring(testo.replace("embed://import/plc/", "embed://import/%s/" % nome))
@@ -2173,7 +2365,7 @@ class Controllo:
                 d.insert(0, modello.find("properties"))
             for x in d.findall("elements/element/terminals/terminal"):
                 x.set("id", str(base + int(x.get("id"))))
-        # collega le frecce delle pagine nuove a quelle dello schema e scrive i riferimenti con le pagine vere
+        # link the arrows of the new pages to those of the diagram and write the references with the real page numbers
         dove = {e.get("uuid"): (n, float(e.get("x")), float(e.get("y"))) for n, d in enumerate(resta.findall("diagram") + nuovo.findall("diagram"), 1) for e in d.iter("element") if e.get("uuid")}
         legami, usati = {}, set()
         for d in nuovo.findall("diagram"):
@@ -2212,7 +2404,7 @@ class Controllo:
             pezzo = ('<link_uuid uuid="%s"/>' % n).encode()
             dati = (aggiungi_dentro(dati, suo, pezzo)
                     or aggiungi_dentro(dati, lambda v, a, s=s: v[-1] == "element" and a.get("uuid") == s, b"<links_uuids>" + pezzo + b"</links_uuids>"))
-            if self.simboli[s].tipo_file.endswith("/%s.elmt" % genera_plc.ARRIVA):       # QET non riallinea a destra la scritta che era vuota
+            if self.simboli[s].tipo_file.endswith("/%s.elmt" % genera_plc.ARRIVA):       # QET does not realign to the right a text that was empty
                 scritta = genera_plc.riferimento(*dove[n])
 
                 def sua(v, a, s=s):
@@ -2225,16 +2417,17 @@ class Controllo:
                     dati = dati[:i] + z + dati[j:]
         pagine = b"\n    " + b"\n    ".join(fatte)
         k = [j for _, j, _ in posizioni(dati, lambda v, a: v == ["project", "diagram"])]
-        k = k or [i for i, _, _ in posizioni(dati, lambda v, a: v == cat[:2])]      # erano tutte pagine PLC: prima dei simboli
+        k = k or [i for i, _, _ in posizioni(dati, lambda v, a: v == cat[:2])]      # there were only PLC pages: insert before the symbols
         dati = dati[:k[-1]] + pagine + dati[k[-1]:] if k else aggiungi_dentro(dati, lambda v, a: v == cat[:1], pagine)
         c = ET.tostring(categoria, encoding="utf-8")
         imp = b'<category name="import"><names><name lang="it">Importati</name></names>' + c + b"</category>"
         dati = (aggiungi_dentro(dati, lambda v, a: v == cat[:3] and a.get("name") == "import", c)
                 or aggiungi_dentro(dati, lambda v, a: v == cat[:2], imp)
                 or aggiungi_dentro(dati, lambda v, a: v == cat[:1], b"<collection>" + imp + b"</collection>"))
-        # riprova: pagine giuste, le altre identiche, ogni simbolo nuovo con la sua definizione
+        # check again: right number of pages, the others identical, every new symbol with its definition
         fine = ET.fromstring(dati)
         def senza_legami(d):
+            """Page without the links and texts that are allowed to change, to compare before and after."""
             d = copy.deepcopy(d)
             for e in d.iter("element"):
                 for k in ("links_uuids", "dynamic_texts") if e.get("uuid") in toccate else ():
@@ -2253,9 +2446,9 @@ class Controllo:
         return dati, dict(nuove=len(fatte), collegate=len(legami), persi=persi, moduli=len(scelti), sostituite=len(nostre), fermi=fermi,
                           usate=["%s (pag. %s)" % (k, pag(v)) for k, v in usate.items()])
 
-    # ---------------- scrittura delle correzioni ----------------
+    # ---------------- writing the corrections ----------------
     def correggi(self, scelte, spostati=None, campi=None):
-        """scelte: {id: nuovo testo}. Restituisce i byte del file corretto, cambiando solo i punti scelti."""
+        """Bytes of the corrected file. scelte: {id of the proposal: new text}; spostati: {terminal uuid: new strip}; campi: {uuid: {field: value}}."""
         mod, parole = {}, collections.defaultdict(list)
         for p in self.proposte:
             if p["id"] not in scelte:
@@ -2267,6 +2460,7 @@ class Controllo:
             else:
                 for e, a, i, j, w in p["modifiche"]:
                     parole[(e, a)].append((i, j, nuovo))
+        # words are replaced from the last to the first, so that the positions stay valid
         for (e, a), v in parole.items():
             chiave = (e, "attr" if a else "testo", a)
             t = (e.get(a) if a else e.text) or ""
@@ -2279,6 +2473,7 @@ class Controllo:
             for i, j, n in v:
                 t = t[:i] + (html.escape(n, quote=False) if esc else n) + t[j:]
             mod[chiave] = t
+        # wires moved to another strip: the terminal takes its label
         for u, nome in (spostati or {}).items():
             for e, tipo, z, v in self._cambia_sigla(self.simboli[u])(nome):
                 mod[(e, tipo, z)] = v
@@ -2295,22 +2490,29 @@ class Controllo:
         return self._scrivi(mod)
 
     def _scrivi(self, mod):
-        """mod: {(elemento, "attr" | "testo" | "sigla" | "info", nome): valore} -> byte del file con solo quei punti cambiati"""
+        """mod: {(element, "attr" | "testo" | "sigla" | "info", name): value} -> bytes of the file with only those points changed.
+
+        The XML is not written again from the tree: that would reformat the whole file. The byte position of every element is found with expat
+        and only the attribute or the text concerned is cut and replaced.
+        """
         if not mod:
             return self.dati
         dati = self.dati
         if re.match(rb"\s*<\?xml[^>]*encoding=[\"'](?!utf-?8)", dati, re.I):
             raise ValueError("il file non è in UTF-8")
+        # byte offset of every start tag, in the same order as root.iter()
         inizi, par = [], xml.parsers.expat.ParserCreate()
         par.StartElementHandler = lambda *_: inizi.append(par.CurrentByteIndex)
         par.Parse(dati, True)
         ordine = {e: k for k, e in enumerate(self.root.iter())}
 
         def x(v, attr=False):
+            """Value escaped for XML, as bytes."""
             v = v.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\r", "&#xd;")
             if attr:
                 v = v.replace('"', "&quot;").replace("\n", "&#xa;").replace("\t", "&#x9;")
             return v.encode("utf-8")
+        # cuts: (start, end, new bytes); applied all together at the end
         tagli = []
         nuove = collections.OrderedDict()
         for (e, tipo, nome), v in mod.items():
@@ -2331,7 +2533,7 @@ class Controllo:
                     tagli.append((m.start(), m.end(), re.sub(rb"\s*/>$", b">", m.group()) + x(v) + b"</" + n + b">"))
                 else:
                     tagli.append((m.end(), dati.index(b"</" + n, m.end()), x(v)))
-        for e, righe in nuove.items():      # campi da aggiungere a un simbolo che non li ha
+        for e, righe in nuove.items():      # fields to add to a symbol that does not have them
             riga = b"".join(righe)
             f = e.find("elementInformations")
             if f is None:
@@ -2352,7 +2554,7 @@ class Controllo:
         return dati
 
     def _verifica(self, dati, mod):
-        """Rilegge il risultato e controlla che sia cambiato solo quanto richiesto."""
+        """Reads the result again and makes sure that only what was requested has changed. Raises an error otherwise: nothing is written."""
         nuovo = [e for e in ET.fromstring(dati).iter()]
         nuove_sigle = {e for (e, tipo, _) in mod if tipo in ("sigla", "info")}
         attesi = list(self.root.iter())
@@ -2365,6 +2567,7 @@ class Controllo:
         for e in nuove_sigle:
             f = e.find("elementInformations")
             padre_sigla[f if f is not None else e] = True
+        # walk both trees side by side; only the information elements added on purpose may be extra
         for e in attesi:
             n = nuovo[i] if i < len(nuovo) else None
             while n is not None and n.tag != e.tag and n.tag in ("elementInformations", "elementInformation"):
@@ -2409,32 +2612,50 @@ button:disabled{opacity:.5;cursor:default}:focus-visible{outline:2px solid var(-
 
 JS = """
 var M;const T=%s;const q=(s,e=document)=>[...e.querySelectorAll(s)];
+// every correction is a table row with a tick box (.k) and a text box (.t)
 const righe=()=>q('tr[data-id]');
+// label of the Apply button: how many corrections and parts list fields are ready
 function conta(){const n=righe().filter(r=>q('.k',r)[0].checked).length;
  const c=!M?0:cambiati(),b=document.getElementById('ap');b.disabled=!(n||c);
  const v=[];if(n)v.push(n+(n==1?' correzione':' correzioni'));if(c)v.push(c+(c==1?' campo di distinta':' campi di distinta'));b.textContent='Applica'+(v.length?': '+v.join(', '):'');}
+// writing a text ticks the row; a row without text cannot be ticked
 righe().forEach(r=>{const k=q('.k',r)[0],t=q('.t',r)[0];
  t.addEventListener('input',()=>{k.checked=t.value.trim()!=='';conta()});
  k.addEventListener('change',()=>{if(k.checked&&!t.value.trim()){k.checked=false;t.focus()}conta()});});
+// "all" button of a group: ticks or unticks the rows that have a text
 q('.tutte').forEach(b=>b.onclick=()=>{const v=q('tr[data-id]',b.closest('section')).filter(r=>r.dataset.g===b.dataset.g&&q('.t',r)[0].value.trim());
  const on=v.some(r=>!q('.k',r)[0].checked);v.forEach(r=>q('.k',r)[0].checked=on);conta()});
+// every request goes to the local server; X-Versione tells which version of the file the page shows
 async function invia(p,d){const r=await fetch('/'+T+'/'+p,{method:'POST',headers:{'Content-Type':'application/json','X-Versione':M?D.v:''},body:JSON.stringify(d)});return r.json()}
+// "It is correct": adds the word to the personal dictionary
 q('.diz').forEach(b=>b.onclick=async()=>{const r=b.closest('tr');const x=await invia('parola',{parola:r.dataset.w});if(x.ok){r.remove();conta()}else document.getElementById('msg').textContent=x.errore});
 document.body.classList.add('app');
 const dimmi=x=>{document.getElementById('msg').textContent=x};
+// a row is recognised after the reload by its position and current text
 const chiave=r=>[1,2].map(i=>r.cells[i].textContent).join('|');
-// dopo una modifica la pagina si ricarica sullo schema aggiornato: messaggio e spunte non ancora applicate restano
+// after a change the page is loaded again with the updated diagram: the message and the ticks not applied yet are kept
 function rifatto(x,applicate){try{sessionStorage.msg=[x.messaggio,...(x.avvisi||[])].join('\\n');
  sessionStorage.spunte=applicate?'':JSON.stringify(righe().map(r=>[chiave(r),q('.k',r)[0].checked,q('.t',r)[0].value]))}catch(_){}
  location.reload()}
+// after the reload: show the message again and restore the ticks
 try{if(sessionStorage.msg)dimmi(sessionStorage.msg);if(sessionStorage.spunte){const S=new Map(JSON.parse(sessionStorage.spunte).map(x=>[x[0],x]));righe().forEach(r=>{const x=S.get(chiave(r));if(x){q('.k',r)[0].checked=x[1];q('.t',r)[0].value=x[2]}})}
  sessionStorage.removeItem('msg');sessionStorage.removeItem('spunte')}catch(_){}
+// writes the corrections into the copy, then reloads
 async function applica(d,applicate){dimmi('Aggiorno la copia...');let x;try{x=await invia('applica',d)}catch(e){return dimmi('Il programma non risponde: riavvialo.')}
  if(x.ok)rifatto(x,applicate);else dimmi('Non ho scritto nulla: '+x.errore)}
 document.getElementById('ap').onclick=()=>{const s={};righe().forEach(r=>{if(q('.k',r)[0].checked)s[r.dataset.id]=q('.t',r)[0].value});applica({scelte:s,campi:CM},true)};
+// undo the last change, start again from the original
 for(const [i,p,t] of [['cp_ann','annulla',''],['cp_rip','riparti',"Torno all'originale? Le modifiche fatte sulla copia, anche quelle fatte in QET, vengono tolte."]]){const b=document.getElementById(i);
  if(b)b.onclick=async()=>{if(t&&!confirm(t))return;const x=await invia(p,{});if(x.ok)rifatto(x);else dimmi(x.errore)}}
-setInterval(()=>fetch('/'+T+'/vivo',{method:'POST'}).catch(()=>{}),20000);
+// close the Toolkit and open the diagram in QElectroTech
+document.getElementById('cp_qet').onclick=async()=>{
+ // tabs with unsaved changes stop "beforeunload": the same signal is used here
+ if(!dispatchEvent(new Event('beforeunload',{cancelable:true}))&&!confirm('Ci sono modifiche non salvate in questa pagina. Chiudo lo stesso?'))return;
+ const n=righe().filter(r=>q('.k',r)[0].checked).length+cambiati();if(n&&!confirm('Ci sono correzioni pronte ma non applicate: '+n+'. Apro lo schema senza applicarle?'))return;
+ let x;try{x=await invia('chiudi_qet',{})}catch(e){return dimmi('Il programma non risponde: riavvialo.')}
+ if(!x.ok)return dimmi(x.errore);clearInterval(vivo);window.onbeforeunload=null;document.body.innerHTML='<h1></h1><p></p>';q('h1')[0].textContent=x.messaggio;q('p')[0].textContent='Puoi chiudere questa scheda.';window.close()};
+// heartbeat: the server stops by itself a few minutes after the page is closed
+const vivo=setInterval(()=>fetch('/'+T+'/vivo',{method:'POST'}).catch(()=>{}),20000);
 """
 
 
@@ -2454,7 +2675,7 @@ body.app{max-width:1280px}.man{flex-wrap:wrap;align-content:center}
 #dis{overflow-x:auto;margin:12px 0}#dis svg{border:1px solid var(--b);display:block;margin-bottom:12px}
 @media print{.schede,.nomi,.att,.op,#vc,#vd{display:none!important}.pt{border:0}.bl{break-inside:avoid;grid-template-columns:36px 1fr 0}}"""
 
-# Ogni scheda ha la stessa forma: descrizione, azioni principali (.azioni), messaggi, scelta della sezione (.nomi), contenuto
+# Every tab has the same shape: description, main actions (.azioni), messages, choice of the section (.nomi), content
 CSS += """
 .azioni{position:sticky;top:0;z-index:6;background:var(--f);margin:0;padding:10px 0}
 .nomi{align-items:center;border-top:1px solid var(--b);padding-top:12px;margin:8px 0 12px}.nomi::before{content:attr(aria-label)":";color:var(--s);font-size:.9rem;margin-right:4px}
@@ -2474,7 +2695,7 @@ HTML_MORS = """<div id=vm hidden>
 <p>Ogni riga è un morsetto. Trascina la riga per cambiarle posto. Il pulsante 1/2 a destra lo fa singolo o doppio.</p>
 <p>Le etichette (es. 20-D2) sono i punti dello schema collegati a quel morsetto. Trascinane una su un'altra riga, o sul nome di un'altra morsettiera, per spostare il filo. Senza trascinare: clicca l'etichetta e poi "Metti qui".</p>
 <div class=att><button class=m id=sc1>+ Scorta singola</button><button class=m id=sc2>+ Scorta doppia</button><button class=m id=rip>Rimetti l'ordine dello schema</button><button class=m id=sv>Scarica SVG</button><button class=m id=cs>Scarica CSV</button><button class=m id=st>Stampa</button></div></details>
-<div id=dis hidden></div><div id=mor></div>
+<div id=dis hidden translate=no></div><div id=mor></div>
 <details><summary>Come decide cosa va sopra e cosa sotto</summary><p>Ogni componente ha in QET il campo Posizione. I componenti nella posizione scelta in "Tieni sopra" stanno sopra, quelli in un'altra posizione stanno sotto. Con "automatica" il programma decide così:</p>
 <ul><li>se anche la morsettiera ha una posizione, è quadro quello che ha la stessa posizione e campo tutto il resto;</li><li>se la morsettiera non ce l'ha, sono quadro solo le posizioni scritte in Dati, Impostazioni, voce <b>posizioni_quadro</b>: adesso c'è scritto <b>__QUADRO__</b>;</li><li>i motori senza posizione sono campo; gli altri componenti senza posizione non contano.</li></ul>
 <p>In posizioni_quadro si scrive la posizione senza il +. Vale solo quella esatta: Q1 non comprende Q1.P1. Più posizioni si separano con uno spazio; con l'asterisco, Q* vale per tutte quelle che iniziano per Q.</p></details>
@@ -2489,6 +2710,32 @@ HTML_DIST = """<div id=vd hidden>
 
 CSS += """
 #gt td{padding:3px 6px 3px 0;vertical-align:middle}#gt select{font:inherit;padding:4px;border:1px solid var(--s);border-radius:4px;background:var(--f);color:inherit}@media print{#vg{display:none!important}}"""
+
+CSS += """
+#cf_r td:first-child{width:5.5rem;font-weight:600}#cf_r tr.nuovo td:first-child{color:#1a7f4b}#cf_r tr.tolto td:first-child{color:var(--e)}#cf_r tr.cambiato td:first-child{color:var(--a)}#cf_r del{color:var(--e)}#cf_r summary{font-size:1.1rem;font-weight:600;color:var(--t);margin:20px 0 6px}"""
+
+HTML_CONFRONTO = """<div id=vf hidden>
+<p>Cosa è cambiato tra due revisioni: componenti, fili, morsetti, canali PLC, scritte e cartiglio. Qui si guarda soltanto: gli schemi non vengono modificati.</p>
+<div class="att azioni"><button class=p id=cf_s>Scegli l'altra revisione</button><button id=cf_o>Confronta con l'originale</button><button id=cf_x disabled>Esporta in Excel</button><button id=cf_p disabled>Stampa</button><input type=file id=cf_f accept=".qet" hidden></div>
+<p id=cf_m role=status></p><div class=att><label><input type=checkbox id=cf_v checked> L'altra revisione è la più vecchia</label></div><div id=cf_r></div></div>"""
+
+JS_CONFRONTO = r"""
+(()=>{let ult=null;const dico=t=>{el('cf_m').textContent=t},tipi={nuovo:'Nuovo',tolto:'Tolto',cambiato:'Cambiato'};
+el('cf_o').hidden=!el('cp_rip');
+// asks the server for the differences and shows one table per group
+async function va(d){ult=d;dico('Confronto gli schemi...');el('cf_r').innerHTML='';el('cf_x').disabled=el('cf_p').disabled=true;let r;
+ try{r=await invia('confronta',{...d,prima:el('cf_v').checked})}catch(e){return dico('Il programma non risponde: riavvialo.')}
+ if(!r.ok)return dico('Confronto non riuscito: '+r.errore);
+ const n=r.righe.filter(x=>x.g!==r.gruppi[r.gruppi.length-1]).length;dico(`Da ${r.da} a ${r.a}: `+(n?`${n} differenze.`:'nessuna differenza.'));el('cf_x').disabled=el('cf_p').disabled=!r.righe.length;
+ el('cf_r').innerHTML=r.gruppi.map((g,i)=>{const v=r.righe.filter(x=>x.g===g);return v.length?`<details${i<r.gruppi.length-1?' open':''}><summary>${esc(g)}: ${v.length}</summary><div class=largo><table><tr><th>Tipo<th>Cosa<th>Dove<th>Prima<th>Adesso</tr>`+
+  v.map(x=>`<tr class=${x.t}><td>${tipi[x.t]}<td>${esc(x.cosa)}<td>${esc(x.dove)}<td translate=no>${esc(x.prima)}<td translate=no>${esc(x.dopo)}</tr>`).join('')+'</table></div></details>':''}).join('')}
+// choice of the other revision: the file is read here and sent to the local server
+el('cf_s').onclick=()=>el('cf_f').click();el('cf_o').onclick=()=>va({originale:true});el('cf_v').onchange=()=>{if(ult)va(ult)};
+el('cf_f').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const l=new FileReader();l.onload=()=>va({nome:f.name,dati:l.result.split(',')[1]||''});l.readAsDataURL(f)};
+// the same table as an Excel file
+el('cf_x').onclick=async()=>{const r=await invia('confronto_excel',{});dico(r.ok?r.messaggio:'Tabella non esportata: '+r.errore)};
+el('cf_p').onclick=()=>print()})();
+"""
 
 HTML_DATI = """<div id=vg hidden>
 <p>Tabelle e regole usate dal programma. Le modifiche finiscono nella cartella <b>personale</b> e valgono per tutti gli schemi; i valori di partenza nella cartella <b>dati</b> non cambiano.</p>
@@ -2515,39 +2762,52 @@ JS_PLC = r"""
 (()=>{let S=D.plc.moduli,i=0,mod=false,xb=null,tc,giro=0;const K=D.plc.codici,CO=D.plc.comuni,CA=[['des','Descrizione'],['campo','Apparecchio'],['mors','Morsettiera'],['com','Comune']],
  TI={DI:'Ingressi',DO:'Uscite',AI:'Ingressi analogici',AO:'Uscite analogiche'};
 const dico=(t,e)=>{el('pl_m').textContent=t||'';el('pl_e').innerHTML=(e||[]).map(x=>'<li>'+esc(x)).join('')};
+// S = modules, i = module shown, mod = unsaved changes, xb = Excel file last exported, giro = number of the last request
 const pieno=c=>CA.some(([k])=>c[k]),col=g=>/^A/.test(g.tipo)?CA.slice(0,1):CA;
+// channel types of the module, also for codes ending with * in the data file
 const tipi=m=>(K.find(k=>k.c===m.codice)||K.find(k=>k.c.endsWith('*')&&m.codice.startsWith(k.c.slice(0,-1)))||{t:[]}).t;
 el('pl_lista').innerHTML=K.map(k=>`<option value="${esc(k.c)}">${esc(k.d+(k.mio?' (nel tuo catalogo)':''))}</option>`).join('');
+// buttons with the modules
 function nomi(){el('pl_nomi').innerHTML=S.map((m,n)=>`<button class=m data-i=${n} aria-pressed=${n===i}>${esc(m.sigla||'senza sigla')} ${esc(m.codice)} (${m.gruppi.reduce((a,g)=>a+g.canali.filter(pieno).length,0)}/${m.gruppi.reduce((a,g)=>a+g.canali.length,0)})</button>`).join('')}
+// tables of the module shown, one per channel type
 function mostra(){i=Math.max(0,Math.min(i,S.length-1));nomi();const m=S[i];el('pl_ins').disabled=el('pl_crea').disabled=el('pl_salva').disabled=el('pl_scar').disabled=el('pl_xe').disabled=el('pl_xl').disabled=!m;
  if(!m){el('pl_t').innerHTML='<p>Nessun modulo: scrivi un codice e premi "Aggiungi modulo", oppure apri una tabella.</p>';return}
  el('pl_t').innerHTML=`<div class=att><label>Sigla <input type=text id=pl_sig value="${esc(m.sigla)}" style="width:7rem"></label><span>${esc(m.codice)}</span>${tipi(m).filter(t=>!m.gruppi.some(g=>g.tipo===t)).map(t=>`<button class=m data-piu=${t}>+ ${TI[t]}</button>`).join('')}<button class=m data-via=1>Togli modulo</button></div>`+
- m.gruppi.map((g,n)=>`<h2>${TI[g.tipo]}, dal primo indirizzo <input type=text data-p=${n} aria-label="Primo indirizzo, ${TI[g.tipo]}" value="${esc(g.partenza)}"></h2><div class=largo><table class=plc><tr><th>Indirizzo<th>Pin${col(g).map(c=>'<th>'+c[1]).join('')}</tr>${g.canali.map((c,k)=>`<tr data-g=${n} data-k=${k} class="${pieno(c)?'':'ris'}"><td>${esc(c.ad)}<td>${esc(c.pin)}${col(g).map(([x,t])=>`<td><input type=text data-c=${x} aria-label="${t} ${esc(c.ad)}" value="${esc(c[x])}" placeholder="${x==='des'?'riserva':x==='com'?esc(CO[g.tipo]||''):''}">`).join('')}</tr>`).join('')}</table></div>`).join('')}
+ m.gruppi.map((g,n)=>`<h2>${TI[g.tipo]}, dal primo indirizzo <input type=text data-p=${n} aria-label="Primo indirizzo, ${TI[g.tipo]}" value="${esc(g.partenza)}"></h2><div class=largo><table class=plc><tr><th>Indirizzo<th>Pin${col(g).map(c=>'<th>'+c[1]).join('')}</tr>${g.canali.map((c,k)=>`<tr data-g=${n} data-k=${k} class="${pieno(c)?'':'ris'}"><td>${esc(c.ad)}<td>${esc(c.pin)}${col(g).map(([x,t])=>`<td><input type=text data-c=${x} aria-label="${t} ${esc(c.ad)}" value="${esc(c[x])}" placeholder="${x==='des'?_t('riserva'):x==='com'?esc(CO[g.tipo]||''):''}">`).join('')}</tr>`).join('')}</table></div>`).join('')}
 async function chiedi(p,d){try{return await invia(p,d)}catch(e){return{ok:false,errore:'Il programma non risponde: riavvialo.'}}}
+// addresses and errors come from the server; an answer older than the last request is ignored
 async function controlla(){const n=++giro,r=await chiedi('plc_controlla',{m:S});if(n!==giro)return;if(!r.ok)return dico('',[r.errore]);
  if(r.moduli){r.moduli.forEach((m,a)=>m.gruppi.forEach((g,b)=>g.canali.forEach((c,k)=>S[a].gruppi[b].canali[k].ad=c.ad)));q('tr[data-k]',el('pl_t')).forEach(t=>{t.cells[0].textContent=S[i].gruppi[t.dataset.g].canali[t.dataset.k].ad})}
  dico(mod?'Modifiche da salvare.':'',r.errori)}
+// check again 0.3 s after the last key
 function tocca(){mod=true;clearTimeout(tc);tc=setTimeout(controlla,300)}
 el('pl_nomi').onclick=e=>{const b=e.target.closest('button');if(b){i=+b.dataset.i;mostra()}};
+// add a module
 el('pl_agg').onclick=async()=>{const c=el('pl_cod').value.trim();if(!c)return el('pl_cod').focus();
  const r=await chiedi('plc_nuovo',{m:S,codice:c});if(!r.ok)return dico('',[r.errore]);S.push(r.modulo);i=S.length-1;el('pl_cod').value='';mostra();tocca()};
 el('pl_cod').onkeydown=e=>{if(e.key==='Enter')el('pl_agg').click()};
+// remove the module, or add another group of channels to it
 el('pl_t').onclick=async e=>{const b=e.target.closest('button');if(!b)return;const m=S[i];
  if(b.dataset.via){if(m.gruppi.some(g=>g.canali.some(pieno))&&!confirm('Tolgo '+(m.sigla||m.codice)+' con i canali compilati?'))return;S.splice(i,1);mostra();tocca()}
  else if(b.dataset.piu){const r=await chiedi('plc_nuovo',{m:S,codice:m.codice,sigla:m.sigla,tipi:[b.dataset.piu]});if(!r.ok)return dico('',[r.errore]);m.gruppi.push(...r.modulo.gruppi);mostra();tocca()}};
 el('pl_t').oninput=e=>{const x=e.target,m=S[i],r=x.closest('tr');if(x.id==='pl_sig')m.sigla=x.value.trim();else if(x.dataset.p)m.gruppi[x.dataset.p].partenza=x.value.trim();
  else{const c=m.gruppi[r.dataset.g].canali[r.dataset.k];c[x.dataset.c]=x.value;r.className=pieno(c)?'':'ris'}nomi();tocca()};
+// Enter goes down one row, Shift+Enter up
 el('pl_t').onkeydown=e=>{const r=e.target.closest('tr');if(e.key!=='Enter'||!r||!e.target.dataset.c)return;const n=e.shiftKey?r.previousElementSibling:r.nextElementSibling,z=n&&q(`[data-c=${e.target.dataset.c}]`,n)[0];if(z)z.focus()};
+// paste a block of cells copied from Excel or LibreOffice
 el('pl_t').addEventListener('paste',e=>{const r=e.target.closest('tr'),t=e.clipboardData.getData('text').replace(/\r/g,'').replace(/\n$/,'');if(!r||!e.target.dataset.c||!/[\n\t]/.test(t))return;e.preventDefault();
  const g=S[i].gruppi[r.dataset.g],C=col(g).map(c=>c[0]),da=C.indexOf(e.target.dataset.c),k=+r.dataset.k,R=t.split('\n');
  R.forEach((l,a)=>l.split('\t').forEach((v,b)=>{if(g.canali[k+a]&&C[da+b])g.canali[k+a][C[da+b]]=v.trim()}));mostra();tocca();if(k+R.length>g.canali.length)alert(`Incollate ${g.canali.length-k} righe su ${R.length}: il modulo non ha altri canali.`)});
 el('pl_apri').onclick=()=>{if(!mod||confirm('Hai modifiche non salvate nella tabella PLC. Le perdi?'))el('pl_file').click()};
+// open a CSV table saved earlier
 el('pl_file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const b=await f.arrayBuffer();let t;try{t=new TextDecoder('utf-8',{fatal:true}).decode(b)}catch(_){t=new TextDecoder('windows-1252').decode(b)}
  const r=await chiedi('plc_leggi',{testo:t});if(!r.ok)return dico('Tabella non caricata: '+f.name,r.errore.split('\n'));S=r.moduli;i=0;mostra();mod=true;dico('Caricata '+f.name+'. Modifiche da salvare.')};
+// save, create the pages, insert them in the diagram: same request, different action
 const manda=async p=>{clearTimeout(tc);giro++;const r=await chiedi(p,{m:S,base:xb,stabile:!!el('pl_v').value});if(r.ok){if(p!=='plc_testo')mod=false;dico(r.messaggio,r.avvisi)}else dico('Non ho scritto nulla.',r.errore.split('\n'));return r};
 el('pl_salva').onclick=()=>manda('plc_salva');el('pl_crea').onclick=()=>manda('plc_crea');
 el('pl_ins').onclick=async()=>{const b=el('pl_ins');b.disabled=true;dico('Aggiorno la copia e la controllo...');const r=await manda('plc_inserisci');b.disabled=!S.length;if(r.ok)rifatto(r)};
 el('pl_scar').onclick=async()=>{const r=await manda('plc_testo');if(r.ok)scarica('\ufeff'+r.testo,'tabella_io.csv','text/csv')};
+// Excel: export, then import again with a preview of what changes
 el('pl_xe').onclick=async()=>{clearTimeout(tc);giro++;el('pl_x').hidden=true;let r=await chiedi('plc_excel',{m:S,base:xb});if(r.chiedi){if(!confirm(r.chiedi))return;r=await chiedi('plc_excel',{m:S,base:xb,forza:true})}
  if(r.ok){mod=false;xb=null;dico(r.messaggio)}else dico('Tabella non esportata.',r.errore.split('\n'))};
 el('pl_xl').onclick=async()=>{clearTimeout(tc);giro++;el('pl_x').hidden=true;dico('Leggo...');const r=await chiedi('plc_excel_leggi',{m:S,base:xb});if(!r.ok)return dico('Non ho cambiato nulla. Correggi questi punti nella tabella e importala di nuovo:',r.errore.split('\n'));
@@ -2575,18 +2835,24 @@ HTML_BLOCCO = """<div id=vb hidden>
 JS_BLOCCO = r"""
 (()=>{const G=D.testi.par,O=D.testi.ora,B=el('bt');let tc,giro=0;
 const AIUTO={pt:'6 = tutti a 6 punti; +1 o -1; +20% o -10%',dx:'pixel: 10 = un passo di griglia, col meno a sinistra',dy:'pixel: 10 = un passo di griglia, col meno in alto',font:'es. Liberation Sans',color:'es. rosso, blu, #ff0000',text_color:'es. rosso, blu, #ff0000',condsize:'1 = normale',displaytext:'sì oppure no',date:'giorno/mese/anno, oppure oggi',conductor_section:'es. 1,5'};
+// G = kinds of element and their parameters, O = values in use now, B = container of the rules
 const opz=(v,t)=>`<option value="${esc(v)}">${esc(t)}</option>`;
+// one rule: what, which parameter, new value, and optional filters
 function riga(){const r=document.createElement('div');r.className='par';r.innerHTML=`<div class=att><label>Cosa <select data-k=tipo>${opz('','scegli...')}${Object.entries(G).map(([k,g])=>opz(k,g[0])).join('')}</select></label><label>Parametro <select data-k=par disabled></select></label><label>Nuovo valore <input type=text data-k=val list=b_col disabled></label><button class=m data-via=1>Togli</button></div><p data-n></p>
 <details><summary>Solo su alcuni</summary><div class=att><label>Pagine <input type=text data-k=pagine placeholder="tutte, es. 3, 5-8"></label><label data-f=sigle><span>Sigle</span> <input type=text data-k=sigle></label><label data-f=simbolo>Simbolo <input type=text data-k=simbolo placeholder="tutti, es. fusibile"></label><label data-f=ora>Dove adesso è <input type=text data-k=ora placeholder="qualsiasi valore"></label></div></details>`;B.append(r)}
 const c=(r,k)=>q(`[data-k=${k}]`,r)[0];
+// list of the parameters and filters that make sense for the chosen kind
 function parametri(r){const t=c(r,'tipo').value,p=c(r,'par');p.innerHTML=t?Object.entries(G[t][1]).map(([k,n])=>opz(k,n)).join(''):'';p.disabled=c(r,'val').disabled=!t;
  const f=(k,si)=>{const x=q(`[data-f=${k}]`,r)[0];x.hidden=!si;if(!si)c(r,k).value=''};const filo=t==='fili';f('sigle',!['liberi','pagine'].includes(t));f('simbolo',!['liberi','pagine','fili'].includes(t));
  q('[data-f=sigle] span',r)[0].textContent=filo?'Numeri dei fili':'Sigle';c(r,'sigle').placeholder=filo?'tutti, es. L1, 24*':'tutte, es. KM, FU3';aiuto(r)}
+// hint under the value: how to write it and which values are used now
 function aiuto(r){const t=c(r,'tipo').value,p=c(r,'par').value,v=t&&O[t][p];c(r,'val').placeholder='';c(r,'val').setAttribute('list',/color$/.test(p)&&p!=='conductor_color'?'b_col':'');
  q('[data-n]',r)[0].textContent=!t?'':[AIUTO[p]||(p?'Scrivi "vuoto" per cancellare':''),v&&v.length?'Adesso: '+v.map(([x,n])=>`${x} (${n})`).join(', '):v?'Adesso: nessuno':''].filter(Boolean).join('. ')}
+// the complete rules, as they are sent to the server
 const regole=()=>[...B.children].map(r=>Object.fromEntries(q('[data-k]',r).map(i=>[i.dataset.k,i.value.trim()]))).filter(x=>x.tipo&&x.val);
 const dico=(t,e)=>{el('b_m').textContent=t||'';el('b_e').innerHTML=(e||[]).map(x=>'<li>'+esc(x)).join('')};
 async function chiedi(p){try{return await invia(p,{r:regole()})}catch(e){return{ok:false,errore:'Il programma non risponde: riavvialo.'}}}
+// preview: nothing is written until "Apply" is pressed
 async function prova(){const n=++giro;el('b_ok').disabled=true;if(!regole().length){dico('');el('b_t').innerHTML='';return}
  const r=await chiedi('blocco_prova');if(n!==giro)return;if(!r.ok){dico('',[r.errore]);el('b_t').innerHTML='';return}
  el('b_ok').disabled=!r.quanti;dico(r.quanti?`Modifiche: ${r.quanti}.`+(r.quanti>r.righe.length?` Qui sotto le prime ${r.righe.length}.`:' Controllale qui sotto.'):'',r.avvisi);
@@ -2595,7 +2861,8 @@ const tocca=()=>{giro++;el('b_ok').disabled=true;clearTimeout(tc);tc=setTimeout(
 B.addEventListener('input',e=>{const r=e.target.closest('.par'),k=e.target.dataset.k;if(k==='tipo')parametri(r);else if(k==='par')aiuto(r);tocca()});
 B.onclick=e=>{if(e.target.dataset.via){e.target.closest('.par').remove();if(!B.children.length)riga();tocca()}};
 el('b_piu').onclick=riga;
-// tabella Excel
+// ---- Excel table
+// Excel table: export, read back with a preview, write
 let letto='';const xd=(t,e)=>{el('x_m').textContent=t||'';el('x_e').innerHTML=(e||[]).map(x=>'<li>'+esc(x)).join('')},xt=v=>{el('x_t').innerHTML=v&&v.length?'<tr><th>Dove<th>Foglio<th>Elemento<th>Cosa cambia</tr>'+v.map(x=>`<tr><td>${esc(x.dove)}<td>${esc(x.nome)}<td>${esc(x.testo)}<td>${esc(x.cosa)}</tr>`).join(''):''};
 const xc=async(p,d)=>{try{return await invia(p,d)}catch(e){return{ok:false,errore:'Il programma non risponde: riavvialo.'}}};
 el('x_esp').onclick=async()=>{el('x_ok').hidden=true;xt();let r=await xc('excel_esporta',{});if(r.chiedi){if(!confirm(r.chiedi))return;r=await xc('excel_esporta',{forza:true})}xd(r.ok?r.messaggio:'',r.ok?[]:[r.errore])};
@@ -2607,18 +2874,24 @@ B.insertAdjacentHTML('afterend','<datalist id=b_col>'+D.testi.colori.map(x=>`<op
 """
 
 JS_MORS = r"""
+// D = data of the page, P = terminal points {uuid: number, components, strip}, M = arrangement of the strips; cur = strip shown, sel = wire picked, storia = undo
 const D=__DATI__,P=D.punti;M=D.m;let cur=0,sel=null,storia=[],mosso=false;const el=i=>document.getElementById(i);
+// text to HTML
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const copia=()=>JSON.stringify(M);
+// call before a change (undo) and dopo() after it (draw again and save the arrangement)
 function prima(){storia.push(copia());if(storia.length>60)storia.shift()}
 let ts;function dopo(){mosso=true;disegna();conta();clearTimeout(ts);ts=setTimeout(()=>invia('stato',{m:M,campi:CM}).catch(()=>{}),400)}
+// a strip has "blocchi" (terminals); each one has one or two levels {n: number, p: points, x: added by hand, d: from the drawing}
 const numeri=l=>[...new Set(l.p.map(u=>P[u].n).filter(Boolean))];
 const spostati=()=>M.reduce((a,m)=>a+m.blocchi.flat().reduce((b,l)=>b+l.p.filter(u=>P[u].m!==m.nome).length,0),0);
 const elenco=v=>v.length>5?`<span title="${esc(v.join(', '))}">${v.slice(0,4).map(esc).join(', ')} e altri ${v.length-4}</span>`:v.map(esc).join(', ');
+// one level of a terminal: destinations above, number, destinations below
 function lv(l,bi,li){const n=numeri(l),righe=k=>l.p.map(u=>elenco(P[u][k])||'<span class=nota>libero</span>').map(x=>'<div>'+x+'</div>').join('');
  let nota='';if(n.length>1)nota='numeri diversi sullo stesso morsetto';else if(!l.p.length&&l.n)nota='nel disegno, ma senza filo';else if(l.x)nota='non è nel disegno';
  const av=[...new Set(l.p.map(u=>P[u].av).filter(Boolean))].join(', ');if(av)nota+=(nota?', ':'')+av;
  return `<div class="liv${n.length>1?' corto':''}${l.p.length?'':' vuoto'}" data-b=${bi} data-l=${li}><div class=l>${righe('a')}</div><div class=c><b>${esc(n.join(' / ')||l.n||'scorta')}</b>${l.p.map(u=>`<button class=pt draggable=true data-u="${esc(u)}" aria-pressed=${sel===u}>${esc(P[u].pos)}${P[u].m!==M[cur].nome?' (da '+esc(P[u].m)+')':''}</button>`).join('')}${nota?`<span class=nota>${nota}</span>`:''}${sel&&!l.p.includes(sel)?'<button class="m qui">Metti qui</button>':''}</div><div>${righe('b')}</div></div>`}
+// shows the current strip
 function disegna(){const m=M[cur];if(!m)return;
  el('nomi').innerHTML=M.map((x,i)=>`<button class=m data-i=${i} aria-pressed=${i===cur}>${esc(x.nome)} (${x.blocchi.flat().reduce((a,l)=>a+l.p.length,0)})</button>`).join('');
  el('ann').disabled=!storia.length;el('rif').checked=m.rif!==false;
@@ -2633,18 +2906,22 @@ function disegna(){const m=M[cur];if(!m)return;
  el('mi1').textContent='Inserisci '+m.nome+' nello schema';el('mi1').disabled=m.nome===D.senza;el('mit').hidden=M.filter(x=>x.nome!==D.senza).length<2;
  el('mis').hidden=!s;el('mis').textContent=s===1?'Applica solo il filo spostato':`Applica solo i ${s} fili spostati`;
  if(!el('dis').hidden)anteprima()}
+// moving a wire: away from where it is (toglie), onto a terminal (metti), to another strip (passa)
 function toglie(u){for(const m of M)for(const l of m.blocchi.flat()){const k=l.p.indexOf(u);if(k>=0)l.p.splice(k,1)}}
 function metti(u,bi,li){prima();toglie(u);const l=M[cur].blocchi[bi][li];l.p.push(u);l.n=P[u].n;sel=null;dopo()}
 function passa(u,i){if(M[i].blocchi.flat().some(l=>l.p.includes(u)))return;if(M[i].nome===D.senza){el('msg').textContent='Scegli una morsettiera con un nome.';return}
  prima();toglie(u);const m=M[i];let l=m.blocchi.flat().find(l=>l.n===P[u].n)||m.blocchi.flat().find(l=>!l.p.length&&!l.n);
  if(!l){l={n:P[u].n,p:[],x:1};m.blocchi.push(m.doppia?[l,vuoto()]:[l])}l.p.push(u);l.n=P[u].n;sel=null;dopo()}
+// empty level, level in use, a double terminal split into single ones
 const vuoto=()=>({n:'',p:[],x:0,d:0}),pieno=l=>l.p.length||l.n;
 const singoli=b=>{const v=b.filter(pieno);v.forEach(l=>l.d=0);return v.length?v.map(l=>[l]):[[vuoto()]]};
 el('nomi').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(sel)passa(sel,+b.dataset.i);cur=+b.dataset.i;disegna()};
+// click: pick a wire, put it down, or use the small buttons of the terminal
 el('mor').onclick=e=>{const t=e.target,m=M[cur];if(t.classList.contains('pt')){sel=sel===t.dataset.u?null:t.dataset.u;disegna()}
  else if(t.classList.contains('qui')){const l=t.closest('.liv');metti(sel,+l.dataset.b,+l.dataset.l)}
  else if(t.dataset.op){const i=+t.closest('.bl').dataset.b;prima();if(t.dataset.op==='via')m.blocchi.splice(i,1);else if(t.dataset.op==='tipo')m.blocchi.splice(i,1,...(m.blocchi[i].length>1?singoli(m.blocchi[i]):[[m.blocchi[i][0],vuoto()]]));else{const j=t.dataset.op==='su'?i-1:i+1;[m.blocchi[i],m.blocchi[j]]=[m.blocchi[j],m.blocchi[i]]}dopo();
   }};
+// drag and drop: tr is what is being dragged, a wire {u} or a whole terminal {b}
 let tr=null;const via=()=>q('.sopra').forEach(x=>x.classList.remove('sopra'));
 el('mor').addEventListener('dragstart',e=>{const p=e.target.closest('.pt'),h=e.target.closest('.man');tr=p?{u:p.dataset.u}:h?{b:+h.parentNode.dataset.b}:null;if(tr)e.dataTransfer.setData('text/plain','x')});
 const sopra=e=>{if(!tr)return null;return tr.u?e.target.closest('.liv[data-b],#nomi button'):e.target.closest('.bl[data-b]')};
@@ -2653,49 +2930,59 @@ document.addEventListener('dragend',()=>{tr=null;via()});
 document.addEventListener('drop',e=>{const z=sopra(e);if(!z)return;e.preventDefault();const t=tr;tr=null;via();
  if(t.u){if(z.dataset.i!==undefined)passa(t.u,+z.dataset.i);else metti(t.u,+z.dataset.b,+z.dataset.l)}
  else{const j=+z.dataset.b;if(j===t.b)return;prima();const B=M[cur].blocchi,[x]=B.splice(t.b,1);B.splice(j,0,x);dopo()}});
+// sorting: by number (potentials first), panel position or destination
 const cmp=(a,b)=>a.localeCompare(b,'it',{numeric:true});
 el('ord').onchange=e=>{const v=e.target.value,m=M[cur];e.target.value='';if(!v)return;prima();
  const pot=n=>/^[+]/.test(n)?0:/^-/.test(n)?1:/^PE$/i.test(n)?2:3,nn=l=>numeri(l)[0]||l.n||'';
  const kp=l=>l.p.map(u=>P[u].pos).sort(cmp)[0]||'~',kz=l=>l.p.map(u=>P[u].z).filter(Boolean).sort(cmp)[0]||'~',ku=l=>l.p.flatMap(u=>P[u].b).sort(cmp)[0]||'~',capo=b=>b.find(pieno);
- const B=m.blocchi.filter(capo),sc=m.blocchi.filter(b=>!capo(b));// i doppi restano accoppiati: conta il piano sopra
+ const B=m.blocchi.filter(capo),sc=m.blocchi.filter(b=>!capo(b));// double terminals stay together: the upper level counts
  B.sort((x,y)=>{const a=capo(x),b=capo(y);return v==='n'?pot(nn(a))-pot(nn(b))||cmp(nn(a),nn(b)):v==='p'?cmp(kp(a),kp(b)):cmp(kz(a),kz(b))||cmp(ku(a),ku(b))});m.blocchi=B.concat(sc);dopo()};
+// single or double-level terminals for the whole strip
 el('dop').onchange=e=>{const v=e.target.value,m=M[cur];e.target.value='';if(!v)return;prima();m.doppia=v==='2';
  if(v==='1')m.blocchi=m.blocchi.flatMap(b=>b.length>1?singoli(b):[b]);
  else{const R=[];let a=null;for(const b of m.blocchi){if(b.length>1){R.push(b);continue}if(a){a.push(b[0]);a=null}else{a=[b[0]];R.push(a)}}if(a)a.push(vuoto());m.blocchi=R}dopo()};
+// spare terminals
 const scorta=k=>{prima();M[cur].blocchi.push(k>1?[vuoto(),vuoto()]:[vuoto()]);dopo()};el('sc1').onclick=()=>scorta(1);el('sc2').onclick=()=>scorta(2);
 el('ann').onclick=()=>{if(storia.length){M=JSON.parse(storia.pop());dopo();ripunta()}};
+// the panel side has changed: ask again which end of each wire goes above and which below
 const ripunta=async()=>{try{const r=await invia('punti',{m:M});if(r.ok){Object.assign(P,r.punti);disegna()}}catch(_){}};
 el('sop').onchange=e=>{prima();M[cur].sopra=e.target.value;dopo();ripunta()};
 el('sopt').onclick=()=>{prima();M.forEach(m=>m.sopra=M[cur].sopra||'');dopo();ripunta()};
 el('sopq').onclick=async()=>{await invia('stato',{m:M,campi:CM});const r=await invia('posizione_quadro',{p:M[cur].sopra});if(r.ok)rifatto(r);else dimmi('Non ho scritto nulla: '+r.errore)};
 el('rif').onchange=e=>{prima();M.forEach(m=>m.rif=e.target.checked);dopo()};
 el('rip').onclick=()=>{prima();M=JSON.parse(JSON.stringify(D.zero));cur=Math.min(cur,M.length-1);sel=null;dopo();ripunta()};
+// drawing of the strip, made by the server with the same code that writes it in the diagram
 async function svg(){return (await invia('disegno',{m:M[cur]})).svg}
 async function anteprima(){const n=cur,s=await svg();if(n===cur)el('dis').innerHTML=s.join('')}
 el('ved').onclick=()=>{const d=el('dis');d.hidden=!d.hidden;el('ved').textContent=d.hidden?'Vedi disegno':'Nascondi disegno';el('ved').setAttribute('aria-expanded',!d.hidden);if(!d.hidden)anteprima()};
 function scarica(t,n,tipo){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:tipo}));a.download=n;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5e3)}
-const nf=()=>'Morsettiera '+M[cur].nome.replace(/[^\w -]/g,'');
+const nf=()=>_t('Morsettiera '+M[cur].nome.replace(/[^\w -]/g,''));
 el('sv').onclick=async()=>(await svg()).forEach((s,i,a)=>scarica(s,nf()+(a.length>1?' '+(i+1):'')+'.svg','image/svg+xml'));
-el('cs').onclick=()=>{const c=x=>'"'+String(/^[=@]/.test(x)?"'"+x:x).replace(/"/g,'""')+'"',R=[['Morsettiera','Morsetto','Tipo','Piano','Filo','Punto nello schema','Lato alto','Lato basso']];
- M[cur].blocchi.forEach((b,i)=>b.forEach((l,j)=>(l.p.length?l.p:[null]).forEach(u=>R.push([M[cur].nome,i+1,b.length>1?'doppio':'singolo',j+1,u?P[u].n:l.n||'scorta',u?P[u].pos:'',u?P[u].a.join(' + '):'',u?P[u].b.join(' + '):'']))));
+// strip as CSV; cells starting with = or @ get an apostrophe so that Excel does not run them
+el('cs').onclick=()=>{const c=x=>'"'+String(/^[=@]/.test(x)?"'"+x:x).replace(/"/g,'""')+'"',R=[['Morsettiera','Morsetto','Tipo','Piano','Filo','Punto nello schema','Lato alto','Lato basso'].map(_t)];
+ M[cur].blocchi.forEach((b,i)=>b.forEach((l,j)=>(l.p.length?l.p:[null]).forEach(u=>R.push([M[cur].nome,i+1,_t(b.length>1?'doppio':'singolo'),j+1,u?P[u].n:l.n||_t('scorta'),u?P[u].pos:'',u?P[u].a.join(' + '):'',u?P[u].b.join(' + '):'']))));
  scarica('\ufeff'+R.map(r=>r.map(c).join(';')).join('\r\n'),nf()+'.csv','text/csv')};
+// write the strips into the diagram: this one, all, or only the moved wires
 el('st').onclick=()=>print();const inserisci=n=>applica({scelte:{},m:M,disegna:n});
 el('mi1').onclick=()=>inserisci([M[cur].nome]);el('mit').onclick=()=>inserisci(M.map(x=>x.nome).filter(x=>x!==D.senza));el('mis').onclick=()=>inserisci([]);
-// dati
+// ---- Data tab
 const GD=D.dati;let gi=Object.keys(GD)[0],gx=false;
 const gmsg=t=>{el('gm').textContent=t};
+// table of the chosen data file, with the explanation of its columns
 function gtab(){const g=GD[gi];
  el('gn').innerHTML=Object.keys(GD).map(k=>`<button class=m data-k="${k}" aria-pressed=${k===gi}>${esc(GD[k].titolo)}${GD[k].mio?' *':''}</button>`).join('');
  el('gt').innerHTML='<tr>'+g.colonne.map(c=>`<th title="${esc(g.spiega.colonne[c]||'')}">${esc(c)}`).join('')+'<th></tr>'+g.righe.map((x,i)=>`<tr data-i=${i}>`+g.colonne.map(c=>{const o=g.scelte[c],a=`data-c="${esc(c)}" aria-label="${esc(c)}"`;
   return '<td>'+(o?`<select ${a}>${(o.includes(x[c])?o:[x[c],...o]).map(v=>`<option${v===x[c]?' selected':''}>${esc(v)}</option>`).join('')}</select>`:g.fisse.includes(c)?esc(x[c]):`<input type=text ${a} value="${esc(x[c])}">`)}).join('')+(g.fisse.length?'<td>':'<td><button class="m gd" aria-label="Elimina riga">×</button>')+'</tr>').join('');
  el('gde').innerHTML=g.spiega.testo.slice(0,1).map(x=>`<p>${esc(x)}</p>`).join('')+'<dl>'+g.colonne.filter(c=>g.spiega.colonne[c]).map(c=>`<dt>${esc(c)}<dd>${esc(g.spiega.colonne[c])}`).join('')+'</dl>'+g.spiega.testo.slice(1).map(x=>`<p>${esc(x)}</p>`).join('');
  el('gp').hidden=g.fisse.length>0;el('gr').disabled=!g.mio;gmsg(g.mio?'Stai usando la tua versione (*).':'Stai usando i valori di partenza.');el('gc').value=''}
+// search in the table
 function gfil(){const t=el('gc').value.toLowerCase();q('tr[data-i]',el('gt')).forEach(r=>r.hidden=t&&!Object.values(GD[gi].righe[r.dataset.i]).join(' ').toLowerCase().includes(t))}
 el('gc').oninput=gfil;
 el('gn').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(gx&&!confirm('Hai modifiche non salvate in questa tabella. Le perdi?'))return;if(gx)return location.reload();gi=b.dataset.k;try{sessionStorage.gi=gi}catch(_){}gtab()};
 el('gt').oninput=e=>{const c=e.target.dataset.c;if(!c)return;GD[gi].righe[e.target.closest('tr').dataset.i][c]=e.target.value;gx=true;gmsg('Modifiche da salvare.')};
 el('gt').onclick=e=>{if(e.target.classList.contains('gd')){GD[gi].righe.splice(e.target.closest('tr').dataset.i,1);gx=true;gtab();gmsg('Riga tolta: premi Salva.')}};
 el('gp').onclick=()=>{const g=GD[gi];g.righe.push(Object.fromEntries(g.colonne.map(c=>[c,g.scelte[c]?g.scelte[c][0]:''])));gx=true;gtab();gmsg('Riga aggiunta in fondo: compilala e premi Salva.');const v=q('tr[data-i] input',el('gt'));v.length&&q('input',q('tr[data-i]',el('gt')).pop())[0].focus()};
+// saved: the page is made again because the checks may change
 const gfatto=r=>{if(!r.ok){gmsg(r.errore);return}gx=false;history.replaceState(null,'','#dati');location.reload()};
 el('gs').onclick=async()=>gfatto(await invia('salva_dati',{nome:gi,righe:GD[gi].righe}));
 el('gr').onclick=async()=>{if(confirm('Rimetto i valori di partenza di questa tabella? La tua versione resta come file .bak.'))gfatto(await invia('ripristina_dati',{nome:gi}))};
@@ -2703,11 +2990,13 @@ el('ga').onclick=async()=>{const r=await invia('apri_dati',{});gmsg(r.ok?'Cartel
 addEventListener('beforeunload',e=>{if(gx)e.preventDefault()});
 try{if(GD[sessionStorage.gi])gi=sessionStorage.gi}catch(_){}
 gtab();
-// distinta
+// ---- Parts list tab
 let VO=[],vs=null,vt=null;const adatto=(v,c)=>{const p=(v.simbolo||'').toLowerCase().split(',').map(x=>x.trim()).filter(Boolean);return!p.length||p.some(x=>(c.nome+' '+c.tipo).toLowerCase().includes(x))};
+// search in the catalogue; an answer to an older search is ignored
 async function cerca(){const t=el('cq').value,r=await invia('cerca',{t});if(t!==el('cq').value)return;VO=r.voci||[];vs=null;
  el('cn').textContent=r.totale?(r.trovate>VO.length?`Prime ${VO.length} voci su ${r.trovate}: restringi la ricerca.`:`${r.trovate} ${r.trovate===1?'voce':'voci'}.`)+' Trascina una voce sul componente, oppure cliccala e poi premi "Metti qui".'+(r.esempio?' Questo è il catalogo di esempio: il tuo nasce quando aggiungi i codici o salvi dalla pagina del catalogo.':''):'Il catalogo è vuoto. Compila i codici e aggiungili con il pulsante qui sotto, oppure metti un file catalogo.csv nella cartella personale.';mostraV()}
-function mostraV(){el('cv').innerHTML=VO.map((v,i)=>`<button class=voce draggable=true data-v=${i} aria-pressed=${vs===i}><b>${esc(v.designation)}</b> ${esc(v.manufacturer)}<small>${esc(v.description)}${v.simbolo?' ['+esc(v.simbolo)+']':''}</small></button>`).join('')}
+function mostraV(){el('cv').innerHTML=VO.map((v,i)=>`<button class=voce translate=no draggable=true data-v=${i} aria-pressed=${vs===i}><b>${esc(v.designation)}</b> ${esc(v.manufacturer)}<small>${esc(v.description)}${v.simbolo?' ['+esc(v.simbolo)+']':''}</small></button>`).join('')}
+// copies an article to a component and warns if it looks like the wrong kind
 function assegna(v,c){for(const k of ['designation','description','manufacturer','supplier'])if(v[k])setta(c,k,v[k]);
  el('msg').textContent=adatto(v,c)?`${v.designation} messo su ${c.sigla||c.nome}.`:`Attenzione: ${v.designation} nel catalogo è "${v.simbolo}", ma ${c.sigla||c.nome} è "${c.nome}".`;vs=null;mostraV();tabella();salva()}
 el('c3').onclick=()=>open('catalogo');addEventListener('focus',()=>{if(!el('vd').hidden&&vs===null)cerca()});
@@ -2717,28 +3006,31 @@ let vd_=null;el('cv').addEventListener('dragstart',e=>{const b=e.target.closest(
 el('tdi').addEventListener('dragover',e=>{const z=vd_===null?null:e.target.closest('tr[data-i]');via();if(z){e.preventDefault();z.classList.add('sopra')}});
 el('tdi').addEventListener('drop',e=>{const z=e.target.closest('tr[data-i]');if(vd_===null||!z)return;e.preventDefault();const v=VO[vd_];vd_=null;via();assegna(v,DI[z.dataset.i])});
 document.addEventListener('dragend',()=>{vd_=null});
+// adds to the catalogue the articles already written in the diagram
 el('ca').onclick=async()=>{const R=DI.filter(c=>val(c,'designation')).map(c=>({designation:val(c,'designation'),description:val(c,'description'),manufacturer:val(c,'manufacturer'),supplier:val(c,'supplier'),simbolo:c.nome.replace(/,/g,' ')}));
  const r=await invia('cataloga',{righe:R});el('msg').textContent=r.ok?`Aggiunte ${r.aggiunte} voci al catalogo.`:r.errore;cerca()};
 const CD=[['designation',"Numero dell'articolo"],['description','Descrizione testuale'],['manufacturer','Costruttore'],['supplier','Fornitore'],['quantity','Q.tà']],DI=D.dist,CM=D.campi||{};
+// CM = fields changed and not yet applied {component: {field: value}}; val() gives the value to show
 const val=(c,k)=>CM[c.u]&&k in CM[c.u]?CM[c.u][k]:c.campi[k];
 const cambiati=()=>Object.values(CM).reduce((a,v)=>a+Object.keys(v).length,0);
 function setta(c,k,v){if(v.trim()===c.campi[k]){if(CM[c.u]){delete CM[c.u][k];if(!Object.keys(CM[c.u]).length)delete CM[c.u]}}else(CM[c.u]=CM[c.u]||{})[k]=v.trim()}
+// components with the same symbol and text: the same article can be copied to all of them
 const uguali=c=>DI.filter(x=>x!==c&&x.nome===c.nome&&x.testo===c.testo);
 let td;function salva(){conta();clearTimeout(td);td=setTimeout(()=>invia('stato',{m:M,campi:CM}).catch(()=>{}),400)}
 function riepilogo(){const n=DI.filter(c=>!val(c,'designation')).length;el('rd').textContent=`${DI.length} componenti, ${n} senza numero dell'articolo.`+(cambiati()?` Campi modificati: ${cambiati()}.`:'')}
 function tabella(){const t=el('ce').value.toLowerCase(),so=el('sm').checked;
- el('tdi').innerHTML='<tr><th>Etichetta<th>Componente'+CD.map(x=>'<th>'+x[1]).join('')+'<th></tr>'+DI.map((c,i)=>({c,i})).filter(({c})=>(!so||!val(c,'designation'))&&(!t||(c.sigla+c.nome+c.testo+CD.map(x=>val(c,x[0])).join(' ')).toLowerCase().includes(t))).map(({c,i})=>`<tr data-i=${i}><td><b>${esc(c.sigla||'senza sigla')}</b><small>${esc(c.pos)}</small><td>${esc(c.nome)}<small>${esc(c.testo)}</small>${CD.map(([k,n])=>`<td><input type=text data-k=${k} aria-label="${n} di ${esc(c.sigla||c.nome)}" value="${esc(val(c,k))}" ${k==='quantity'?'placeholder=1 style="min-width:3rem;width:3.5rem"':''}>`).join('')}<td>${vs!==null?'<button class="m me">Metti qui</button> ':''}${/[A-Z]{2,}.*\d|\d.*[A-Z]{2,}/.test(c.testo)&&!/^[\d,.]+ ?KW$/i.test(c.testo)?'<button class="m us" title="Mette il testo del simbolo nel codice">Usa testo</button> ':''}${uguali(c).length?`<button class="m cp">Copia su ${uguali(c).length} simili</button>`:''}</tr>`).join('');riepilogo()}
+ el('tdi').innerHTML='<tr><th>Etichetta<th>Componente'+CD.map(x=>'<th>'+x[1]).join('')+'<th></tr>'+DI.map((c,i)=>({c,i})).filter(({c})=>(!so||!val(c,'designation'))&&(!t||(c.sigla+c.nome+c.testo+CD.map(x=>val(c,x[0])).join(' ')).toLowerCase().includes(t))).map(({c,i})=>`<tr data-i=${i}><td><b>${esc(c.sigla||'senza sigla')}</b><small>${esc(c.pos)}</small><td translate=no>${esc(c.nome)}<small>${esc(c.testo)}</small>${CD.map(([k,n])=>`<td><input type=text data-k=${k} aria-label="${n} di ${esc(c.sigla||c.nome)}" value="${esc(val(c,k))}" ${k==='quantity'?'placeholder=1 style="min-width:3rem;width:3.5rem"':''}>`).join('')}<td>${vs!==null?'<button class="m me">Metti qui</button> ':''}${/[A-Z]{2,}.*\d|\d.*[A-Z]{2,}/.test(c.testo)&&!/^[\d,.]+ ?KW$/i.test(c.testo)?'<button class="m us" title="Mette il testo del simbolo nel codice">Usa testo</button> ':''}${uguali(c).length?`<button class="m cp">Copia su ${uguali(c).length} simili</button>`:''}</tr>`).join('');riepilogo()}
 el('tdi').oninput=e=>{const r=e.target.closest('tr');setta(DI[r.dataset.i],e.target.dataset.k,e.target.value);riepilogo();salva()};
 el('tdi').onclick=e=>{const b=e.target.closest('button');if(!b)return;const c=DI[b.closest('tr').dataset.i];
  if(b.classList.contains('me'))return assegna(VO[vs],c);if(b.classList.contains('us'))setta(c,'designation',c.testo.split(' · ')[0]);else for(const x of uguali(c))for(const [k] of CD)if(val(c,k))setta(x,k,val(c,k));tabella();salva()};
 el('sm').onchange=tabella;el('ce').oninput=tabella;
 const csv=R=>'\ufeff'+R.map(r=>r.map(x=>{x=String(x);if(/^[=@]/.test(x))x="'"+x;return'"'+x.replace(/"/g,'""')+'"'}).join(';')).join('\r\n');
-el('c1').onclick=()=>scarica(csv([['Etichetta','Dove','Componente','Testo sul simbolo',...CD.map(x=>x[1])],...DI.map(c=>[c.sigla,c.pos,c.nome,c.testo,...CD.map(x=>val(c,x[0])||(x[0]==='quantity'?'1':''))])]),'Elenco componenti.csv','text/csv');
+el('c1').onclick=()=>scarica(csv([['Etichetta','Dove','Componente','Testo sul simbolo',...CD.map(x=>x[1])].map(_t),...DI.map(c=>[c.sigla,c.pos,c.nome,c.testo,...CD.map(x=>val(c,x[0])||(x[0]==='quantity'?'1':''))])]),_t('Elenco componenti.csv'),'text/csv');
 el('c2').onclick=()=>{const G=new Map();for(const c of DI){const k=val(c,'designation')||c.nome+'|'+c.testo,g=G.get(k)||{c,q:0,s:[]};g.q+=parseFloat((val(c,'quantity')||'1').replace(',','.'))||1;if(c.sigla)g.s.push(c.sigla);G.set(k,g)}
- const R=[["Numero dell'articolo",'Descrizione testuale','Costruttore','Fornitore','Quantità','Etichette']];for(const {c,q:n,s} of G.values())R.push([val(c,'designation'),val(c,'description')||c.nome+(c.testo?' - '+c.testo:''),val(c,'manufacturer'),val(c,'supplier'),n,s.sort(cmp).join(', ')]);
- for(const [t,f] of [['Morsetto singolo',b=>b.length<2],['Morsetto doppio',b=>b.length>1&&!b[1].d],['Morsetto doppio con diodo',b=>b.length>1&&b[1].d]]){const x=M.filter(m=>m.nome!==D.senza).map(m=>[m.nome,m.blocchi.filter(f).length]).filter(z=>z[1]);if(x.length)R.push(['',t,'','',x.reduce((a,z)=>a+z[1],0),x.map(z=>z[0]+' ('+z[1]+')').join(', ')])}
- scarica(csv(R),'Distinta materiali.csv','text/csv')};
-const viste={tc:'vc',tm:'vm',tp:'vp',tb:'vb',td:'vd',tl:'vl',tg:'vg'},nomi_v={tc:'controllo',tl:'carichi',tm:'morsettiere',tp:'plc',tb:'parametri',td:'distinta',tg:'dati'};
+ const R=[["Numero dell'articolo",'Descrizione testuale','Costruttore','Fornitore','Quantità','Etichette'].map(_t)];for(const {c,q:n,s} of G.values())R.push([val(c,'designation'),val(c,'description')||c.nome+(c.testo?' - '+c.testo:''),val(c,'manufacturer'),val(c,'supplier'),n,s.sort(cmp).join(', ')]);
+ for(const [t,f] of [['Morsetto singolo',b=>b.length<2],['Morsetto doppio',b=>b.length>1&&!b[1].d],['Morsetto doppio con diodo',b=>b.length>1&&b[1].d]]){const x=M.filter(m=>m.nome!==D.senza).map(m=>[m.nome,m.blocchi.filter(f).length]).filter(z=>z[1]);if(x.length)R.push(['',_t(t),'','',x.reduce((a,z)=>a+z[1],0),x.map(z=>z[0]+' ('+z[1]+')').join(', ')])}
+ scarica(csv(R),_t('Distinta materiali.csv'),'text/csv')};
+const viste={tc:'vc',tm:'vm',tp:'vp',tb:'vb',td:'vd',tl:'vl',tf:'vf',tg:'vg'},nomi_v={tc:'controllo',tl:'carichi',tm:'morsettiere',tp:'plc',tb:'parametri',td:'distinta',tf:'confronto',tg:'dati'};
 q('.schede button').forEach(b=>b.onclick=()=>{for(const k in viste)el(viste[k]).hidden=k!==b.id;q('.schede button').forEach(x=>x.setAttribute('aria-selected',x===b));history.replaceState(null,'',location.pathname+location.search+'#'+nomi_v[b.id]);const z=q('[data-ap]',el(viste[b.id]))[0];if(z)z.prepend(el('ap'))});
 el(Object.keys(nomi_v).find(k=>location.hash==='#'+nomi_v[k])||q('.schede button')[0].id).click();
 tabella();cerca();
@@ -2751,12 +3043,13 @@ CSS += """
 
 
 def icona():
-    """Icona del programma come indirizzo da mettere dentro la pagina ("" se il file manca)"""
+    """Icon of the program as an address to embed in the page ("" if the file is missing)."""
     f = QUI / "immagini/icona.svg"
     return "data:image/svg+xml;base64," + base64.b64encode(f.read_bytes()).decode() if f.exists() else ""
 
 
 def html_carichi(c):
+    """Content of the Motors and loads tab, also used by the static report."""
     h = html.escape
     o = ["<h2>Catena dei motori</h2><p>Una riga per motore, risalendo i fili fino alla prima protezione.</p><div class=largo><table><tr>" +
          "".join("<th>" + t for t in ("Motore", "Dove", "Potenza", "Protezione", "Comando", "Inverter", "Morsetti", "Cavo", "Manca")) + "</tr>"]
@@ -2783,7 +3076,7 @@ def html_carichi(c):
     o.append("<p>Stesse regole del calcolatore quadri: cos φ %g, %g V trifase e bifase, %g V monofase; i motori trifase sotto %g kW contano il massimo della termica. "
              "Tutto acceso insieme, senza spunti né contemporaneità. Da %g kW in su il rendimento non è considerato: la corrente reale è un po' più alta.</p>" % (
                  REGOLE["cos_fi"], REGOLE["tensione_trifase"], REGOLE["tensione_monofase"], REGOLE["termica_sotto_kW"], REGOLE["termica_sotto_kW"]))
-    return re.sub(r"(?<=\d)\.(?=\d)", ",", "".join(o))
+    return re.sub(r"(?<=\d)\.(?=\d)", ",", "".join(o)) if lingua.lingua() == "it" else "".join(o)
 
 
 CSS += """
@@ -2793,19 +3086,22 @@ CSS += """
 
 
 def rapporto(c, nome, gettone=None, mors=None, copia=""):
+    """The whole HTML page. With gettone it is the interactive one (tabs, buttons, script), without it the static report saved next to the diagram."""
     h, conta = html.escape, collections.Counter(e[0] for e in c.esiti)
-    o = ["<!DOCTYPE html><html lang=it><meta charset=utf-8><meta name=viewport content='width=device-width'>",
-         "<title>%s - %s</title>%s<style>%s</style><p class=marchio>%s%s</p><h1>%s</h1>" % (h(nome), NOME, "<link rel=icon href='%s'>" % icona() if icona() else "", CSS, "<img src='%s' alt=''>" % icona() if icona() else "", NOME, h(nome)),
+    o = ["<!DOCTYPE html><html lang=it><meta charset=utf-8><meta name=viewport content='width=device-width'>" + lingua.script(bool(gettone)),
+         "<title>%s - %s</title>%s<style>%s</style><p class=marchio>%s%s <small translate=no>%s</small></p><h1 translate=no>%s</h1>" % (h(nome), NOME, "<link rel=icon href='%s'>" % icona() if icona() else "", CSS, "<img src='%s' alt=''>" % icona() if icona() else "", NOME, VERSIONE, h(nome)),
          "<p>%d pagine, %d simboli, %d fili controllati. Le posizioni sono pagina-riga-colonna, come nei rimandi di QET.</p>" % (len(c.pagine), len(c.simboli), len(c.fili))]
     o.append(copia)
     o += ["<p class=attenzione>%s</p>" % h(n) for n in c.note]
+    # interactive page: tabs in a fixed order, Data last and Check just before it
     if gettone:
-        o.append("<div class=schede role=tablist><button role=tab id=tl aria-selected=true>Motori e carichi</button><button role=tab id=tp aria-selected=false>PLC</button><button role=tab id=tb aria-selected=false>Parametri</button><button role=tab id=tm aria-selected=false>Morsettiere</button><button role=tab id=td aria-selected=false>Distinta</button><button role=tab id=tc aria-selected=false>Controllo</button><button role=tab id=tg aria-selected=false>Dati</button></div>")
-        o.append(HTML_MORS.replace("__QUADRO__", html.escape(REGOLE["posizioni_quadro"]) or "niente") + HTML_PLC + HTML_BLOCCO + HTML_DIST + HTML_DATI + "<div id=vl hidden><p>Protezioni, comandi, cavi e correnti dei motori e carico sulle fasi, letti dallo schema. Qui si guarda soltanto.</p>" + html_carichi(c) + "</div><div id=vc>")
+        o.append("<div class=schede role=tablist><button role=tab id=tl aria-selected=true>Motori e carichi</button><button role=tab id=tp aria-selected=false>PLC</button><button role=tab id=tb aria-selected=false>Parametri</button><button role=tab id=tm aria-selected=false>Morsettiere</button><button role=tab id=td aria-selected=false>Distinta</button><button role=tab id=tf aria-selected=false>Confronto</button><button role=tab id=tc aria-selected=false>Controllo</button><button role=tab id=tg aria-selected=false>Dati</button></div>")
+        o.append(HTML_MORS.replace("__QUADRO__", html.escape(REGOLE["posizioni_quadro"]) or "niente") + HTML_PLC + HTML_BLOCCO + HTML_DIST + HTML_CONFRONTO + HTML_DATI + "<div id=vl hidden><p>Protezioni, comandi, cavi e correnti dei motori e carico sulle fasi, letti dallo schema. Qui si guarda soltanto.</p>" + html_carichi(c) + "</div><div id=vc>")
         o.append("<p>Errori e punti da verificare trovati nello schema. Spunta le correzioni giuste, modifica il testo se serve e premi \"Applica\".</p><div class='att azioni' data-ap><button class=p id=ap>Applica</button>")
         if REGOLE["sigle_standard"] or REGOLE["standard_ordine_pagine"]:
             o.append("<label><input type=checkbox%s onchange=\"location.href=location.pathname+(this.checked?'?standard=1':'')+'#controllo'\"> Controlla anche lo standard aziendale (sigle e ordine delle pagine)</label>" % (" checked" if c.con_standard else ""))
         o.append("</div>")
+    # corrections: one table per group, each row with its own text box
     if gettone and c.proposte:
         o.append("<section class=c><h2>Correzioni</h2>")
         per = collections.OrderedDict()
@@ -2825,6 +3121,7 @@ def rapporto(c, nome, gettone=None, mors=None, copia=""):
                     " <button class='m diz'>È giusta</button>" if g == "Ortografia" else "", h(p["prima"].strip()) or "vuoto", h(p["dopo"], True)))
             o.append("</table></div>")
         o.append("</section>")
+    # findings: grouped like the corrections, the most serious first
     o.append("<h2>Segnalazioni</h2><fieldset>")
     for g, t in ((ERR, "Errori"), (ATT, "Da verificare"), (INFO, "Informazioni")):
         o.append("<label class=%s><input type=checkbox checked onchange=\"document.body.classList.toggle('no-%s',!this.checked)\"> %s: %d</label>" % (g, g, t, conta[g]))
@@ -2848,11 +3145,12 @@ def rapporto(c, nome, gettone=None, mors=None, copia=""):
         o.append(html_carichi(c))
     if gettone:
         o.append("</div><div class=barra><p id=msg role=status></p></div>")
-        o.append("<script>%s</script>" % (JS % json.dumps(gettone) + JS_MORS.replace("__DATI__", json.dumps(mors).replace("<", "\\u003c")) + JS_PLC + JS_BLOCCO))
+        o.append("<script>%s</script>" % (JS % json.dumps(gettone) + JS_MORS.replace("__DATI__", json.dumps(mors).replace("<", "\\u003c")) + JS_PLC + JS_BLOCCO + JS_CONFRONTO))
     return "\n".join(o)
 
 
 def dati_pagina():
+    """Data tab: rows, explanations and allowed values of every table."""
     r = {}
     for n, (titolo, col, tipi) in SCHEMI.items():
         k = col.split(";")
@@ -2862,31 +3160,32 @@ def dati_pagina():
 
 
 def file_tabella_io(f):
+    """CSV file with the PLC table, next to the diagram."""
     return f.with_name(f.stem + "_tabella_io.csv")
 
 
 def coppia(f):
-    """(originale, copia di lavoro). Si può aprire l'uno o l'altra: "x.qet" e "x_controllo.qet" sono lo stesso lavoro."""
+    """(original, working copy). Either can be opened: "x.qet" and "x_controllo.qet" are the same job."""
     if f.stem.endswith(CODA) and f.with_name(f.stem[:-len(CODA)] + f.suffix).exists():
         return f.with_name(f.stem[:-len(CODA)] + f.suffix), f
     return f, f.with_name(f.stem + CODA + ".qet")
 
 
 def attivo(f):
-    """Il file su cui si lavora: la copia se c'è già, altrimenti l'originale"""
+    """The file being worked on: the copy if it exists, otherwise the original."""
     f, copia = coppia(f)
     return copia if copia.exists() else f
 
 
 def scrivi_file(p, dati):
-    """Scrive tutto o niente: se qualcosa va storto il file di prima resta intero"""
+    """Writes all or nothing: if something goes wrong the previous file is still whole."""
     q = p.with_name(p.name + ".tmp")
     q.write_bytes(dati)
     os.replace(q, p)
 
 
 def scrivi_copia(c, f, dati):
-    """Aggiorna la copia di lavoro. L'originale non si tocca; la versione precedente resta in <nome>_controllo.bak."""
+    """Updates the working copy. The original is never touched; the previous version is kept in <name>_controllo.bak."""
     f, copia = coppia(f)
     if c.file != attivo(f) or c.file.read_bytes() != c.dati:
         raise ValueError("lo schema è cambiato nel frattempo (l'hai salvato in QET?): ricarica questa pagina e riprova")
@@ -2898,7 +3197,7 @@ def scrivi_copia(c, f, dati):
 
 
 def ripristina(f, cosa):
-    """annulla: scambia la copia con la versione precedente. riparti: si torna all'originale."""
+    """annulla: swaps the copy with its previous version. riparti: back to the original."""
     f, copia = coppia(f)
     bak = copia.with_suffix(".bak")
     if cosa == "annulla":
@@ -2914,7 +3213,7 @@ def ripristina(f, cosa):
 
 
 def plc_pagina(f):
-    """Dati della scheda PLC. La tabella salvata accanto allo schema viene ricaricata da sola."""
+    """Data of the PLC tab. The table saved next to the diagram is loaded again by itself."""
     mod, voci, miei = tabella("moduli_plc"), collections.OrderedDict(), {v["designation"] for v in catalogo()}
     for m in mod:
         v = voci.setdefault(m["Codice"], dict(c=m["Codice"], d=(m["Marca"] + " " + m["Descrizione"]).strip(), t=[]))
@@ -2930,6 +3229,7 @@ def plc_pagina(f):
 
 
 def plc_leggi(dati):
+    """Modules from the text (or bytes) of an I/O table."""
     if isinstance(dati, bytes):
         try:
             dati = dati.decode("utf-8-sig")
@@ -2939,6 +3239,7 @@ def plc_leggi(dati):
 
 
 def plc_testo(M):
+    """I/O table of the modules as CSV text."""
     d = io.StringIO()
     w = csv.DictWriter(d, genera_plc.COLONNE, delimiter=";", extrasaction="ignore", lineterminator="\r\n")
     w.writeheader()
@@ -2947,6 +3248,7 @@ def plc_testo(M):
 
 
 def salva_tabella_io(f, M):
+    """Saves the I/O table next to the diagram, keeping the previous one as .bak."""
     t = file_tabella_io(f)
     if t.exists():
         t.with_suffix(".bak").write_bytes(t.read_bytes())
@@ -2955,13 +3257,15 @@ def salva_tabella_io(f, M):
 
 
 def file_excel_plc(f):
+    """(Excel file, JSON with what it contained when it was exported)."""
     t = file_tabella_io(coppia(f)[0])
     return t.with_suffix(".xlsx"), t.with_suffix(".json")
 
 
 def plc_excel(cosa, x, M, f):
-    """Tabella I/O in Excel. Esportando si salva anche la tabella della scheda; leggendo si aggiornano solo i canali a video.
-    La base (cosa c'era nella tabella all'esportazione o all'ultima lettura) distingue le modifiche fatte in Excel da quelle fatte a video."""
+    """I/O table in Excel. Exporting also saves the table of the tab; importing only updates the channels on screen.
+    The base (what the table contained when exported or last read) tells the changes made in Excel from those made on screen.
+    """
     coppia_ = file_excel_plc(f)
     fx, fj = coppia_
     tab = tabella_excel.fogli_plc(M)
@@ -3000,7 +3304,7 @@ def plc_excel(cosa, x, M, f):
 
 
 def plc(cosa, x, f, c=None):
-    """Richieste della scheda PLC. c: lo schema controllato, serve solo per plc_inserisci."""
+    """Requests of the PLC tab. c: the checked diagram, needed only by plc_inserisci."""
     mod, M = tabella("moduli_plc"), x.get("m") or []
     if cosa == "plc_leggi":
         return {"moduli": plc_leggi(x["testo"])}
@@ -3018,12 +3322,12 @@ def plc(cosa, x, f, c=None):
     if cosa in ("plc_excel", "plc_excel_leggi"):
         return plc_excel(cosa, x, M, f)
     f = coppia(f)[0]
-    if cosa == "plc_inserisci":     # prima lo schema: se non si può, non si scrive nulla
+    if cosa == "plc_inserisci":     # the diagram first: if it cannot be done, nothing is written
         pronti = genera_plc.prepara(genera_plc.righe(M), mod, REGOLE)
         dati, n = c.inserisci_plc(pronti, lambda v, uscite, numero: genera_plc.genera(v, not x.get("stabile"), uscite=uscite, numero=numero))
         out = scrivi_copia(c, f, dati)
     t = salva_tabella_io(f, M)
-    if x.get("base"):       # le modifiche lette da Excel ora sono salvate: la prossima lettura parte da qui
+    if x.get("base"):       # the changes read from Excel are now saved: the next reading starts from here
         fj = file_excel_plc(f)[1]
         mem = json.loads(fj.read_text(encoding="utf-8")) if fj.exists() else {}
         if mem.get("segno") == x["base"]["segno"]:
@@ -3060,7 +3364,7 @@ def plc(cosa, x, f, c=None):
 
 
 def modifica_parametri(c, f, regole, scrivi):
-    """Scheda Parametri: anteprima, oppure modifiche applicate alla copia di lavoro."""
+    """Parameters tab: preview, or changes applied to the working copy."""
     mod, righe, avvisi = blocco.modifiche(c, regole)
     r = dict(righe=righe[:300], quanti=len(righe), avvisi=avvisi)
     if not scrivi:
@@ -3072,12 +3376,13 @@ def modifica_parametri(c, f, regole, scrivi):
 
 
 def file_excel(f):
+    """(Excel file, JSON with what it contained when it was exported) of the Parameters tab."""
     f = coppia(f)[0]
     return f.with_name(f.stem + "_parametri.xlsx"), f.with_name(f.stem + "_parametri.json")
 
 
 def scrivi_excel(fx, c):
-    """Scrive la tabella, tenendo una copia .bak di quella di prima. Restituisce il segno che la riconosce."""
+    """Writes the table, keeping a .bak of the previous one. Returns the mark that identifies this export."""
     if fx.exists():
         shutil.copyfile(str(fx), str(fx.with_name(fx.name + ".bak")))
     segno = secrets.token_hex(8)
@@ -3089,7 +3394,7 @@ def scrivi_excel(fx, c):
 
 
 def leggi_excel(file):
-    """file: la tabella e la sua memoria. -> (byte del file, fogli, memoria). La memoria dice com'era lo schema all'esportazione: serve a capire cosa ha cambiato l'utente."""
+    """file: the table and its memory -> (bytes, sheets, memory). The memory says how the diagram was at export time: it is needed to know what the user changed."""
     x, j = file
     if not x.exists():
         raise ValueError("la tabella non c'è ancora: premi prima \"Esporta in Excel\"")
@@ -3105,12 +3410,12 @@ def leggi_excel(file):
 
 
 def base_excel(mem, c):
-    """Valori di partenza: dopo un \"Annulla\" si torna a quelli di prima, così le modifiche nella tabella si possono riapplicare"""
+    """Starting values: after an "Undo" they go back to the previous ones, so the changes in the table can be applied again."""
     return next((s["base"] for s in reversed(mem["strati"]) if s["v"] == versione(c)), mem["strati"][-1]["base"])
 
 
 def excel(cosa, x, c, f):
-    """Scheda Parametri, tabella Excel: esporta, legge (anteprima), applica alla copia di lavoro."""
+    """Parameters tab, Excel table: export, read (preview), apply to the working copy."""
     fx, fj = file_excel(f)
     if cosa == "excel_esporta":
         tabella_excel.non_aperta(fx)
@@ -3146,31 +3451,81 @@ def excel(cosa, x, c, f):
 
 
 def apri(p):
-    """Apre un file o una cartella con il programma del computer"""
+    """Opens a file or a folder with the program chosen on the computer."""
     if sys.platform == "win32":
         os.startfile(str(p))
     else:
         subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", str(p)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
+def apri_qet(p):
+    """Opens the diagram in QElectroTech even when .qet files are associated with this program."""
+    if sys.platform.startswith("linux"):
+        try:
+            suo = subprocess.run(["xdg-mime", "query", "default", "application/x-qet-project"], capture_output=True, text=True, timeout=10).stdout
+        except (OSError, subprocess.SubprocessError):
+            suo = ""
+        if "controlla-qet" in suo:
+            flatpak = ["flatpak", "run", "org.qelectrotech.QElectroTech"]
+            cmd = [shutil.which("qelectrotech")] if shutil.which("qelectrotech") else flatpak if shutil.which("flatpak") and not subprocess.run(
+                ["flatpak", "info", flatpak[-1]], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode else None
+            if not cmd:
+                raise ValueError("non trovo QElectroTech: apri tu il file %s" % p)
+            subprocess.Popen(cmd + [str(p)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+            return
+    apri(p)
+
+
 def apri_cartella(d):
+    """Opens a folder, creating it if needed."""
     d.mkdir(exist_ok=True)
     apri(d)
 
 
 def versione(c):
-    """Impronta dello schema mostrato: una pagina rimasta indietro non può applicare modifiche a uno schema diverso"""
+    """Fingerprint of the diagram shown: a page left behind cannot apply changes to a different diagram."""
     return hashlib.sha1(c.dati).hexdigest()[:12]
 
 
+def confronta(cosa, x, stato, f):
+    """Compare tab. x: {nome, dati (base64)} of another revision, or {originale}; prima = the other one is the older."""
+    f, _ = coppia(f)
+    if cosa == "confronto_excel":
+        if not stato.get("confronto"):
+            raise ValueError("prima confronta due schemi")
+        fx = f.with_name(f.stem + "_confronto.xlsx")
+        tabella_excel.non_aperta(fx)
+        scrivi_excel(fx, confronto.fogli(stato["confronto"]))
+        if x.get("apri", True):
+            apri(fx)
+        return {"messaggio": "Creata la tabella %s, accanto allo schema. La colonna Fatto serve a spuntare i lavori." % fx.name}
+    try:
+        if x.get("originale"):
+            altro, nome = Controllo(f), f.name
+        else:
+            nome = x["nome"]
+            with tempfile.TemporaryDirectory() as d:
+                p = Path(d) / "altro.qet"
+                p.write_bytes(base64.b64decode(x["dati"]))
+                altro = Controllo(p)
+    except (OSError, ET.ParseError, ValueError) as e:
+        raise ValueError("non riesco a leggere l'altro schema: %s" % e)
+    altro.esegui()
+    due = [(altro, nome), (stato["c"], stato["c"].file.name)]
+    if not x.get("prima", True):
+        due.reverse()
+    stato["confronto"] = v = confronto.confronta(due[0][0], due[1][0], lambda t: bool(TITOLO_MORSETTIERE.search(t)), testo_html)
+    return dict(righe=v, gruppi=confronto.GRUPPI, da=due[0][1], a=due[1][1])
+
+
 def resta_campi(c, campi):
-    """Campi di distinta compilati e non ancora presenti nello schema"""
+    """Bill of materials fields filled in on the page and not yet in the diagram."""
     r = {u: {k: x for k, x in v.items() if c.simboli[u].info.get(k, "").strip() != x} for u, v in campi.items() if u in c.simboli}
     return {u: v for u, v in r.items() if v}
 
 
 def striscia(f):
-    """Riga in alto: su quale file si sta lavorando e come tornare indietro"""
+    """Strip at the top: which file is being worked on and how to go back."""
     h = html.escape
     f, copia = coppia(f)
     bak = copia.with_suffix(".bak").exists()
@@ -3181,14 +3536,14 @@ def striscia(f):
         r += "<br>Se la copia è aperta in QET: salvala e chiudila prima di modificare qui, poi riaprila."
     else:
         r = "Stai guardando l'originale <b>%s</b>. Alla prima modifica nasce la copia <b>%s</b>, poi si aggiorna sempre quella." % (h(f.name), h(copia.name))
-    return "<div class=copia><p>%s</p><p>%s%s</p></div>" % (r, "<button class=m id=cp_ann>Annulla ultima modifica</button> " if bak else "", "<button class=m id=cp_rip>Riparti dall'originale</button>" if copia.exists() else "")
+    return "<div class=copia><p>%s</p><p><button class=m id=cp_qet title='Chiude QET Toolkit e apre %s in QElectroTech'>Chiudi e apri in QET</button> %s%s</p></div>" % (r, h((copia if copia.exists() else f).name, True), "<button class=m id=cp_ann>Annulla ultima modifica</button> " if bak else "", "<button class=m id=cp_rip>Riparti dall'originale</button>" if copia.exists() else "")
 
 
-ALTRE = {}      # pagine degli altri programmi accese da qui: {nome: (indirizzo, [ora dell'ultima richiesta])}
+ALTRE = {}      # pages of the other programs started from here: {name: (address, [time of the last request])}
 
 
 def vai_a(risposta, nome):
-    """Accende, la prima volta, la pagina "catalogo" o "nuovo" e ci manda il browser."""
+    """Starts, the first time, the "catalogo" or "nuovo" page and sends the browser there."""
     if nome not in ALTRE:
         ALTRE[nome] = archivio.avvia() if nome == "catalogo" else nuovo_progetto.avvia(nuovo_progetto.cartella_documenti())
     risposta.send_response(302)
@@ -3198,15 +3553,21 @@ def vai_a(risposta, nome):
     risposta.end_headers()
 
 
+def cambia_lingua(corpo):
+    """Language chosen at the top right of the page."""
+    lingua.scegli(json.loads(corpo)["l"])
+    return {"ok": True}
+
+
 def in_uso(ultimo):
-    """Qualche pagina è ancora aperta? Ognuna si fa viva ogni 30 secondi."""
+    """Is any page still open? Each one gives a sign of life every 20-30 seconds."""
     return time.time() - max([ultimo[0]] + [u[0] for _, u in ALTRE.values()]) < 180
 
 
-PAGINA_AVVIO = """<!DOCTYPE html><html lang=it><meta charset=utf-8><meta name=viewport content='width=device-width'><title>QET Toolkit</title>
+PAGINA_AVVIO = """<!DOCTYPE html><html lang=it><meta charset=utf-8><meta name=viewport content='width=device-width'><title>QET Toolkit</title>__LINGUA__
 <link rel=icon href='__ICONA__'><style>__CSS__
 .avvio{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;margin:24px 0}.avvio button{font-size:1.125rem;padding:14px 20px;width:100%}</style>
-<p class=marchio><img src='__ICONA__' alt=''>QET Toolkit</p><h1>Da dove vuoi partire?</h1>
+<p class=marchio><img src='__ICONA__' alt=''>QET Toolkit <small translate=no>__VERSIONE__</small></p><h1>Da dove vuoi partire?</h1>
 <div class=avvio><div><button class=p id=s>Apri uno schema</button><p>PLC, morsettiere, parametri, distinta, controllo. L'originale non viene modificato.</p></div>
 <div><button id=n>Nuovo progetto</button><p>Crea uno schema nuovo con la copertina già compilata.</p></div>
 <div><button id=k>Apri il catalogo</button><p>Cerca, modifica e aggiungi i codici dei materiali.</p></div></div><p id=m role=status></p>
@@ -3218,16 +3579,19 @@ addEventListener('pageshow',()=>{el('s').disabled=false;el('m').textContent=''})
 
 
 def avvio(standard=False):
-    """Programma aperto senza uno schema: pagina con schema, nuovo progetto e catalogo.
-    La finestra di scelta del file si apre dal filo principale, come vuole tkinter su Windows."""
+    """Program opened without a diagram: page with diagram, new project and catalogue.
+    The file dialog is opened by the main thread, as tkinter requires on Windows.
+    """
     gettone, ultimo, chiede, risposta = secrets.token_urlsafe(16), [time.time()], threading.Event(), queue.Queue()
     occupato = threading.Lock()
 
     class Pagina_avvio(http.server.BaseHTTPRequestHandler):
+        """Local web server of the start page. The random token in the address keeps other programs and sites out."""
         def log_message(self, *a):
             pass
 
         def _ok(self):
+            """Accepts only requests for this computer that contain the token."""
             return self.headers.get("Host") == "127.0.0.1:%d" % self.server.server_port and self.path.startswith("/" + gettone + "/")
 
         def _invia(self, corpo, tipo, stato=200):
@@ -3246,14 +3610,16 @@ def avvio(standard=False):
             nome = self.path.rsplit("/", 1)[1]
             if nome in ("nuovo", "catalogo"):
                 return vai_a(self, nome)
-            self._invia(PAGINA_AVVIO.replace("__CSS__", CSS).replace("__ICONA__", icona()), "text/html")
+            self._invia(PAGINA_AVVIO.replace("__CSS__", CSS).replace("__VERSIONE__", VERSIONE).replace("__ICONA__", icona()).replace("__LINGUA__", lingua.script(True)), "text/html")
 
         def do_POST(self):
             if not self._ok():
                 return self._invia("Non trovato", "text/plain", 404)
             ultimo[0] = time.time()
             r = {}
-            if self.path.endswith("/scegli"):
+            if self.path.endswith("/lingua"):
+                r = cambia_lingua(self.rfile.read(int(self.headers.get("Content-Length") or 0)))
+            elif self.path.endswith("/scegli"):
                 if occupato.acquire(blocking=False):
                     chiede.set()
                     r = risposta.get()
@@ -3266,7 +3632,7 @@ def avvio(standard=False):
     s = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Pagina_avvio)
     threading.Thread(target=s.serve_forever, daemon=True).start()
     url = "http://127.0.0.1:%d/%s/" % (s.server_port, gettone)
-    print("Pagina di avvio:", url, flush=True)
+    print(T("Pagina di avvio:"), url, flush=True)
     webbrowser.open(url)
     try:
         while in_uso(ultimo):
@@ -3292,18 +3658,20 @@ def avvio(standard=False):
 
 
 def scrivi_rapporto(c, f):
+    """Saves the static report next to the diagram."""
     out = f.with_name(coppia(f)[0].stem + "_controllo.html")
     out.write_text(rapporto(c, f.stem), encoding="utf-8")
     return out
 
 
 def servi(c, f, mostra=webbrowser.open):
-    """Pagina locale, visibile solo da questo computer, con i pulsanti per applicare le correzioni."""
+    """Local page, visible only from this computer, with the buttons that apply the corrections. Ends when no page is open any more."""
     gettone, ultimo = secrets.token_urlsafe(16), [time.time()]
     f, copia = coppia(f)
     file_m = f.with_name(f.stem + "_lavoro.json")
 
     def leggi_mors():
+        """Work saved in <name>_lavoro.json: ({strip: choices}, bill of materials fields)."""
         try:
             v = json.loads(file_m.read_text(encoding="utf-8"))
             return {m["nome"]: m for m in v["m"]}, v.get("campi") or {}
@@ -3311,17 +3679,20 @@ def servi(c, f, mostra=webbrowser.open):
             return {}, {}
 
     def dati_mors(c):
+        """Everything the script of the page needs, sent as JSON."""
         zero = c.morsettiere_iniziali()
         mors, campi = leggi_mors()
-        return dict(punti=c.punti, pos=c.posizioni(), zero=zero, m=c.morsettiere_iniziali(mors), senza=SENZA_NOME, dist=c.componenti(), dati=dati_pagina(), quadro=REGOLE["posizioni_quadro"], plc=plc_pagina(f), testi=dict(par=blocco.PARAMETRI, ora=blocco.attuali(c), colori=list(blocco.COLORI)), v=versione(c),
+        return dict(punti=c.punti, pos=c.posizioni(), zero=zero, m=c.morsettiere_iniziali(mors), senza=SENZA_NOME, dist=c.componenti(), dati=dati_pagina(), quadro=REGOLE["posizioni_quadro"], plc=plc_pagina(f), testi=dict(par=blocco.PARAMETRI, ora=blocco.attuali(c), colori=[T(x) for x in blocco.COLORI]), v=versione(c),
                     campi=resta_campi(c, campi))
     stato = {"c": c}
 
     class Pagina_web(http.server.BaseHTTPRequestHandler):
+        """Local web server of the main page: GET gives the page, POST does one action and answers {"ok": ..., "errore": ...}."""
         def log_message(self, *a):
             pass
 
         def _ok(self):
+            """Accepts only requests for this computer that contain the token."""
             return self.headers.get("Host") == "127.0.0.1:%d" % self.server.server_port and self.path.startswith("/" + gettone + "/")
 
         def _invia(self, corpo, tipo, stato=200):
@@ -3334,6 +3705,7 @@ def servi(c, f, mostra=webbrowser.open):
             self.wfile.write(corpo)
 
         def do_GET(self):
+            """The page. The diagram is read again when the file changed on disk, e.g. it was saved in QET."""
             if not self._ok():
                 return self._invia("Non trovato", "text/plain", 404)
             ultimo[0] = time.time()
@@ -3344,6 +3716,7 @@ def servi(c, f, mostra=webbrowser.open):
                 cambiato = stato["c"].file != attivo(f) or attivo(f).read_bytes() != stato["c"].dati
             except OSError:
                 cambiato = True
+            # read the file again only when needed: checking a large diagram takes a second or two
             if cambiato or stato["c"].con_standard != vuole or stato.pop("rifai", False):
                 try:
                     n = Controllo(attivo(f), vuole)
@@ -3354,16 +3727,20 @@ def servi(c, f, mostra=webbrowser.open):
             self._invia(rapporto(stato["c"], f.stem, gettone, dati_mors(stato["c"]), striscia(f)), "text/html")
 
         def do_POST(self):
+            """One action of the page: the last part of the address is its name, the body its data in JSON."""
             if not self._ok():
                 return self._invia("Non trovato", "text/plain", 404)
             ultimo[0] = time.time()
             cosa = self.path.rsplit("/", 1)[1]
             corpo = self.rfile.read(int(self.headers.get("Content-Length") or 0))
             try:
+                # these actions depend on the diagram shown: refuse them if the file changed in the meantime
                 if cosa in ("applica", "blocco_prova", "blocco_scrivi", "plc_inserisci", "excel_esporta", "excel_leggi", "excel_scrivi") and self.headers.get("X-Versione") != versione(stato["c"]):
                     raise ValueError("questa pagina non è aggiornata: ricaricala e riprova")
                 if cosa == "vivo":
                     r = {}
+                elif cosa == "lingua":
+                    r = cambia_lingua(corpo)
                 elif cosa in ("annulla", "riparti"):
                     r = {"ok": True, "messaggio": ripristina(f, cosa)}
                 elif cosa == "parola":
@@ -3396,6 +3773,12 @@ def servi(c, f, mostra=webbrowser.open):
                 elif cosa == "posizione_quadro":
                     r = {"ok": True, "messaggio": posizione_quadro(json.loads(corpo)["p"])}
                     stato["rifai"] = True
+                elif cosa == "chiudi_qet":
+                    apri_qet(attivo(f))
+                    stato["fine"] = True
+                    r = {"ok": True, "messaggio": "Apro %s in QElectroTech." % attivo(f).name}
+                elif cosa in ("confronta", "confronto_excel"):
+                    r = dict(confronta(cosa, json.loads(corpo), stato, f), ok=True)
                 elif cosa == "apri_dati":
                     apri_cartella(PERSONALE)
                     r = {"ok": True, "cartella": str(PERSONALE)}
@@ -3417,20 +3800,24 @@ def servi(c, f, mostra=webbrowser.open):
                 r = {"ok": False, "errore": str(e)}
             self._invia(json.dumps(r), "application/json")
 
+    # port 0 = any free port; only this computer can connect
     s = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Pagina_web)
     threading.Thread(target=s.serve_forever, daemon=True).start()
     url = "http://127.0.0.1:%d/%s/" % (s.server_port, gettone)
-    print("Pagina delle correzioni:", url)
-    print("Il programma si chiude da solo dopo che chiudi la pagina (oppure Ctrl+C).", flush=True)
+    print(T("Pagina delle correzioni:"), url)
+    print(T("Il programma si chiude da solo dopo che chiudi la pagina (oppure Ctrl+C)."), flush=True)
     mostra(url)
     try:
         while in_uso(ultimo):
             time.sleep(1)
+            if stato.get("fine"):       # "Close and open in QET": only the other pages still open are kept alive
+                ultimo[0] = 0
     except KeyboardInterrupt:
         pass
 
 
 def applica(c, f, richiesta):
+    """Applies the choices of the page (corrections, moved wires, fields, terminal strip pages) and returns the message to show."""
     scelte = {int(k): v for k, v in richiesta.get("scelte", {}).items() if v.strip()}
     mors = richiesta.get("m") or []
     if mors:
@@ -3439,9 +3826,11 @@ def applica(c, f, richiesta):
                 if u in c.punti and c.punti[u]["m"] != m["nome"] and m["nome"] != SENZA_NOME}
     dati, pagine = c.correggi(scelte, spostati, richiesta.get("campi")), 0
     lista = [m for m in mors if m["nome"] in richiesta.get("disegna", [])]
+    # the drawings are added to the already corrected bytes, so everything ends up in a single copy
     if lista:
         dati, pagine = c.aggiungi_pagine(dati, lista)
     out = scrivi_copia(c, f, dati)
+    # check the result again: the message tells how the findings changed
     d = Controllo(out, c.con_standard)
     d.esegui()
     n, v = (collections.Counter(e[0] for e in z.esiti) for z in (d, c))
@@ -3455,8 +3844,9 @@ def applica(c, f, richiesta):
 
 
 def scegli():
+    """Dialog to choose the diagram: zenity on Linux, tkinter elsewhere. "" if nothing is chosen."""
     try:
-        r = subprocess.run(["zenity", "--file-selection", "--title=Scegli lo schema", "--file-filter=*.qet"], capture_output=True, text=True)
+        r = subprocess.run(["zenity", "--file-selection", "--title=" + T("Scegli lo schema"), "--file-filter=*.qet"], capture_output=True, text=True)
         return r.stdout.strip()
     except OSError:
         pass
@@ -3466,12 +3856,14 @@ def scegli():
         w = tkinter.Tk()
         w.withdraw()
         w.attributes("-topmost", True)
-        return filedialog.askopenfilename(title="Scegli lo schema", filetypes=[("QElectroTech", "*.qet")])
+        return filedialog.askopenfilename(title=T("Scegli lo schema"), filetypes=[("QElectroTech", "*.qet")])
     except Exception:
         return ""
 
 
 def errore(t):
+    """Shows the error in a window, if possible, and ends the program."""
+    t = T(t)
     try:
         subprocess.run(["zenity", "--error", "--no-markup", "--text=" + t])
     except OSError:
@@ -3480,20 +3872,55 @@ def errore(t):
 
 
 def installa():
-    """Linux: aggiunge il programma al menu delle applicazioni e ad "Apri con" sui file .qet."""
+    """Linux: adds the program to the applications menu and to "Open with" on .qet files."""
     d = Path.home() / ".local/share/applications"
     d.mkdir(parents=True, exist_ok=True)
     io = str(Path(__file__).resolve()).replace("\\", "\\\\").replace('"', '\\"').replace("%", "%%")
     (d / "controlla-qet.desktop").write_text(
-        "[Desktop Entry]\nType=Application\nName=QET Toolkit\nComment=Strumenti per gli schemi QElectroTech: PLC, morsettiere, parametri, distinta, controllo\n"
-        "Exec=python3 \"%s\" %%f\nIcon=%s\nTerminal=false\nMimeType=application/x-qet-project;\nCategories=Office;\n" % (io, QUI / "immagini/icona.svg"), encoding="utf-8")
-    print("Fatto: cerca \"QET Toolkit\" tra le applicazioni. Se sposti la cartella, ripeti questo comando.")
+        "[Desktop Entry]\nType=Application\nName=QET Toolkit\nComment=%s\n"
+        "Exec=python3 \"%s\" %%f\nIcon=%s\nTerminal=false\nMimeType=application/x-qet-project;\nCategories=Office;\n" % (T("Strumenti per gli schemi QElectroTech: PLC, morsettiere, parametri, distinta, controllo"), io, QUI / "immagini/icona.svg"), encoding="utf-8")
+    print(T("Fatto: cerca \"QET Toolkit\" tra le applicazioni. Se sposti la cartella, ripeti questo comando."))
+
+
+VERSIONE = "1.0.0"      # also the name of the release on GitHub
+AIUTO_IT = """Controllo e correzione di uno schema QElectroTech (.qet). Linux e Windows.
+
+Uso:   python3 controlla_qet.py schema.qet
+       python3 controlla_qet.py                      (pagina di avvio: apri uno schema, nuovo progetto, catalogo)
+       python3 controlla_qet.py schema.qet --rapporto (solo rapporto, senza correzioni)
+
+Lo schema originale non viene MAI modificato: le correzioni scelte finiscono in una
+copia "<nome>_controllo.qet", sempre la stessa. Accanto allo schema viene scritto "<nome>_controllo.html".
+Serve solo Python 3.8 o successivo, nessuna libreria da installare.
+La cartella dati e il file dizionario_it_en.txt.gz devono stare nella stessa cartella di questo programma."""
+AIUTO = """Checks and edits a QElectroTech diagram (.qet). Linux and Windows.
+
+Usage:  python3 controlla_qet.py diagram.qet
+        python3 controlla_qet.py                        (start page: open a diagram, new project, catalogue)
+        python3 controlla_qet.py diagram.qet --rapporto (report only, no corrections)
+        python3 controlla_qet.py diagram.qet --stampa   (findings in the terminal)
+        python3 controlla_qet.py --installa             (Linux: adds the program to the applications menu)
+
+The original diagram is NEVER modified: the corrections go into a copy, "<name>_controllo.qet", always the same one.
+Only Python 3.8 or later is needed, there is nothing to install."""
+
+
+def aiuto():
+    """Text of --help in the language in use."""
+    return "%s %s\n%s" % (NOME, VERSIONE, AIUTO_IT if lingua.lingua() == "it" else AIUTO)
 
 
 def main():
+    """Command line."""
     for u in (sys.stdout, sys.stderr):
         if hasattr(u, "reconfigure"):
             u.reconfigure(errors="replace")
+    if "--help" in sys.argv or "-h" in sys.argv:
+        print(aiuto())
+        return None
+    if "--version" in sys.argv:
+        print(NOME, VERSIONE)
+        return None
     if "--installa" in sys.argv:
         return installa()
     try:
@@ -3501,19 +3928,22 @@ def main():
     except ValueError as e:
         errore("Dati non validi in %s. Correggi il file, oppure toglilo dalla cartella personale per tornare ai valori di partenza." % e)
     if (QUI / "regole.json").exists():
-        print("Nota: regole.json non è più usato, i valori ora stanno nelle cartelle dati e personale.")
+        print(T("Nota: regole.json non è più usato, i valori ora stanno nelle cartelle dati e personale."))
     nomi = [a for a in sys.argv[1:] if not a.startswith("--")]
+    strane = [a for a in sys.argv[1:] if a.startswith("--") and a not in ("--stampa", "--rapporto", "--standard")]
+    if strane:
+        sys.exit("%s\n\n%s" % (T("Opzione sconosciuta: %s" % " ".join(strane)), aiuto()))
     solo_rapporto = "--stampa" in sys.argv or "--rapporto" in sys.argv
     if not nomi and not solo_rapporto:
         return avvio("--standard" in sys.argv)
     f = nomi[0] if nomi else scegli()
     if not f:
-        sys.exit("Nessuno schema scelto.\n" + __doc__)
+        sys.exit(T("Nessuno schema scelto.") + "\n\n" + aiuto())
     f = Path(f)
-    print("Controllo %s..." % f.name, flush=True)
+    print(T("Controllo %s..." % f.name), flush=True)
     if not solo_rapporto:
         f = attivo(f)
-        print("Lavoro su %s" % f.name, flush=True)
+        print(T("Lavoro su %s" % f.name), flush=True)
     try:
         c = Controllo(f, "--standard" in sys.argv)
     except (OSError, ET.ParseError, ValueError) as e:
@@ -3521,13 +3951,13 @@ def main():
     c.esegui()
     out = scrivi_rapporto(c, f)
     n = collections.Counter(e[0] for e in c.esiti)
-    print("Errori: %d   Da verificare: %d   Informazioni: %d" % (n[ERR], n[ATT], n[INFO]))
-    print("Rapporto:", out)
+    print(T("Errori: %d   Da verificare: %d   Informazioni: %d" % (n[ERR], n[ATT], n[INFO])))
+    print(T("Rapporto:"), out)
     for t in c.note:
-        print(t)
+        print(T(t))
     if "--stampa" in sys.argv:
         for e in c.esiti:
-            print(" | ".join(e))
+            print(" | ".join(map(T, e)))
     elif "--rapporto" in sys.argv:
         webbrowser.open(out.resolve().as_uri())
     else:
