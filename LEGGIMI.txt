@@ -23,6 +23,13 @@ COME FUNZIONA
   QET, salvala e chiudila prima di modificare dalla pagina.
   L'originale non viene mai modificato. Nulla esce dal computer.
 
+NUOVO PROGETTO
+  Compili i dati una volta: finiscono in copertina, nel cartiglio di tutte le
+  pagine e nelle proprieta' del progetto. Il cartiglio si sceglie tra quelli
+  installati con QET e i tuoi; quelli in personale/cartigli si vedono sempre.
+  Cosa va in ogni campo si decide in copertina.csv, es. {commessa} - {quadro}.
+  In un cartiglio fatto da te puoi usare %{cliente}, %{commessa}, %{quadro}...
+
 MORSETTIERE
   Una riga per morsetto, singolo o doppio (il pulsante 1/2 cambia il tipo).
   Si parte dall'ordine del disegno gia' presente nello schema, se c'e'.
@@ -43,7 +50,7 @@ DISTINTA
 
   Catalogo: file personale/catalogo.csv, con le colonne
   Codice;Descrizione;Produttore;Fornitore;Simbolo
-  Si modifica con "Apri il catalogo". Se non c'e' ancora, si vede quello di
+  Si modifica con "Apri il catalogo", anche in Excel con Esporta e Importa. Se non c'e' ancora, si vede quello di
   esempio (esempi/catalogo_esempio.csv).
   Trascina una voce sul componente. "Simbolo" contiene parole separate da
   virgola (es. salvamotore): se non compaiono nel simbolo dello schema, il

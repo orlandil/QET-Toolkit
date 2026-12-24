@@ -1,6 +1,8 @@
 ﻿# A cosa serve: i valori già scritti quando crei un progetto nuovo con nuovo_progetto.py. Nel modulo li puoi sempre cambiare.
-# Campo: il nome del campo, da scegliere tra: cliente, commessa, impianto, matricola, quadro, riferimento, schema, anno, temperatura, umidita, altitudine, ip_esterno, ip_interno, dimensioni, dimensioni2, peso, tensione, fasi, frequenza, ausiliari, potenza, corrente, corrente_max, icc, data, modificato, autore, revisione
+# Campo: il nome del campo, da scegliere tra: cliente, commessa, impianto, matricola, quadro, riferimento, schema, anno, temperatura, umidita, altitudine, ip_esterno, ip_interno, dimensioni, dimensioni2, peso, tensione, fasi, frequenza, ausiliari, potenza, corrente, corrente_max, icc, data, modificato, autore, revisione, cartiglio, titolo_progetto, cart_installazione, cart_posizione, cart_file, cart_autore, cart_revisione, cart_data
 # Valore: cosa trovi già scritto, es. IP54. data e anno, se mancano, sono quelli di oggi. potenza e corrente conviene lasciarle vuote: le propone il controllo quando lo schema è finito
+# cartiglio: il nome del cartiglio già scelto, come si legge nel modulo. Vuoto = quello predefinito di QElectroTech. I tuoi file .titleblock si possono mettere in personale/cartigli
+# titolo_progetto e cart_...: cosa scrivere nelle proprietà del progetto e nel cartiglio di tutte le pagine. Tra graffe il campo da copiare, es. {cliente} oppure {commessa} - {quadro}
 # Nella cartella personale bastano i campi che cambi: gli altri valgono come nel file di partenza.
 Campo;Valore
 temperatura;min +5 ... max +40 (EN 60204-1, 4.4.3)
@@ -13,3 +15,10 @@ fasi;3P + N + PE
 frequenza;50
 ausiliari;24 Vdc
 revisione;00
+titolo_progetto;{impianto}
+cart_installazione;{impianto}
+cart_posizione;{quadro}
+cart_file;{commessa}
+cart_autore;{autore}
+cart_revisione;{revisione}
+cart_data;{data}

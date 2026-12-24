@@ -30,7 +30,7 @@ The page opens in your browser, with one tab per job:
 | **Controllo** (checks) | Labels, cross-references, wires, terminals and PLC addresses; fuses and overload relays against wires, load and tables; spelling and inconsistent terms |
 | **Dati** (data) | The tables and rules used by the program |
 
-Started without a file, the program shows three buttons: open a project, create a new one with the cover page already filled in, or open the materials catalogue. Until you have your own catalogue you see a small sample one.
+Started without a file, the program shows three buttons: open a project, create a new one with the cover page already filled in, or open the materials catalogue. A new project also gets its title block (chosen from the ones installed with QElectroTech or your own, with a preview) and its project properties filled in from the same data. The catalogue can be exported to Excel and imported back; until you have your own you see a small sample one.
 
 The original project is never modified: changes go to a single copy, `<name>_controllo.qet`, and the last one can be undone.
 

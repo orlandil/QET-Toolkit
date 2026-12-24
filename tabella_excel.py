@@ -309,7 +309,7 @@ def scrivi_xlsx(c, segno):
         larg = [max([len(t) + 4] + [len(v[0][i - 1]) + 2 for v in voci.values()] + [{"des": 45, "campo": 18, "mors": 18}.get(p, 0)]) if i else 5 for i, (t, p) in enumerate(col)]
         ferma = {"Componenti": 4, "PLC": 6}.get(nome, 3)        # la sigla resta in vista scorrendo a destra
         o = ['<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="%s"><sheetViews><sheetView workbookViewId="0"><pane xSplit="%d" ySplit="1" topLeftCell="%s2" activePane="bottomRight" state="frozen"/></sheetView></sheetViews><cols>' % (NS[1:-1], ferma, _colonna(ferma))]
-        o += ['<col min="%d" max="%d" width="%d" customWidth="1"/>' % (i + 1, i + 1, min(w, 45)) for i, w in enumerate(larg)]
+        o += ['<col min="%d" max="%d" width="%d"%s customWidth="1"/>' % (i + 1, i + 1, min(w, 45), ' style="1"' if i else "") for i, w in enumerate(larg)]
         o.append('</cols><sheetData><row r="1">' + "".join(cella(i, 1, t, 2 if p else 3) for i, (t, p) in enumerate(col)) + "</row>")
         for n, (k, v) in enumerate(voci.items(), 2):
             o.append('<row r="%d">' % n + cella(0, n, k, 4) + "".join(cella(i, n, x, 1 if col[i][1] and col[i][1] not in v[4] else 4) for i, x in enumerate(v[0], 1)) + "</row>")
@@ -343,6 +343,11 @@ def scrivi_xlsx(c, segno):
     return d.getvalue()
 
 
+def non_aperta(fx):
+    if fx.with_name(".~lock.%s#" % fx.name).exists() or fx.with_name("~$" + fx.name).exists():
+        raise ValueError("la tabella risulta aperta: chiudila in Excel o LibreOffice e riprova. Se è già chiusa (per esempio dopo un blocco del computer), aprila e richiudila una volta")
+
+
 def leggi_xlsx(dati):
     """-> (segno, {foglio: (titoli, [(numero di riga, [celle])])}). La prima cella è la chiave."""
     try:
@@ -373,7 +378,7 @@ def leggi_xlsx(dati):
                         elif tp == "e":
                             raise ValueError("%s, cella %s%d: contiene un errore di Excel (%s). Se volevi scrivere un testo che inizia con + o =, metti prima un apostrofo" % (s.get("name"), _colonna(i), n, v))
                         elif tp in (None, "n") and v:
-                            v = ("%.10g" % float(v)).replace(".", ",")
+                            v = ("%.15g" % float(v)).replace(".", ",")
                         celle += [""] * (i + 1 - len(celle))
                         celle[i] = v
                     righe.append((n, celle))

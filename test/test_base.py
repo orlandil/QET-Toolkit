@@ -130,6 +130,69 @@ class Prove(unittest.TestCase):
             q.webbrowser.open, q.scegli, q.in_uso = vere
             q.ALTRE.clear()
 
+    def test_cartiglio_nuovo_progetto(self):
+        """Cartiglio scelto e proprietà del progetto compilati dai campi della copertina."""
+        np, d = q.nuovo_progetto, Path(self.tmp.name)
+        (d / "x.titleblock").write_text('<?xml version="1.0"?><titleblocktemplate name="Prova"><logos/><grid rows="25;" cols="r50%;r50%;"><field row="0" col="0" name="a"><value>'
+                                        '<translation lang="en">%{nom-client}</translation></value><label><translation lang="en">Customer</translation></label></field></grid></titleblocktemplate>', encoding="utf-8")
+        (d / "rotto.titleblock").write_text("<titleblocktemplate", encoding="utf-8")
+        vere = np.cartelle_cartigli
+        np.cartelle_cartigli = lambda: [("I tuoi", d), ("Altri", d / "manca")]
+        try:
+            self.assertEqual(list(np.cartigli()), ["Prova"])
+            v = {"cliente": "Rossi & <Figli>", "commessa": "C1", "impianto": "Nastro\nlinea 2", "quadro": "Q1", "autore": "Tizio", "data": "24/12/2026", "cart_file": "{commessa} - {quadro}", "cart_autore": ""}
+            r = ET.fromstring(np.xml_progetto(dict(v, cartiglio="Prova")))
+            self.assertEqual(r.get("title"), "Nastro linea 2")
+            for e in (r.find("newdiagrams/inset"), r.find("diagram")):
+                self.assertEqual([e.get(k) for k in ("plant", "locmach", "filename", "author", "date", "titleblocktemplate", "titleblocktemplateCollection")],
+                                 ["Nastro linea 2", "Q1", "C1 - Q1", "", "20261224", "Prova", "embedded"])
+            p = {x.get("name"): x.text for x in r.iter("property")}
+            self.assertEqual((p["cliente"], p["nom-client"], p["commessa"]), ("Rossi & <Figli>", "Rossi & <Figli>", "C1"))
+            self.assertEqual(r.find("titleblocktemplates/titleblocktemplate").get("name"), "Prova")
+            self.assertIsNone(ET.fromstring(np.xml_progetto(v)).find("titleblocktemplates"))
+            with self.assertRaises(ValueError):
+                np.xml_progetto(dict(v, cartiglio="Manca"))
+            self.assertEqual(np.data_qet("domani"), "null")
+            testi = [e.get("text") for e in r.iter("input")]        # QET legge i testi come HTML: a capo = <br/>
+            self.assertIn("Anno di costruzione:<br/>Manufacture year:", testi)
+            self.assertIn("Rossi &amp; &lt;Figli&gt;", testi)
+        finally:
+            np.cartelle_cartigli = vere
+
+    def test_catalogo_excel(self):
+        """Catalogo in Excel: righe ordinate, cambiate, aggiunte e tolte; quello che cambia intanto nella pagina resta."""
+        a, prima = q.archivio, q.archivio.FILE
+        a.FILE = Path(self.tmp.name) / "catalogo.csv"
+        try:
+            col = ["Codice", "Descrizione", "Produttore"]
+            R = [["A1", "uno", "X"], ["A2", "due", "X"], ["A3", "tre", "Y"], ["0044", "quattro", "Y"]]
+            segno = a.excel_esporta(col, R, mostra=False)["segno"]
+            fx = a.file_excel()[0]
+
+            def riscrivi(righe):
+                voci = {}
+                for n, x in enumerate(righe):
+                    voci[x[0] or " " * (n + 1)] = (x[1:], "", "", None, ())
+                fx.write_bytes(tabella_excel.scrivi_xlsx([("Catalogo", [(c, c) for c in col], voci)], segno))
+            niente = a.excel_importa(col, R, [1, 2, 3, 4], segno)
+            self.assertEqual((niente["nuove"], niente["cambiate"], niente["tolte"]), (0, 0, []))
+            riscrivi([["4", "0044", "quattro", "Y"], ["3", "A3", "tre bis", "Y"], ["1", "A1", "uno", "X"], ["", "3044076", "nuovo", "Z"]])
+            self.assertIn("chiedi", a.excel_esporta(col, R, mostra=False))
+            pagina = [["A1", "uno a video", "X"], ["A2", "due", "X"], ["A3", "tre", "Y"], ["0044", "quattro", "Y"], ["B9", "aggiunto a video", "X"]]
+            atteso = [["3044076", "nuovo", "Z"], ["A1", "uno a video", "X"], ["A3", "tre bis", "Y"], ["0044", "quattro", "Y"], ["B9", "aggiunto a video", "X"]]
+            for ids, s in (([1, 2, 3, 4, None], segno), ([None] * 5, None)):       # stessa pagina, oppure ricaricata
+                r = a.excel_importa(col, pagina, ids, s)
+                self.assertEqual([x["v"] for x in r["righe"]], atteso)
+                self.assertEqual((r["nuove"], r["cambiate"], r["tolte"]), (1, 1, ["A2"]))
+            for ids, s in (([x["x"] for x in r["righe"]], segno), ([None] * 5, None)):   # importare due volte non raddoppia
+                due = a.excel_importa(col, atteso, ids, s)
+                self.assertEqual(([x["v"] for x in due["righe"]], due["nuove"], due["cambiate"], due["tolte"]), (atteso, 0, 0, []))
+            riscrivi([["1", "A2", "uno", "X"], ["2", "A3", "due", "X"], ["3", "A1", "tre", "Y"], ["4", "0044", "quattro", "Y"]])
+            with self.assertRaisesRegex(ValueError, "ordinata da sola"):
+                a.excel_importa(col, R, [1, 2, 3, 4], segno)
+        finally:
+            a.FILE = prima
+
     def test_valore_sbagliato_non_salvato(self):
         v = q.tabella("fusibili")
         v[0]["Fusibile A"] = "dieci"

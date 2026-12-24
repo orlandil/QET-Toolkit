@@ -30,7 +30,7 @@ La pagina si apre nel browser, con una scheda per ogni lavoro:
 | **Controllo** | Sigle, rimandi, fili, morsetti e indirizzi PLC; fusibili e termiche rispetto a fili, carico e tabelle; ortografia e termini non uniformi |
 | **Dati** | Le tabelle e le regole usate dal programma |
 
-Avviato senza un file, il programma mostra tre pulsanti: apri uno schema, crea un progetto nuovo con la copertina già compilata, apri il catalogo dei materiali. Finché non hai un catalogo tuo ne vedi uno piccolo di esempio.
+Avviato senza un file, il programma mostra tre pulsanti: apri uno schema, crea un progetto nuovo con la copertina già compilata, apri il catalogo dei materiali. Il progetto nuovo ha già compilati anche il cartiglio (scelto tra quelli installati con QElectroTech o i tuoi, con l'anteprima) e le proprietà del progetto, con gli stessi dati. Il catalogo si esporta in Excel e si reimporta; finché non ne hai uno tuo ne vedi uno piccolo di esempio.
 
 Lo schema originale non viene mai modificato: le modifiche finiscono in una sola copia, `<nome>_controllo.qet`, con annullamento dell'ultima.
 

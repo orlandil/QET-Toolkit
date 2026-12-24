@@ -2971,7 +2971,7 @@ def plc_excel(cosa, x, M, f):
         mia = x.get("base") or {}
         return fogli, mem, mia["base"] if mia.get("segno") == mem["segno"] else mem["base"]
     if cosa == "plc_excel":
-        non_aperta(fx)
+        tabella_excel.non_aperta(fx)
         if fx.exists() and not x.get("forza"):
             try:
                 fogli, mem, base = leggi()
@@ -3076,11 +3076,6 @@ def file_excel(f):
     return f.with_name(f.stem + "_parametri.xlsx"), f.with_name(f.stem + "_parametri.json")
 
 
-def non_aperta(fx):
-    if fx.with_name(".~lock.%s#" % fx.name).exists() or fx.with_name("~$" + fx.name).exists():
-        raise ValueError("la tabella risulta aperta: chiudila in Excel o LibreOffice e riprova. Se è già chiusa (per esempio dopo un blocco del computer), aprila e richiudila una volta")
-
-
 def scrivi_excel(fx, c):
     """Scrive la tabella, tenendo una copia .bak di quella di prima. Restituisce il segno che la riconosce."""
     if fx.exists():
@@ -3118,7 +3113,7 @@ def excel(cosa, x, c, f):
     """Scheda Parametri, tabella Excel: esporta, legge (anteprima), applica alla copia di lavoro."""
     fx, fj = file_excel(f)
     if cosa == "excel_esporta":
-        non_aperta(fx)
+        tabella_excel.non_aperta(fx)
         if fx.exists() and not x.get("forza"):
             try:
                 _, fogli, mem = leggi_excel((fx, fj))

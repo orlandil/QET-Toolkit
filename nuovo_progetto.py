@@ -16,6 +16,7 @@ import html
 import http.server
 import json
 import os
+import re
 import secrets
 import subprocess
 import sys
@@ -25,6 +26,7 @@ import time
 import urllib.parse
 import uuid
 import webbrowser
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -65,8 +67,25 @@ CAMPI = [
     ("revisione", "Revisione", "Revision"),
 ]
 NOMI = {k: (i, e) for k, i, e in CAMPI}
+VALIDI = set(NOMI) | {"cartiglio"}          # più quelli di CARTIGLIO, aggiunti sotto
 LUNGHI = {"impianto", "ausiliari"}          # nel modulo: area di testo su più righe
 CALCOLATI = {"potenza", "corrente"}         # vuoti: li propone QET Toolkit
+
+# cartiglio di tutte le pagine e titolo del progetto: chiave, nome del campo in QET, nome della variabile nei cartigli, valore di partenza.
+# {campo} = preso dai campi della copertina
+CARTIGLIO = [
+    ("titolo_progetto", "Titolo del progetto", "projecttitle", "{impianto}"),
+    ("cart_installazione", "Installazione", "plant", "{impianto}"),
+    ("cart_posizione", "Posizione", "locmach", "{quadro}"),
+    ("cart_file", "File", "filename", "{commessa}"),
+    ("cart_autore", "Autore", "author", "{autore}"),
+    ("cart_revisione", "Indice della revisione", "indexrev", "{revisione}"),
+    ("cart_data", "Data", "date", "{data}"),
+]
+# nomi usati nei cartigli forniti con QET -> campo della copertina
+ALTRI_NOMI = {"client": "cliente", "nom-client": "cliente", "projet": "commessa", "objet": "impianto", "document-n": "schema", "code": "schema",
+              "ref": "riferimento", "revision": "revisione", "rev": "revisione", "dessin": "autore", "nom-dessinateur": "autore"}
+VARIABILE = re.compile(r"%\{([a-z0-9_-]+)\}|%([a-z0-9_-]+)")
 
 # disposizione della copertina: sezioni con intestazione e righe da tre colonne
 SEZIONI = [
@@ -83,16 +102,82 @@ RIGA, INTEST, TESTA = 40, 20, 80    # tutto a passo 10: la griglia di QET
 
 
 def valori_iniziali():
-    v = {}
+    v = {k: x for k, _, _, x in CARTIGLIO}
     for f in (QUI / "dati" / "copertina.csv", QUI / "personale" / "copertina.csv"):
         if f.exists():
             with open(f, encoding="utf-8-sig", newline="") as h:
                 for r in csv.DictReader([x for x in h if not x.lstrip('" ').startswith("#")], delimiter=";"):
-                    if r.get("Campo") in NOMI:
+                    if r.get("Campo") in VALIDI:
                         v[r["Campo"]] = r.get("Valore") or ""
     v.setdefault("data", time.strftime("%d/%m/%Y"))
     v.setdefault("anno", time.strftime("%Y"))
     return v
+
+
+VALIDI |= {k for k, _, _, _ in CARTIGLIO}
+
+
+def cartelle_cartigli():
+    """[(da dove viene, cartella)]: prima i cartigli propri, poi quelli forniti con QET. Le cartelle che mancano si saltano."""
+    casa, dati = Path.home(), Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
+    proprie = [casa / ".var/app/org.qelectrotech.QElectroTech/data/QElectroTech/QElectroTech", dati / "QElectroTech/QElectroTech", casa / ".qet"]
+    comuni = [dati / "flatpak/app/org.qelectrotech.QElectroTech/current/active/files/share/qelectrotech",
+              Path("/var/lib/flatpak/app/org.qelectrotech.QElectroTech/current/active/files/share/qelectrotech"),
+              Path("/usr/share/qelectrotech"), Path("/usr/local/share/qelectrotech"), Path("/Applications/qelectrotech.app/Contents/Resources")]
+    if os.environ.get("APPDATA"):
+        proprie += [Path(os.environ["APPDATA"]) / "QElectroTech/QElectroTech", Path(os.environ["APPDATA"]) / "qet"]
+    comuni += [Path(os.environ[k]) / "QElectroTech" for k in ("ProgramFiles", "ProgramFiles(x86)") if os.environ.get(k)]
+    r = [("I tuoi", QUI / "personale" / "cartigli")]
+    r += [("I tuoi", d / n) for d in proprie for n in ("titleblocks", "titleblocks-company")]
+    return r + [("Forniti con QElectroTech", d / "titleblocks") for d in comuni]
+
+
+def cartigli():
+    """{nome: dict(gruppo, xml, colonne, righe, celle)} dei cartigli trovati sul computer"""
+    r = {}
+    for gruppo, d in cartelle_cartigli():
+        for f in sorted(d.glob("*.titleblock"), key=lambda f: f.name.lower()) if d.is_dir() else ():
+            try:
+                t = f.read_text(encoding="utf-8-sig")
+                x = ET.fromstring(t)
+                nome, g = (x.get("name") or "").strip(), x.find("grid")
+                if x.tag != "titleblocktemplate" or not nome or nome in r or g is None:
+                    continue
+                celle = []
+                for e in g:
+                    if e.tag in ("field", "logo"):
+                        celle.append(dict(r=int(e.get("row")), c=int(e.get("col")), rs=int(e.get("rowspan") or 0) + 1, cs=int(e.get("colspan") or 0) + 1, logo=e.tag == "logo",
+                                          e=scritta(e.find("label")) if e.get("displaylabel") != "false" else "", v=scritta(e.find("value"))))
+                misure = lambda k: [z for z in (g.get(k) or "").split(";") if z]
+                r[nome] = dict(gruppo=gruppo, xml=t[t.index("<titleblocktemplate"):].strip(), colonne=misure("cols"), righe=misure("rows"), celle=celle)
+            except (OSError, ValueError, TypeError, ET.ParseError):
+                continue
+    return r
+
+
+def scritta(e):
+    """Testo di un'etichetta nella lingua giusta: italiano, inglese, poi quello che c'è"""
+    v = {t.get("lang"): t.text or "" for t in e.findall("translation")} if e is not None else {}
+    return v.get("it") or v.get("en") or next((x for x in v.values() if x), "")
+
+
+def riga(v):
+    return " ".join(str(v or "").split())
+
+
+def risolvi(d):
+    """Mette i valori della copertina al posto di {campo} nei dati del cartiglio"""
+    return dict(d, **{k: riga(re.sub(r"\{([a-z0-9_]+)\}", lambda m: riga(d.get(m[1])) if m[1] in NOMI else m[0], d.get(k) if d.get(k) is not None else x)) for k, _, _, x in CARTIGLIO})
+
+
+def data_qet(v):
+    """24/12/2026 -> 20261224, come la scrive QET. "null" = nessuna data"""
+    for f in ("%d/%m/%Y", "%d-%m-%Y", "%d.%m.%Y", "%d/%m/%y", "%Y-%m-%d"):
+        try:
+            return time.strftime("%Y%m%d", time.strptime(v.strip(), f))
+        except ValueError:
+            pass
+    return "null"
 
 
 def A(s):
@@ -165,22 +250,38 @@ def copertina(d, pagina=PAGINA):
 
 def xml_progetto(d):
     linee, testi = copertina(d)
-    titolo = (d.get("impianto") or d.get("quadro") or "Nuovo progetto").strip().splitlines()[0]
-    comune = 'author=%s plant=%s locmach=%s indexrev=%s' % (
-        A(d.get("autore", "")), A(d.get("impianto", "").strip().splitlines()[0] if d.get("impianto", "").strip() else ""),
-        A(d.get("quadro", "")), A(d.get("revisione", "")))
+    d, scelto = risolvi(d), None
+    if d.get("cartiglio"):
+        scelto = cartigli().get(d["cartiglio"])
+        if not scelto:
+            raise ValueError("non trovo il cartiglio \"%s\"" % d["cartiglio"])
+    # proprietà del progetto: ogni campo compilato si può usare nei cartigli come %{campo}. QET aggiorna da solo le saved...
+    prop = {k: riga(d.get(k)) for k in NOMI if riga(d.get(k))}
+    for m in VARIABILE.finditer(" ".join(x["v"] for x in scelto["celle"]) if scelto else ""):
+        n = m[1] or m[2]
+        if n in ALTRI_NOMI and riga(d.get(ALTRI_NOMI[n])):
+            prop[n] = riga(d[ALTRI_NOMI[n]])
+    prop.update({"saveddate": time.strftime("%d/%m/%Y"), "saveddate-eu": time.strftime("%d-%m-%Y"), "saveddate-us": time.strftime("%Y-%m-%d")})
+    prop = "".join('<property show="1" name=%s>%s</property>' % (A(k), html.escape(v)) for k, v in prop.items())
+    modello = "<titleblocktemplates>%s</titleblocktemplates>" % scelto["xml"] if scelto else ""
+    titolo = d["titolo_progetto"] or riga(d.get("quadro")) or "Nuovo progetto"
+    comune = "author=%s plant=%s locmach=%s filename=%s indexrev=%s date=%s" % tuple(
+        A(x) for x in (d["cart_autore"], d["cart_installazione"], d["cart_posizione"], d["cart_file"], d["cart_revisione"], data_qet(d["cart_data"])))
+    if scelto:
+        comune += ' titleblocktemplate=%s titleblocktemplateCollection="embedded"' % A(d["cartiglio"])
     o = ['<?xml version="1.0" encoding="UTF-8"?>',
-         '<project title=%s version="0.100.0"><properties/><newdiagrams>' % A(titolo) +
+         '<project title=%s version="0.100.0">%s<properties>%s</properties><newdiagrams>' % (A(titolo), modello, prop) +
          '<conductors num="" type="multi" displaytext="1" numsize="7" onetextperfolio="0" %s/>' % stile_fili(),
-         '<inset %s title="" folio="%%id" auto_page_num="" filename="" version="" date="null" displayAt="bottom"/>' % comune,
+         '<inset %s title="" folio="%%id" auto_page_num="" version="" displayAt="bottom"/>' % comune,
          '<xrefs><xref type="coil" displayhas="cross" snapto="label" xrefpos="AlignBottom" showpowerctc="true" offset="0" master_label="%f-%l%c" slave_label="(%f-%l%c)"/>'
          '<xref type="protection" displayhas="cross" snapto="label" xrefpos="AlignBottom" showpowerctc="true" offset="0" master_label="%f-%l%c" slave_label="(%f-%l%c)"/></xrefs>'
          '</newdiagrams>',
-         '<diagram title="COPERTINA" order="1" folio="1" %s date=%s cols="17" colsize="60" rows="8" rowsize="80" '
-         'displaycols="true" displayrows="true" height="640" version="0.100.0">' % (comune, A(d.get("data", ""))),
+         '<diagram title="COPERTINA" order="1" folio="1" %s cols="17" colsize="60" rows="8" rowsize="80" '
+         'displaycols="true" displayrows="true" height="640" version="0.100.0">' % comune,
          '<defaultconductor num="" type="multi" displaytext="1" numsize="7" %s/><elements/><conductors/><inputs>' % stile_fili()]
     for x, y, t, pt, peso in testi:
-        o.append('<input x="%.1f" y="%.1f" z="5" text=%s font="%s" rotation="0" color="#000000"/>' % (x, y, A(t), FONT % (pt, peso)))
+        o.append('<input x="%.1f" y="%.1f" z="5" text=%s font="%s" rotation="0" color="#000000"/>' %
+                 (x, y, A("<br/>".join(html.escape(z, quote=False) for z in t.split("\n"))), FONT % (pt, peso)))      # QET legge il testo come HTML
     o.append('</inputs><shapes>')
     for x1, y1, x2, y2, w in linee:
         o.append('<shape type="Line" x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" z="1" is_movable="0" closed="0">'
@@ -233,6 +334,8 @@ button{font:inherit;padding:10px 18px;border-radius:6px;border:1px solid var(--i
 .barra{position:sticky;bottom:0;background:var(--f);border-top:1px solid var(--b);padding:12px 0;margin-top:24px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}
 #esito{flex:1;min-width:14rem;margin:0;color:var(--t)}.err{color:var(--e)!important}
 .riga{display:flex;gap:16px;align-items:end;flex-wrap:wrap}.riga>div{flex:1;min-width:16rem}.riga label.c{display:flex;gap:8px;align-items:center;color:var(--t)}
+select{font:inherit;color:inherit;background:var(--f);border:1px solid var(--s);border-radius:4px;padding:6px 8px;width:100%}
+.foglio{overflow-x:auto}#tante{table-layout:fixed;border-collapse:collapse;width:100%;min-width:860px;background:#fff;color:#000;font-size:12px;line-height:1.2}#tante td{border:1px solid #000;padding:2px 4px;overflow:hidden;white-space:nowrap}#tante small{color:#555}#tante .logo{text-align:center;color:#888}
 .riga input[type=checkbox]{width:18px;height:18px}"""
 
 
@@ -257,24 +360,46 @@ def modulo(v, cartella, gettone):
             o.append(campo(k))
         o.append("</div>")
     o.append("<h2>Revisione</h2><div class=g>%s</div>" % campo("revisione"))
+    trovati, gruppi = cartigli(), {}
+    for n, x in trovati.items():
+        gruppi.setdefault(x["gruppo"], []).append(n)
+    o.append("<h2>Cartiglio e proprietà del progetto</h2><p>Si compilano da soli con i dati scritti sopra e valgono anche per le pagine nuove. Se cambi un campo qui, resta come l'hai scritto.</p>"
+             "<div class=g><div class=largo><label for=cartiglio>Cartiglio</label><select id=cartiglio name=cartiglio><option value=\"\">Quello predefinito di QElectroTech</option>%s</select></div>" %
+             "".join("<optgroup label=\"%s\">%s</optgroup>" % (html.escape(g, quote=True), "".join("<option%s>%s</option>" % (" selected" if n == v.get("cartiglio") else "", html.escape(n)) for n in l)) for g, l in gruppi.items()))
+    for k, it, var, _ in CARTIGLIO:
+        o.append("<div><label for=%s>%s<small data-var=%s></small></label><input id=%s name=%s data-m=\"%s\"></div>" % (k, it, var, k, k, html.escape(v.get(k, ""), quote=True)))
+    o.append("</div><div id=ante hidden><p>Anteprima</p><div class=foglio><table id=tante></table></div></div>")
+    dati = json.dumps(dict(c={n: {k: x[k] for k in ("colonne", "righe", "celle")} for n, x in trovati.items()}, altri=ALTRI_NOMI), ensure_ascii=False).replace("<", "\\u003c")
     nome = html.escape(str(Path(cartella) / "nuovo_progetto.qet"), quote=True)
     o.append("<h2>Dove salvarlo</h2><div class=riga><div><label for=file>File da creare<small>Percorso completo. Se esiste già, "
              "aggiungo _2, _3…</small></label><input id=file name=file value=\"%s\"></div>"
              "<label class=c><input type=checkbox id=apri checked> Aprilo in QElectroTech</label></div>" % nome)
     o.append("<div class=barra><p id=esito role=status aria-live=polite>Il nome del file si aggiorna da quadro e commessa finché non lo cambi tu.</p>"
              "<button type=submit>Crea il progetto</button></div></form>")
+    o.append("<script>const T=" + dati + ";</script>")
     o.append("""<script>
 const f=document.getElementById('f'),fi=document.getElementById('file'),es=document.getElementById('esito');let tocco=false;
 fi.addEventListener('input',()=>tocco=true);
 function nome(){if(tocco)return;const p=[f.commessa.value,f.quadro.value].map(s=>s.trim().replace(/[\\\\/:*?"<>|]+/g,'-').replace(/\\s+/g,'_')).filter(Boolean);
  const d=fi.value.replace(/[^\\\\/]*$/,'');fi.value=d+(p.join('_')||'nuovo_progetto')+'.qet';}
+const campi=[...f.querySelectorAll('[data-m]')],uno=s=>(s||'').trim().replace(/\\s+/g,' ');
+function valore(n){const c=campi.find(x=>x.labels[0].querySelector('small').dataset.var===n);if(c)return c.value;if(n==='title')return 'COPERTINA';if(/^folio(-id|-total)?$/.test(n))return '1';
+ if(n.startsWith('saveddate'))return new Date().toLocaleDateString('it');if(n==='version')return '0.100.0';const k=T.altri[n]||n;return f.elements[k]&&f.elements[k].name?uno(f.elements[k].value):''}
+function cartiglio(){for(const x of campi)if(!x.dataset.mio)x.value=uno(x.dataset.m.replace(/\\{([a-z0-9_]+)\\}/g,(t,k)=>f.elements[k]?uno(f.elements[k].value):t));
+ const t=T.c[f.cartiglio.value],V=/%\\{([a-z0-9_-]+)\\}|%([a-z0-9_-]+)/g;document.getElementById('ante').hidden=!t;
+ for(const x of campi){const s=x.labels[0].querySelector('small'),z=t&&t.celle.find(c=>[...c.v.matchAll(V)].some(m=>(m[1]||m[2])===s.dataset.var));s.textContent=!t?'':z?(z.e?'nel cartiglio: '+z.e:'si vede nel cartiglio'):'non si vede in questo cartiglio'}
+ if(!t)return;const b=document.getElementById('tante'),px=c=>/px$/.test(c)?parseFloat(c)/10.2:/^t/.test(c)?parseFloat(c.slice(1)):null,fissi=t.colonne.reduce((a,c)=>a+(px(c)||0),0);b.textContent='';
+ const g=document.createElement('colgroup');for(const c of t.colonne){const o=document.createElement('col');o.style.width=(px(c)===null?Math.max(0,100-fissi)*parseFloat(c.replace(/^r/,''))/100:px(c))+'%';g.append(o)}b.append(g);
+ t.righe.forEach((h,r)=>{const tr=b.insertRow();for(let c=0;c<t.colonne.length;c++){if(t.celle.some(x=>(x.r!==r||x.c!==c)&&x.r<=r&&r<x.r+x.rs&&x.c<=c&&c<x.c+x.cs))continue;const td=tr.insertCell(),x=t.celle.find(x=>x.r===r&&x.c===c);td.style.height=parseFloat(h)+'px';
+  if(!x)continue;td.rowSpan=x.rs;td.colSpan=x.cs;if(x.logo){td.className='logo';td.textContent='logo';continue}if(x.e){const s=document.createElement('small');s.textContent=x.e+' : ';td.append(s)}td.append(x.v.replace(V,(_,a,b)=>valore(a||b)))}})}
+f.addEventListener('input',e=>{if(e.target.dataset.m!==undefined)e.target.dataset.mio=e.target.value.trim()?1:'';cartiglio()});cartiglio();
 f.commessa.addEventListener('input',nome);f.quadro.addEventListener('input',nome);
 f.addEventListener('submit',async e=>{e.preventDefault();const d={};for(const x of f.elements)if(x.name)d[x.name]=x.value;
  es.className='';es.textContent='Creo il file…';
- try{const r=await (await fetch('/%s/crea',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({dati:d,apri:document.getElementById('apri').checked})})).json();
+ try{const r=await (await fetch('/__G__/crea',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({dati:d,apri:document.getElementById('apri').checked})})).json();
  es.className=r.ok?'':'err';es.textContent=r.ok?'Creato: '+r.file:'Non creato: '+r.errore;}catch(x){es.className='err';es.textContent='Il programma non risponde: rilancialo.';}});
-setInterval(()=>fetch('/%s/vivo').catch(()=>{}),30000);
-</script></body></html>""" % (gettone, gettone))
+setInterval(()=>fetch('/__G__/vivo').catch(()=>{}),30000);
+</script></body></html>""".replace("__G__", gettone))
     return "".join(o)
 
 
@@ -317,7 +442,7 @@ def avvia(cartella):
             ultimo[0] = time.time()
             try:
                 r = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length") or 0), 1 << 20)))
-                d = {k: str(v) for k, v in r["dati"].items() if k in NOMI}
+                d = {k: str(v) for k, v in r["dati"].items() if k in VALIDI}
                 if not str(r["dati"].get("file", "")).strip():
                     raise ValueError("manca il nome del file")
                 f = crea(r["dati"]["file"].strip(), d)
@@ -354,8 +479,8 @@ def main(a):
         d = valori_iniziali()
         for x in a[1:]:
             k, _, v = x.partition("=")
-            if k not in NOMI:
-                sys.exit("campo sconosciuto: %s (validi: %s)" % (k, ", ".join(NOMI)))
+            if k not in VALIDI:
+                sys.exit("campo sconosciuto: %s (validi: %s)" % (k, ", ".join(sorted(VALIDI))))
             d[k] = v.replace("\\n", "\n")
         print("Creato:", crea(a[0], d))
         return

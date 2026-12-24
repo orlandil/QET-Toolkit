@@ -10,7 +10,9 @@ Prima di ogni salvataggio la versione precedente viene copiata in personale/back
 Il file resta un CSV (separatore ;) che si apre anche con LibreOffice o Excel: QET Toolkit legge lo stesso file.
 Serve solo Python 3.8 o successivo, nessuna libreria da installare. Scritto con l'aiuto di Claude (Anthropic).
 """
+import collections
 import csv
+import hashlib
 import http.server
 import json
 import secrets
@@ -19,6 +21,9 @@ import threading
 import time
 import webbrowser
 from pathlib import Path
+
+import tabella_excel
+from nuovo_progetto import apri
 
 QUI = Path(__file__).resolve().parent
 PERSONALE = QUI / "personale"
@@ -76,6 +81,117 @@ def scrivi(col, righe, data_letta):
     return str(FILE.stat().st_mtime_ns), len(pulite)
 
 
+def file_excel():
+    return FILE.with_suffix(".xlsx"), FILE.with_name("catalogo_excel.json")
+
+
+def memoria():
+    """(righe esportate, segno, impronta del file già letto o appena scritto). La memoria serve a capire cosa è cambiato in Excel."""
+    try:
+        return json.loads(file_excel()[1].read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def ricorda(m, dati):
+    file_excel()[1].write_text(json.dumps(dict(m, visto=hashlib.sha1(dati).hexdigest()), ensure_ascii=False), encoding="utf-8")
+
+
+def excel_esporta(col, righe, forza=False, mostra=True):
+    """Gli articoli a video in personale/catalogo.xlsx. Ogni riga ha un ID: in Excel si può ordinare, aggiungere e togliere."""
+    fx = file_excel()[0]
+    tabella_excel.non_aperta(fx)
+    if fx.exists() and not forza and memoria().get("visto") != hashlib.sha1(fx.read_bytes()).hexdigest():
+        return {"chiedi": "Nella tabella Excel ci sono modifiche non ancora importate. Esportando di nuovo si perdono. Continuo?"}
+    righe = [[" ".join(str(v).split()) for v in x] for x in righe]
+    voci = collections.OrderedDict((str(n), (x, "", "", None, ())) for n, x in enumerate(righe, 1))
+    segno = secrets.token_hex(8)
+    dati = tabella_excel.scrivi_xlsx([("Catalogo", [(c, "c%d" % i) for i, c in enumerate(col)], voci)], segno)
+    PERSONALE.mkdir(exist_ok=True)
+    try:
+        fx.write_bytes(dati)
+    except PermissionError:
+        raise ValueError("non riesco a scrivere la tabella: se è aperta in Excel, chiudila e riprova")
+    ricorda(dict(segno=segno, colonne=col, righe=righe), dati)
+    if mostra:
+        apri(fx)
+    return {"segno": segno, "messaggio": "Creata la tabella con %d articoli. Modificala, salvala e poi premi \"Importa da Excel\"." % len(righe)}
+
+
+def excel_importa(col, righe, ids, segno):
+    """Riporta sugli articoli a video solo quello che è cambiato in Excel. Non salva: lo fa il pulsante Salva.
+    ids: per ogni riga a video il suo ID nella tabella esportata (None se è nata dopo); vale solo se il segno è lo stesso."""
+    fx, m = file_excel()[0], memoria()
+    if not fx.exists():
+        raise ValueError("la tabella non c'è ancora: premi prima \"Esporta in Excel\"")
+    dati = fx.read_bytes()
+    s, fogli = tabella_excel.leggi_xlsx(dati)
+    if s != m.get("segno") or "Catalogo" not in fogli:
+        raise ValueError("questa tabella non è l'ultima esportata: esportala di nuovo")
+    if [c.lower() for c in col] != [c.lower() for c in m["colonne"]]:
+        raise ValueError("le colonne del catalogo sono cambiate dopo l'esportazione: esporta di nuovo la tabella")
+    titoli, lette = fogli["Catalogo"]
+    manca = [c for c in ["ID"] + col if titoli.count(c) != 1]
+    if manca:
+        raise ValueError("nella tabella manca (o è doppia) la colonna %s: rimettila, oppure esporta di nuovo" % ", ".join(manca))
+    dove, iid = [titoli.index(c) for c in col], titoli.index("ID")
+    base, nuovo, aggiunte = {str(n): x for n, x in enumerate(m["righe"], 1)}, {}, []
+    for _, x in lette:
+        x = x + [""] * (len(titoli) - len(x))
+        k, v = x[iid].strip(), [" ".join(x[i].split()) for i in dove]
+        if k in base and k not in nuovo:
+            nuovo[k] = v
+        elif any(v):
+            aggiunte.append(v)          # riga nuova, oppure copiata da un'altra con il suo ID
+    for i, c in enumerate(col):
+        diversi = [k for k in nuovo if nuovo[k][i] != base[k][i]]
+        if len(diversi) > 2 and sorted(nuovo[k][i] for k in diversi) == sorted(base[k][i] for k in diversi):
+            raise ValueError("la colonna %s è stata ordinata da sola e non corrisponde più alle altre. Annulla l'ordinamento in Excel e ordina tutta la tabella" % c)
+    righe = [[" ".join(str(v).split()) for v in x] for x in righe]
+    chiave = lambda x: (x[cod].lower(), x[mar].lower() if mar is not None else "")
+    trova = lambda t: next((i for i, c in enumerate(col) if t in c.lower()), None)
+    cod, mar = trova("codice") or 0, trova("produttore")
+    if segno != s:                      # pagina ricaricata: le righe si ritrovano da quello che contengono
+        liberi, ids = collections.defaultdict(list), [None] * len(righe)
+        for k in base:
+            liberi[tuple(base[k])].append(k)
+            if nuovo.get(k, base[k]) != base[k]:
+                liberi[tuple(nuovo[k])].append(k)
+        presi, unici = set(), collections.Counter(chiave(x) for x in base.values())
+        for n, x in enumerate(righe):
+            ids[n] = next((k for k in liberi[tuple(x)] if k not in presi), None)
+            presi.add(ids[n])
+        per_codice = {chiave(x): k for k, x in base.items() if k not in presi and unici[chiave(x)] == 1}
+        for n, x in enumerate(righe):
+            if ids[n] is None:
+                ids[n] = per_codice.pop(chiave(x), None)
+    out, n_cambiate, tolte, n_nuove = [], 0, [], 0
+    for x, k in zip(righe, ids):
+        k, prima = str(k), list(x)
+        if k in base and k not in nuovo:
+            tolte.append(x[cod])
+            continue
+        if k in base:
+            x = [nuovo[k][i] if nuovo[k][i] != base[k][i] else x[i] for i in range(len(col))]
+        n_cambiate += x != prima
+        out.append(dict(v=x, x=int(k) if k in base else None, stato="cambiata" if x != prima else ""))
+    gia = {}
+    for r in out:
+        gia.setdefault(chiave(r["v"]), r)
+    for v in aggiunte:
+        r = gia.get(chiave(v)) if v[cod] else None
+        if r:                           # stesso codice e stessa marca: si aggiorna, non si raddoppia
+            x = [a or b for a, b in zip(v, r["v"])]
+            if x != r["v"]:
+                r["v"], r["stato"], n_cambiate = x, r["stato"] or "cambiata", n_cambiate + 1
+        elif not any(r["v"] == v for r in out):
+            out.insert(0, dict(v=v, x=None, stato="nuova"))
+            gia[chiave(v)] = out[0]
+            n_nuove += 1
+    ricorda(m, dati)
+    return dict(righe=out, segno=s, nuove=n_nuove, cambiate=n_cambiate, tolte=tolte)
+
+
 PAGINA = r"""<!DOCTYPE html>
 <html lang="it"><head><meta charset="utf-8"><title>Archivio materiali</title>
 <style>
@@ -123,6 +239,8 @@ dialog{border:1px solid var(--bordo);border-radius:6px;max-width:720px;width:90%
     <button id="nuovo">+ Nuovo articolo</button>
     <button id="bmarche">Marche…</button>
     <button class="primo" id="salva" disabled>Salva</button>
+    <button id="xe">Esporta in Excel</button>
+    <button id="xi">Importa da Excel</button>
     <span id="stato"></span>
   </div>
 </header>
@@ -143,7 +261,7 @@ dialog{border:1px solid var(--bordo);border-radius:6px;max-width:720px;width:90%
 <script>
 "use strict";
 const BASE = location.pathname;
-let COL = [], R = [], DATA = null, sporco = false, ordine = null, quanti = 200, prossimo = 1;
+let COL = [], R = [], DATA = null, sporco = false, ordine = null, quanti = 200, prossimo = 1, segno = null;
 const $ = id => document.getElementById(id);
 const pos = nome => COL.findIndex(c => c.toLowerCase().includes(nome));
 let iCod, iDes, iMar, iObs;
@@ -274,6 +392,29 @@ async function salva() {
     stato("Salvato: " + j.righe + " articoli. Copia della versione precedente in backup_catalogo."); filtri(); disegna();
   } catch (e) { $("salva").disabled = false; stato("Non salvato: " + e.message, true); alert("Non salvato: " + e.message); }
 }
+async function esporta(forza) {
+  stato("Preparo la tabella…");
+  try {
+    const righe = R.slice(), j = await chiedi("excel_esporta", {colonne: COL, righe: righe.map(r => r.v), forza});
+    if (j.chiedi) { stato(""); if (confirm(j.chiedi)) await esporta(true); return; }
+    segno = j.segno; R.forEach(r => r.x = null); righe.forEach((r, n) => r.x = n + 1);
+    stato(j.messaggio + (sporco ? " Qui ci sono ancora modifiche da salvare." : ""), sporco);
+  } catch (e) { stato("Non esportato: " + e.message, true); }
+}
+async function importa() {
+  stato("Leggo la tabella…");
+  try {
+    const j = await chiedi("excel_importa", {colonne: COL, righe: R.map(r => r.v), ids: R.map(r => r.x || null), segno});
+    const t = j.tolte.length;
+    if (t && !confirm("In Excel mancano " + t + " articoli: " + j.tolte.slice(0, 8).join(", ") + (t > 8 ? "…" : "") + ".\nLi tolgo anche dall'archivio?")) return stato("Non ho importato nulla.", sporco);
+    if (!t && !j.nuove && !j.cambiate) { segno = j.segno; j.righe.forEach((r, n) => R[n].x = r.x); return stato("Nessuna modifica trovata: hai salvato la tabella in Excel?", sporco); }
+    const prima = new Map(R.filter(r => r.stato).map(r => [r.v.join("\t"), r.stato]));
+    segno = j.segno; R = j.righe.map(r => ({id: prossimo++, v: r.v, x: r.x, stato: r.stato || prima.get(r.v.join("\t")) || ""}));
+    cambia(); filtri(); disegna();
+    stato("Importati: " + j.nuove + " nuovi, " + j.cambiate + " cambiati, " + t + " tolti. Controlla e premi Salva.", true);
+  } catch (e) { stato("Non importato: " + e.message, true); }
+}
+$("xe").onclick = () => esporta(); $("xi").onclick = importa;
 function marche() {
   const l = $("lmarche"), f = $("cercamarca").value.toLowerCase(); l.textContent = "";
   if (iMar < 0) return;
@@ -350,6 +491,10 @@ def avvia():
                 elif cosa == "salva":
                     data, n = scrivi(x["colonne"], x["righe"], x.get("data"))
                     r = {"ok": True, "data": data, "righe": n}
+                elif cosa == "excel_esporta":
+                    r = dict(excel_esporta(x["colonne"], x["righe"], x.get("forza")), ok=True)
+                elif cosa == "excel_importa":
+                    r = dict(excel_importa(x["colonne"], x["righe"], x["ids"], x.get("segno")), ok=True)
                 else:
                     r = {"ok": False, "errore": "richiesta sconosciuta"}
             except Exception as e:
