@@ -9,14 +9,26 @@ from xml.sax.saxutils import escape
 
 import blocco
 
+# titoli delle colonne: gli stessi nomi di QET 0.100 in italiano. Dove QET è rimasto in francese (campi ausiliari) sono tradotti
+_AUSILIARI = (("description", "Descrizione testuale"), ("designation", "Numero dell'articolo"), ("manufacturer", "Costruttore"), ("manufacturer_reference", "Numero del comando"),
+              ("machine_manufacturer_reference", "Numero interno"), ("supplier", "Fornitore"), ("quantity", "Quantità"), ("unity", "Unità"))
 COMPONENTI = collections.OrderedDict((
-    ("label", "Sigla"), ("plant", "Impianto"), ("location", "Posizione"), ("function", "Funzione"), ("description", "Descrizione"),
-    ("designation", "Codice articolo"), ("manufacturer", "Produttore"), ("manufacturer_reference", "Codice d'ordine"),
-    ("machine_manufacturer_reference", "Codice interno"), ("supplier", "Fornitore"), ("quantity", "Quantità"), ("unity", "Unità"),
-    ("comment", "Commento"), ("auxiliary1", "Ausiliario 1"), ("auxiliary2", "Ausiliario 2"), ("auxiliary3", "Ausiliario 3"), ("auxiliary4", "Ausiliario 4")))
-FILI = collections.OrderedDict([("num", "Numero")], **blocco.FILI)
-FILI["numsize"] = "Grandezza del numero"
-TESTI = collections.OrderedDict((("testo", "Testo"), ("pt", "Grandezza"), ("font", "Carattere"), ("x", "X"), ("y", "Y"), ("rotation", "Rotazione")))
+    ("label", "Etichetta"), ("plant", "Installazione (=)"), ("location", "Posizione (+)"), ("function", "Funzione"))
+    + _AUSILIARI + (("comment", "Commento"),) + tuple(("auxiliary%d" % i, "Blocco ausiliario %d" % i) for i in range(1, 5)))
+ALTRI = {"%s_auxiliary%d" % (k, i): "%s ausiliario %d" % (t, i) for i in range(1, 5) for k, t in _AUSILIARI}     # colonne presenti solo se compilate
+FILI = collections.OrderedDict([("num", "Testo")], **blocco.FILI)
+FILI["numsize"] = "Dimensione del testo"
+TESTI = collections.OrderedDict((("testo", "Testo"), ("pt", "Dimensione"), ("font", "Carattere"), ("x", "Posizione X"), ("y", "Posizione Y"), ("rotation", "Rotazione")))
+# titoli delle tabelle esportate prima del cambio di nomi: si leggono ancora
+VECCHI = {
+    "Componenti": dict({"Sigla": "Etichetta", "Impianto": "Installazione (=)", "Posizione": "Posizione (+)", "Descrizione": "Descrizione testuale", "Codice articolo": "Numero dell'articolo",
+                        "Produttore": "Costruttore", "Codice d'ordine": "Numero del comando", "Codice interno": "Numero interno"},
+                       **{"Ausiliario %d" % i: "Blocco ausiliario %d" % i for i in range(1, 5)}, **ALTRI),
+    "Fili": {"Numero": "Testo", "Sezione": "Sezione del filo", "Colore del filo (scritta)": "Colore del filo", "Tensione / protocollo": "Tensione / Protocollo", "Colore della linea": "Colore",
+             "Spessore della linea": "Dimensione del tratto", "Colore del numero": "Colore del testo", "Numero visibile (sì/no)": "Testo visibile (sì/no)", "Grandezza del numero": "Dimensione del testo"},
+    "Pagine": {"Titolo della pagina": "Titolo", "Impianto": "Installazione (=)", "Posizione": "Posizione (+)", "Revisione": "Indice della revisione"},
+    "Testi": {"Grandezza": "Dimensione", "X": "Posizione X", "Y": "Posizione Y"},
+}
 NUMERI = {"numsize", "condsize", "pt", "x", "y", "rotation"}
 NS = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
 RN = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
@@ -54,7 +66,7 @@ def fogli(c):
     r = []
     # ---- componenti
     altri = sorted({k for s in c.simboli.values() for k, v in s.info.items() if v.strip()} - set(COMPONENTI) - {"formula"})
-    par = collections.OrderedDict(COMPONENTI, **{k: k for k in altri})
+    par = collections.OrderedDict(COMPONENTI, **{k: ALTRI.get(k, k) for k in altri})
     voci = collections.OrderedDict()
     for s in sorted(c.simboli.values(), key=lambda s: (s.pag.i, s.y, s.x)):
         if s.tipo in ("slave", "next_report", "previous_report"):
@@ -346,4 +358,4 @@ def leggi_xlsx(dati):
     if not fogli_.get(SEGNO) or not fogli_[SEGNO][0][1]:
         raise ValueError("questo file non è una tabella esportata da qui")
     segno = fogli_.pop(SEGNO)[0][1][0]
-    return segno, {n: (r[0][1], r[1:]) for n, r in fogli_.items() if r}
+    return segno, {n: ([VECCHI.get(n, {}).get(t, t) for t in r[0][1]], r[1:]) for n, r in fogli_.items() if r}

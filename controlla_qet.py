@@ -1772,7 +1772,7 @@ class Controllo:
         v = self.componenti()
         senza = [c for c in v if not c["campi"]["designation"]]
         if senza:
-            self.segna(INFO, g, "-", "%d componenti su %d non hanno il codice articolo: nella tabella di QET risultano vuoti. Si compilano nella scheda Distinta." % (len(senza), len(v)))
+            self.segna(INFO, g, "-", "%d componenti su %d non hanno il numero dell'articolo: nella tabella di QET risultano vuoti. Si compilano nella scheda Distinta." % (len(senza), len(v)))
         voci = collections.defaultdict(list)
         for x in catalogo():
             voci[x["designation"].lower()].append(x)
@@ -1794,7 +1794,7 @@ class Controllo:
             if m.upper() in REGOLE["marche"] and scritte and m.upper() not in scritte:
                 self.segna(ATT, g, c["pos"], "%s: il produttore compilato è %s, ma il simbolo è %s." % (c["sigla"] or c["nome"], m, scritte[0]))
                 i = next(z for z in self.simboli[c["u"]].xml.iter("elementInformation") if z.get("name") == "manufacturer")
-                self.proponi(g, c["pos"], "Produttore di %s" % (c["sigla"] or c["nome"]), m, scritte[0], lambda t, i=i: [(i, "testo", None, t)])
+                self.proponi(g, c["pos"], "Costruttore di %s" % (c["sigla"] or c["nome"]), m, scritte[0], lambda t, i=i: [(i, "testo", None, t)])
         per = collections.defaultdict(list)
         for c in v:
             if c["campi"]["designation"] and not c["sigla"]:
@@ -2568,23 +2568,23 @@ el('tdi').addEventListener('drop',e=>{const z=e.target.closest('tr[data-i]');if(
 document.addEventListener('dragend',()=>{vd_=null});
 el('ca').onclick=async()=>{const R=DI.filter(c=>val(c,'designation')).map(c=>({designation:val(c,'designation'),description:val(c,'description'),manufacturer:val(c,'manufacturer'),supplier:val(c,'supplier'),simbolo:c.nome.replace(/,/g,' ')}));
  const r=await invia('cataloga',{righe:R});el('msg').textContent=r.ok?`Aggiunte ${r.aggiunte} voci al catalogo.`:r.errore;cerca()};
-const CD=[['designation','Codice articolo'],['description','Descrizione'],['manufacturer','Produttore'],['supplier','Fornitore'],['quantity','Q.tà']],DI=D.dist,CM=D.campi||{};
+const CD=[['designation',"Numero dell'articolo"],['description','Descrizione testuale'],['manufacturer','Costruttore'],['supplier','Fornitore'],['quantity','Q.tà']],DI=D.dist,CM=D.campi||{};
 const val=(c,k)=>CM[c.u]&&k in CM[c.u]?CM[c.u][k]:c.campi[k];
 const cambiati=()=>Object.values(CM).reduce((a,v)=>a+Object.keys(v).length,0);
 function setta(c,k,v){if(v.trim()===c.campi[k]){if(CM[c.u]){delete CM[c.u][k];if(!Object.keys(CM[c.u]).length)delete CM[c.u]}}else(CM[c.u]=CM[c.u]||{})[k]=v.trim()}
 const uguali=c=>DI.filter(x=>x!==c&&x.nome===c.nome&&x.testo===c.testo);
 let td;function salva(){conta();clearTimeout(td);td=setTimeout(()=>invia('stato',{m:M,campi:CM}).catch(()=>{}),400)}
-function riepilogo(){const n=DI.filter(c=>!val(c,'designation')).length;el('rd').textContent=`${DI.length} componenti, ${n} senza codice articolo.`+(cambiati()?` Campi modificati: ${cambiati()}.`:'')}
+function riepilogo(){const n=DI.filter(c=>!val(c,'designation')).length;el('rd').textContent=`${DI.length} componenti, ${n} senza numero dell'articolo.`+(cambiati()?` Campi modificati: ${cambiati()}.`:'')}
 function tabella(){const t=el('ce').value.toLowerCase(),so=el('sm').checked;
- el('tdi').innerHTML='<tr><th>Sigla<th>Componente'+CD.map(x=>'<th>'+x[1]).join('')+'<th></tr>'+DI.map((c,i)=>({c,i})).filter(({c})=>(!so||!val(c,'designation'))&&(!t||(c.sigla+c.nome+c.testo+CD.map(x=>val(c,x[0])).join(' ')).toLowerCase().includes(t))).map(({c,i})=>`<tr data-i=${i}><td><b>${esc(c.sigla||'senza sigla')}</b><small>${esc(c.pos)}</small><td>${esc(c.nome)}<small>${esc(c.testo)}</small>${CD.map(([k,n])=>`<td><input type=text data-k=${k} aria-label="${n} di ${esc(c.sigla||c.nome)}" value="${esc(val(c,k))}" ${k==='quantity'?'placeholder=1 style="min-width:3rem;width:3.5rem"':''}>`).join('')}<td>${vs!==null?'<button class="m me">Metti qui</button> ':''}${/[A-Z]{2,}.*\d|\d.*[A-Z]{2,}/.test(c.testo)&&!/^[\d,.]+ ?KW$/i.test(c.testo)?'<button class="m us" title="Mette il testo del simbolo nel codice">Usa testo</button> ':''}${uguali(c).length?`<button class="m cp">Copia su ${uguali(c).length} simili</button>`:''}</tr>`).join('');riepilogo()}
+ el('tdi').innerHTML='<tr><th>Etichetta<th>Componente'+CD.map(x=>'<th>'+x[1]).join('')+'<th></tr>'+DI.map((c,i)=>({c,i})).filter(({c})=>(!so||!val(c,'designation'))&&(!t||(c.sigla+c.nome+c.testo+CD.map(x=>val(c,x[0])).join(' ')).toLowerCase().includes(t))).map(({c,i})=>`<tr data-i=${i}><td><b>${esc(c.sigla||'senza sigla')}</b><small>${esc(c.pos)}</small><td>${esc(c.nome)}<small>${esc(c.testo)}</small>${CD.map(([k,n])=>`<td><input type=text data-k=${k} aria-label="${n} di ${esc(c.sigla||c.nome)}" value="${esc(val(c,k))}" ${k==='quantity'?'placeholder=1 style="min-width:3rem;width:3.5rem"':''}>`).join('')}<td>${vs!==null?'<button class="m me">Metti qui</button> ':''}${/[A-Z]{2,}.*\d|\d.*[A-Z]{2,}/.test(c.testo)&&!/^[\d,.]+ ?KW$/i.test(c.testo)?'<button class="m us" title="Mette il testo del simbolo nel codice">Usa testo</button> ':''}${uguali(c).length?`<button class="m cp">Copia su ${uguali(c).length} simili</button>`:''}</tr>`).join('');riepilogo()}
 el('tdi').oninput=e=>{const r=e.target.closest('tr');setta(DI[r.dataset.i],e.target.dataset.k,e.target.value);riepilogo();salva()};
 el('tdi').onclick=e=>{const b=e.target.closest('button');if(!b)return;const c=DI[b.closest('tr').dataset.i];
  if(b.classList.contains('me'))return assegna(VO[vs],c);if(b.classList.contains('us'))setta(c,'designation',c.testo.split(' · ')[0]);else for(const x of uguali(c))for(const [k] of CD)if(val(c,k))setta(x,k,val(c,k));tabella();salva()};
 el('sm').onchange=tabella;el('ce').oninput=tabella;
 const csv=R=>'\ufeff'+R.map(r=>r.map(x=>{x=String(x);if(/^[=@]/.test(x))x="'"+x;return'"'+x.replace(/"/g,'""')+'"'}).join(';')).join('\r\n');
-el('c1').onclick=()=>scarica(csv([['Sigla','Posizione','Componente','Testo sul simbolo',...CD.map(x=>x[1])],...DI.map(c=>[c.sigla,c.pos,c.nome,c.testo,...CD.map(x=>val(c,x[0])||(x[0]==='quantity'?'1':''))])]),'Elenco componenti.csv','text/csv');
+el('c1').onclick=()=>scarica(csv([['Etichetta','Dove','Componente','Testo sul simbolo',...CD.map(x=>x[1])],...DI.map(c=>[c.sigla,c.pos,c.nome,c.testo,...CD.map(x=>val(c,x[0])||(x[0]==='quantity'?'1':''))])]),'Elenco componenti.csv','text/csv');
 el('c2').onclick=()=>{const G=new Map();for(const c of DI){const k=val(c,'designation')||c.nome+'|'+c.testo,g=G.get(k)||{c,q:0,s:[]};g.q+=parseFloat((val(c,'quantity')||'1').replace(',','.'))||1;if(c.sigla)g.s.push(c.sigla);G.set(k,g)}
- const R=[['Codice articolo','Descrizione','Produttore','Fornitore','Quantità','Sigle']];for(const {c,q:n,s} of G.values())R.push([val(c,'designation'),val(c,'description')||c.nome+(c.testo?' - '+c.testo:''),val(c,'manufacturer'),val(c,'supplier'),n,s.sort(cmp).join(', ')]);
+ const R=[["Numero dell'articolo",'Descrizione testuale','Costruttore','Fornitore','Quantità','Etichette']];for(const {c,q:n,s} of G.values())R.push([val(c,'designation'),val(c,'description')||c.nome+(c.testo?' - '+c.testo:''),val(c,'manufacturer'),val(c,'supplier'),n,s.sort(cmp).join(', ')]);
  for(const [t,f] of [['Morsetto singolo',b=>b.length<2],['Morsetto doppio',b=>b.length>1&&!b[1].d],['Morsetto doppio con diodo',b=>b.length>1&&b[1].d]]){const x=M.filter(m=>m.nome!==D.senza).map(m=>[m.nome,m.blocchi.filter(f).length]).filter(z=>z[1]);if(x.length)R.push(['',t,'','',x.reduce((a,z)=>a+z[1],0),x.map(z=>z[0]+' ('+z[1]+')').join(', ')])}
  scarica(csv(R),'Distinta materiali.csv','text/csv')};
 const viste={tc:'vc',tm:'vm',tp:'vp',tb:'vb',td:'vd',tl:'vl',tg:'vg'},nomi_v={tc:'',tl:'carichi',tm:'morsettiere',tp:'plc',tb:'parametri',td:'distinta',tg:'dati'};

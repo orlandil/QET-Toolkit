@@ -28,18 +28,19 @@ MASSIMO = 72
 
 
 # cosa si può cambiare: gruppo -> (titolo, {parametro: nome}). I nomi interni sono quelli che QET scrive nel file.
-_TESTO = collections.OrderedDict((("pt", "Grandezza"), ("font", "Carattere"), ("dx", "Sposta a destra"), ("dy", "Sposta in basso")))
+# I titoli sono quelli di QET 0.100 in italiano (lang/qet_it.ts)
+_TESTO = collections.OrderedDict((("pt", "Dimensione"), ("font", "Carattere"), ("dx", "Sposta a destra"), ("dy", "Sposta in basso")))
 FILI = collections.OrderedDict((
-    ("conductor_section", "Sezione"), ("conductor_color", "Colore del filo (scritta)"), ("function", "Funzione"),
-    ("tension_protocol", "Tensione / protocollo"), ("cable", "Cavo"), ("color", "Colore della linea"), ("condsize", "Spessore della linea"),
-    ("text_color", "Colore del numero"), ("displaytext", "Numero visibile (sì/no)")))
+    ("conductor_section", "Sezione del filo"), ("conductor_color", "Colore del filo"), ("function", "Funzione"),
+    ("tension_protocol", "Tensione / Protocollo"), ("cable", "Cavo"), ("color", "Colore"), ("condsize", "Dimensione del tratto"),
+    ("text_color", "Colore del testo"), ("displaytext", "Testo visibile (sì/no)")))
 COMPONENTI = collections.OrderedDict((
-    ("designation", "Codice articolo"), ("description", "Descrizione"), ("manufacturer", "Produttore"), ("supplier", "Fornitore"),
-    ("quantity", "Quantità"), ("comment", "Commento"), ("function", "Funzione"), ("plant", "Impianto"), ("location", "Posizione")))
+    ("designation", "Numero dell'articolo"), ("description", "Descrizione testuale"), ("manufacturer", "Costruttore"), ("supplier", "Fornitore"),
+    ("quantity", "Quantità"), ("comment", "Commento"), ("function", "Funzione"), ("plant", "Installazione (=)"), ("location", "Posizione (+)")))
 PAGINE = collections.OrderedDict((
-    ("title", "Titolo della pagina"), ("author", "Autore"), ("date", "Data"), ("plant", "Impianto"), ("locmach", "Posizione"),
-    ("indexrev", "Revisione"), ("filename", "File")))
-PARAMETRI = collections.OrderedDict([("fili", ("Fili", collections.OrderedDict([("pt", "Grandezza del numero")], **FILI))),
+    ("title", "Titolo"), ("author", "Autore"), ("date", "Data"), ("plant", "Installazione (=)"), ("locmach", "Posizione (+)"),
+    ("indexrev", "Indice della revisione"), ("filename", "File")))
+PARAMETRI = collections.OrderedDict([("fili", ("Fili", collections.OrderedDict([("pt", "Dimensione del testo")], **FILI))),
                                      ("componenti", ("Dati dei componenti", COMPONENTI)), ("pagine", ("Cartiglio delle pagine", PAGINE))]
                                     + [(k, (v, _TESTO)) for k, v in TIPI.items() if k != "fili"]
                                     + [("simboli", ("Tutti i testi dei simboli", _TESTO)), ("tutti", ("Tutti i testi dello schema", _TESTO))])

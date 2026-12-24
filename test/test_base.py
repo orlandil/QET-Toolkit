@@ -4,6 +4,7 @@ import re
 import sys
 import tempfile
 import unittest
+import io
 import zipfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -312,7 +313,7 @@ class Prove(unittest.TestCase):
         c = adesso()
         base, ferme = tabella_excel.valori(c), tabella_excel.grigie(c)
         testa, righe = tabella_excel.leggi_xlsx(fx.read_bytes())[1]["Componenti"]
-        numeri, sig = [n for n, _ in righe], testa.index("Sigla")
+        numeri, sig = [n for n, _ in righe], testa.index("Etichetta")
         celle = [r + [""] * (len(testa) - len(r)) for _, r in righe]
         intere = {"Componenti": (testa, list(zip(numeri, sorted(celle, key=lambda r: r[sig], reverse=True))))}
         tabella_excel.controlla_ordine(c, intere, base, ferme)
@@ -322,10 +323,23 @@ class Prove(unittest.TestCase):
         for storte in (senza_id, una):
             with self.assertRaisesRegex(ValueError, "Espandi selezione"):
                 tabella_excel.controlla_ordine(c, {"Componenti": (testa, list(zip(numeri, storte)))}, base, ferme)
+        # una tabella esportata con i titoli di prima si legge ancora
+        veri, tutti = tabella_excel.fogli, tabella_excel.fogli(c)
+        al_contrario = {f: {n: v for v, n in m.items() if "_" not in v} for f, m in tabella_excel.VECCHI.items()}
+        tabella_excel.fogli = lambda c: [(f, [(al_contrario[f].get(t, t), p) for t, p in col], voci) for f, col, voci in tutti]
+        try:
+            vecchia = tabella_excel.scrivi_xlsx(None, "x")
+        finally:
+            tabella_excel.fogli = veri
+        with zipfile.ZipFile(io.BytesIO(vecchia)) as z:
+            self.assertIn("Impianto", z.read("xl/worksheets/sheet1.xml").decode())
+        lette = tabella_excel.leggi_xlsx(vecchia)[1]
+        self.assertEqual({f: t[1:] for f, (t, _) in lette.items()}, {f: [t for t, _ in col] for f, col, _ in tutti})
+        self.assertEqual(tabella_excel.modifiche(c, lette, base), (tabella_excel.modifiche(c, lette, base)[0], [], []))
         # ogni riga il suo valore, anche con segni che Excel prenderebbe per formule
-        ritocca(("Componenti", "Posizione", lambda r: r[3] == "M1", "+CAMPO"), ("Componenti", "Posizione", lambda r: r[3] == "KM1A", "+Q1"), ("Componenti", "Sigla", lambda r: r[3] == "M2", "M20"),
-                ("Fili", "Sezione", lambda r: r[4] == "L1", "2,5"), ("Fili", "Sezione", lambda r: r[4] == "L2", "4"), ("Pagine", "Data", lambda r: r[1] == "2", "24/12/2026"),
-                ("Testi", "Testo", lambda r: r[4] == "Commessa: ESEMPIO", "Commessa: <1> & 2"), ("Testi", "Grandezza", lambda r: r[4] == "QM1", "12"))
+        ritocca(("Componenti", "Posizione (+)", lambda r: r[3] == "M1", "+CAMPO"), ("Componenti", "Posizione (+)", lambda r: r[3] == "KM1A", "+Q1"), ("Componenti", "Etichetta", lambda r: r[3] == "M2", "M20"),
+                ("Fili", "Sezione del filo", lambda r: r[4] == "L1", "2,5"), ("Fili", "Sezione del filo", lambda r: r[4] == "L2", "4"), ("Pagine", "Data", lambda r: r[1] == "2", "24/12/2026"),
+                ("Testi", "Testo", lambda r: r[4] == "Commessa: ESEMPIO", "Commessa: <1> & 2"), ("Testi", "Dimensione", lambda r: r[4] == "QM1", "12"))
         with self.assertRaises(ValueError):
             fai("excel_scrivi", letto="altro")
         r = fai("excel_leggi")
@@ -341,8 +355,8 @@ class Prove(unittest.TestCase):
         q.ripristina(f, "annulla")
         self.assertEqual(fai("excel_leggi")["quanti"], r["quanti"])
         fai("excel_scrivi", letto=r["letto"])
-        ritocca(("Componenti", "Posizione", lambda r: r[3] == "M1", ""))
-        self.assertEqual([y["cosa"] for y in fai("excel_leggi")["righe"]], ["Posizione: da +CAMPO a vuoto"])
+        ritocca(("Componenti", "Posizione (+)", lambda r: r[3] == "M1", ""))
+        self.assertEqual([y["cosa"] for y in fai("excel_leggi")["righe"]], ["Posizione (+): da +CAMPO a vuoto"])
         # una modifica fatta altrove dopo l'esportazione non viene riportata indietro dalla tabella vecchia
         q.modifica_parametri(adesso(), f, [dict(tipo="fili", par="function", val="comando")], True)
         r = fai("excel_leggi")
@@ -351,8 +365,8 @@ class Prove(unittest.TestCase):
         self.assertIn("chiedi", fai("excel_esporta"))
         # valori sbagliati: si dice dove e non si scrive nulla
         prima = q.attivo(f).read_bytes()
-        ritocca(("Fili", "Colore della linea", lambda r: r[4] == "L1", "boh"), ("Testi", "Grandezza", lambda r: r[4] == "QM1", "abc"))
-        with self.assertRaisesRegex(ValueError, r"(?s)Fili, riga \d+, Colore della linea.*Testi, riga \d+, Grandezza"):
+        ritocca(("Fili", "Colore", lambda r: r[4] == "L1", "boh"), ("Testi", "Dimensione", lambda r: r[4] == "QM1", "abc"))
+        with self.assertRaisesRegex(ValueError, r"(?s)Fili, riga \d+, Colore:.*Testi, riga \d+, Dimensione"):
             fai("excel_leggi")
         self.assertEqual(q.attivo(f).read_bytes(), prima)
         with self.assertRaises(ValueError):
