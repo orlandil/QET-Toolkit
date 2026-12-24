@@ -549,6 +549,22 @@ class Controllo:
         for f in self.fili:
             self.fili_di[f[2]].append(f)
             self.fili_di[f[3]].append(f)
+        self._canali_plc()
+
+    def _canali_plc(self):
+        """Nelle pagine PLC per QET 0.100 i canali non sono collegati al modulo (QET disegnerebbe i rimandi sopra il
+        riepilogo): qui li lega la sigla, solo in memoria. self.canali_sciolti: modulo -> suoi canali."""
+        self.canali_sciolti, per = collections.defaultdict(list), {}
+        plc = [s for s in self.simboli.values() if s.sigla and SIMBOLO_PLC.search(s.tipo_file)]
+        for s in plc:
+            if s.tipo == "master":
+                per.setdefault(s.sigla, s)
+        for s in plc:
+            if s.tipo == "slave" and not s.link and s.sigla in per:
+                m = per[s.sigla]
+                s.link.append(m.uuid)
+                m.link.append(s.uuid)
+                self.canali_sciolti[m.uuid].append(s)
 
     def _collezione(self, c, p):
         for x in c:
@@ -576,7 +592,7 @@ class Controllo:
 
     def _cambia_sigla(self, s):
         def f(nuovo):
-            r, trovata = [], False
+            r, trovata = [v for q in self.canali_sciolti.get(s.uuid, ()) for v in self._cambia_sigla(q)(nuovo)], False
             for i in s.xml.iter("elementInformation"):
                 if i.get("name") == "label" or (i.get("name") == "formula" and (i.text or "").strip() == s.sigla and s.sigla):
                     trovata |= i.get("name") == "label"
@@ -584,7 +600,7 @@ class Controllo:
             if not trovata:
                 r.append((s.xml, "sigla", None, nuovo))
             for d in s.xml.findall("dynamic_texts/dynamic_elmt_text"):
-                if d.findtext("info_name") == "label" and (d.findtext("text") or "").strip() == s.sigla:
+                if (d.findtext("info_name") == "label" or s.tipo == "slave" and SIMBOLO_PLC.search(s.tipo_file)) and (d.findtext("text") or "").strip() == s.sigla:
                     r.append((d.find("text"), "testo", None, nuovo))
             return r
         return f
@@ -653,7 +669,7 @@ class Controllo:
             elif vivi:
                 continue
             elif s.tipo == "slave":
-                self.segna(ERR, "Bobine, contatti e rimandi", s.pos, "Contatto non collegato a nessuna bobina (%s)." % (s.sigla or s.nome))
+                self.segna(ERR, "Bobine, contatti e rimandi", s.pos, ("Canale PLC senza il suo modulo (%s)." if SIMBOLO_PLC.search(s.tipo_file) else "Contatto non collegato a nessuna bobina (%s).") % (s.sigla or s.nome))
             elif s.tipo in ("next_report", "previous_report"):
                 fili = sorted({num(f[1]) for k in range(len(s.term)) for f in self.fili_di[(s.uuid, k)]})
                 self.segna(ERR, "Bobine, contatti e rimandi", s.pos, "Freccia di rimando pagina non collegata (filo %s)." % (", ".join(fili) or "nessuno"))
@@ -2088,16 +2104,26 @@ class Controllo:
         for k, v in libere.items():
             if len(v) == 1:
                 unite.setdefault(k, v[0])
-        testo = crea(scelti, {f for f, t in unite if t == "previous_report"}).xml()
+        resta = ET.fromstring(dati)
+        vere = [p for p in self.pagine if p.i not in nostre] or self.pagine
+        modello = vere[-1].xml
+        prima_ = len(resta.findall("diagram"))
+        numeri = [int(m.group()) for m in (re.match(r"\d+", d.get("folio") or "") for d in resta.findall("diagram")) if m]
+        folio = max(numeri or [prima_])
+
+        def etichetta(k):
+            """Numero di pagina da scrivere nel cartiglio della k-esima pagina nuova."""
+            f = modello.get("folio") or ""
+            return f if "%" in f or not numeri else str(folio + k)
+
+        def numero(k):
+            """Lo stesso numero come si legge, per la colonna Pagina del riepilogo."""
+            return Pagina(prima_ + k - 1, ET.Element("diagram", dict(modello.attrib, folio=etichetta(k)))).folio
+        testo = crea(scelti, {f for f, t in unite if t == "previous_report"}, numero).xml()
         nuovo = ET.fromstring(testo.replace("embed://import/plc/", "embed://import/%s/" % nome))
         categoria = nuovo.find("collection/category/category")
         categoria.set("name", nome)
-        resta = ET.fromstring(dati)
         base = 1 + max([int(x.get("id")) for x in resta.iter("terminal") if (x.get("id") or "").isdigit()] or [0])
-        vere = [p for p in self.pagine if p.i not in nostre] or self.pagine
-        modello = vere[-1].xml
-        numeri = [int(m.group()) for m in (re.match(r"\d+", d.get("folio") or "") for d in resta.findall("diagram")) if m]
-        folio = max(numeri or [len(resta.findall("diagram"))])
         ordine = max([int(d.get("order")) for d in resta.findall("diagram") if (d.get("order") or "").isdigit()] + [len(resta.findall("diagram"))])
         fatte = []
         for k, d in enumerate(nuovo.findall("diagram"), 1):
@@ -2105,8 +2131,7 @@ class Controllo:
                 if a not in FORMATO_PAGINA:
                     d.set(a, v)
             d.set("order", str(ordine + k))
-            f = modello.get("folio") or ""
-            d.set("folio", f if "%" in f or not numeri else str(folio + k))
+            d.set("folio", etichetta(k))
             if modello.find("properties") is not None:
                 d.insert(0, modello.find("properties"))
             for x in d.findall("elements/element/terminals/terminal"):
@@ -2435,19 +2460,19 @@ CSS += """
 HTML_PLC = """<div id=vp hidden>
 <p>Compila gli ingressi e le uscite, poi inserisci le pagine nella copia dello schema, oppure creale in un file .qet a parte. I canali lasciati vuoti diventano RISERVA. Puoi incollare più righe copiate da Excel.</p>
 <div class=att><label>Codice <input type=text id=pl_cod list=pl_lista style="width:15rem" placeholder="es. NX-ID5442"></label><datalist id=pl_lista></datalist><button class=m id=pl_agg>+ Aggiungi modulo</button>
-<button class=m id=pl_apri>Apri tabella CSV</button><input type=file id=pl_file accept=".csv,.txt,.tsv" hidden><button class=m id=pl_scar>Scarica CSV</button><button class=m id=pl_salva>Salva tabella</button></div>
-<div class=nomi id=pl_nomi role=group aria-label="Moduli PLC"></div><p id=pl_m role=status></p><ul id=pl_e class=errore></ul><div id=pl_t></div>
+<button class=m id=pl_xe>Esporta in Excel</button><button class=m id=pl_xl>Leggi da Excel</button><button class=m id=pl_apri>Apri tabella CSV</button><input type=file id=pl_file accept=".csv,.txt,.tsv" hidden><button class=m id=pl_scar>Scarica CSV</button><button class=m id=pl_salva>Salva tabella</button></div>
+<div class=nomi id=pl_nomi role=group aria-label="Moduli PLC"></div><p id=pl_m role=status></p><ul id=pl_e class=errore></ul><details id=pl_x hidden><summary>Elenco delle modifiche lette</summary><div class=largo><table id=pl_xt></table></div></details><div id=pl_t></div>
 <div class=att><label>Per <select id=pl_v><option value=1>QET 0.100 (stabile)</option><option value="">QET 0.200 o successivo</option></select></label><button class=p id=pl_ins>Inserisci nello schema</button><button class=m id=pl_crea>Crea file a parte</button></div></div>"""
 
 JS_PLC = r"""
-(()=>{let S=D.plc.moduli,i=0,mod=false,tc,giro=0;const K=D.plc.codici,CO=D.plc.comuni,CA=[['des','Descrizione'],['campo','Apparecchio'],['mors','Morsettiera'],['com','Comune']],
+(()=>{let S=D.plc.moduli,i=0,mod=false,xb=null,tc,giro=0;const K=D.plc.codici,CO=D.plc.comuni,CA=[['des','Descrizione'],['campo','Apparecchio'],['mors','Morsettiera'],['com','Comune']],
  TI={DI:'Ingressi',DO:'Uscite',AI:'Ingressi analogici',AO:'Uscite analogiche'};
 const dico=(t,e)=>{el('pl_m').textContent=t||'';el('pl_e').innerHTML=(e||[]).map(x=>'<li>'+esc(x)).join('')};
 const pieno=c=>CA.some(([k])=>c[k]),col=g=>/^A/.test(g.tipo)?CA.slice(0,1):CA;
 const tipi=m=>(K.find(k=>k.c===m.codice)||K.find(k=>k.c.endsWith('*')&&m.codice.startsWith(k.c.slice(0,-1)))||{t:[]}).t;
 el('pl_lista').innerHTML=K.map(k=>`<option value="${esc(k.c)}">${esc(k.d+(k.mio?' (nel tuo catalogo)':''))}</option>`).join('');
 function nomi(){el('pl_nomi').innerHTML=S.map((m,n)=>`<button class=m data-i=${n} aria-pressed=${n===i}>${esc(m.sigla||'senza sigla')} ${esc(m.codice)} (${m.gruppi.reduce((a,g)=>a+g.canali.filter(pieno).length,0)}/${m.gruppi.reduce((a,g)=>a+g.canali.length,0)})</button>`).join('')}
-function mostra(){i=Math.max(0,Math.min(i,S.length-1));nomi();const m=S[i];el('pl_ins').disabled=el('pl_crea').disabled=el('pl_salva').disabled=el('pl_scar').disabled=!m;
+function mostra(){i=Math.max(0,Math.min(i,S.length-1));nomi();const m=S[i];el('pl_ins').disabled=el('pl_crea').disabled=el('pl_salva').disabled=el('pl_scar').disabled=el('pl_xe').disabled=el('pl_xl').disabled=!m;
  if(!m){el('pl_t').innerHTML='<p>Nessun modulo: scrivi un codice e premi "Aggiungi modulo", oppure apri una tabella.</p>';return}
  el('pl_t').innerHTML=`<div class=att><label>Sigla <input type=text id=pl_sig value="${esc(m.sigla)}" style="width:7rem"></label><span>${esc(m.codice)}</span>${tipi(m).filter(t=>!m.gruppi.some(g=>g.tipo===t)).map(t=>`<button class=m data-piu=${t}>+ ${TI[t]}</button>`).join('')}<button class=m data-via=1>Togli modulo</button></div>`+
  m.gruppi.map((g,n)=>`<h2>${TI[g.tipo]}, dal primo indirizzo <input type=text data-p=${n} aria-label="Primo indirizzo, ${TI[g.tipo]}" value="${esc(g.partenza)}"></h2><div class=largo><table class=plc><tr><th>Indirizzo<th>Pin${col(g).map(c=>'<th>'+c[1]).join('')}</tr>${g.canali.map((c,k)=>`<tr data-g=${n} data-k=${k} class="${pieno(c)?'':'ris'}"><td>${esc(c.ad)}<td>${esc(c.pin)}${col(g).map(([x,t])=>`<td><input type=text data-c=${x} aria-label="${t} ${esc(c.ad)}" value="${esc(c[x])}" placeholder="${x==='des'?'riserva':x==='com'?esc(CO[g.tipo]||''):''}">`).join('')}</tr>`).join('')}</table></div>`).join('')}
@@ -2472,10 +2497,15 @@ el('pl_t').addEventListener('paste',e=>{const r=e.target.closest('tr'),t=e.clipb
 el('pl_apri').onclick=()=>{if(!mod||confirm('Hai modifiche non salvate nella tabella PLC. Le perdi?'))el('pl_file').click()};
 el('pl_file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const b=await f.arrayBuffer();let t;try{t=new TextDecoder('utf-8',{fatal:true}).decode(b)}catch(_){t=new TextDecoder('windows-1252').decode(b)}
  const r=await chiedi('plc_leggi',{testo:t});if(!r.ok)return dico('Tabella non caricata: '+f.name,r.errore.split('\n'));S=r.moduli;i=0;mostra();mod=true;dico('Caricata '+f.name+'. Modifiche da salvare.')};
-const manda=async p=>{clearTimeout(tc);giro++;const r=await chiedi(p,{m:S,stabile:!!el('pl_v').value});if(r.ok){if(p!=='plc_testo')mod=false;dico(r.messaggio,r.avvisi)}else dico('Non ho scritto nulla.',r.errore.split('\n'));return r};
+const manda=async p=>{clearTimeout(tc);giro++;const r=await chiedi(p,{m:S,base:xb,stabile:!!el('pl_v').value});if(r.ok){if(p!=='plc_testo')mod=false;dico(r.messaggio,r.avvisi)}else dico('Non ho scritto nulla.',r.errore.split('\n'));return r};
 el('pl_salva').onclick=()=>manda('plc_salva');el('pl_crea').onclick=()=>manda('plc_crea');
 el('pl_ins').onclick=async()=>{const b=el('pl_ins');b.disabled=true;dico('Aggiorno la copia e la controllo...');const r=await manda('plc_inserisci');b.disabled=!S.length;if(r.ok)rifatto(r)};
 el('pl_scar').onclick=async()=>{const r=await manda('plc_testo');if(r.ok)scarica('\ufeff'+r.testo,'tabella_io.csv','text/csv')};
+el('pl_xe').onclick=async()=>{clearTimeout(tc);giro++;el('pl_x').hidden=true;let r=await chiedi('plc_excel',{m:S,base:xb});if(r.chiedi){if(!confirm(r.chiedi))return;r=await chiedi('plc_excel',{m:S,base:xb,forza:true})}
+ if(r.ok){mod=false;xb=null;dico(r.messaggio)}else dico('Tabella non esportata.',r.errore.split('\n'))};
+el('pl_xl').onclick=async()=>{clearTimeout(tc);giro++;el('pl_x').hidden=true;dico('Leggo...');const r=await chiedi('plc_excel_leggi',{m:S,base:xb});if(!r.ok)return dico('Non ho cambiato nulla. Correggi questi punti nella tabella e rileggila:',r.errore.split('\n'));
+ xb=r.base;S=r.moduli;mostra();if(r.quanti){mod=true;el('pl_x').hidden=false;el('pl_xt').innerHTML='<tr><th>Canale<th>Cosa cambia</tr>'+r.righe.map(x=>`<tr><td>${esc(x.dove)}<td>${esc(x.cosa)}</tr>`).join('')}
+ dico((r.quanti?`Modifiche lette: ${r.quanti}. Sono già nei canali qui sotto: ora premi "Inserisci nello schema" oppure "Salva tabella".`:'Nessuna modifica trovata: hai salvato la tabella in Excel?')+` (${r.file}, salvata alle ${r.ora})`,r.avvisi)};
 addEventListener('beforeunload',e=>{if(mod)e.preventDefault()});mostra();if(D.plc.errore)dico('Tabella non caricata: '+D.plc.file,D.plc.errore.split('\n'))})();
 """
 
@@ -2858,6 +2888,59 @@ def plc_testo(M):
     return d.getvalue()
 
 
+def salva_tabella_io(f, M):
+    t = file_tabella_io(f)
+    if t.exists():
+        t.with_suffix(".bak").write_bytes(t.read_bytes())
+    t.write_bytes(plc_testo(M).encode("utf-8-sig"))
+    return t
+
+
+def file_excel_plc(f):
+    t = file_tabella_io(coppia(f)[0])
+    return t.with_suffix(".xlsx"), t.with_suffix(".json")
+
+
+def plc_excel(cosa, x, M, f):
+    """Tabella I/O in Excel. Esportando si salva anche la tabella della scheda; leggendo si aggiornano solo i canali a video.
+    La base (cosa c'era nella tabella all'esportazione o all'ultima lettura) distingue le modifiche fatte in Excel da quelle fatte a video."""
+    coppia_ = file_excel_plc(f)
+    fx, fj = coppia_
+    tab = tabella_excel.fogli_plc(M)
+
+    def leggi():
+        dati, fogli, mem = leggi_excel(coppia_)
+        mia = x.get("base") or {}
+        return fogli, mem, mia["base"] if mia.get("segno") == mem["segno"] else mem["base"]
+    if cosa == "plc_excel":
+        non_aperta(fx)
+        if fx.exists() and not x.get("forza"):
+            try:
+                fogli, mem, base = leggi()
+                n = len(tabella_excel.modifiche(tab, fogli, base)[1])
+            except ValueError:
+                n = -1
+            if n:
+                return {"chiedi": "Nella tabella Excel ci sono %s. Esportando di nuovo viene rifatta e si perdono. Continuo?" % ("%d modifiche non ancora lette" % n if n > 0 else "dati che non riesco a leggere o a verificare")}
+        segno = scrivi_excel(fx, tab)
+        scrivi_file(fj, json.dumps(dict(segno=segno, grigie=tabella_excel.grigie(tab), base=tabella_excel.valori(tab)), ensure_ascii=False).encode("utf-8"))
+        salva_tabella_io(coppia(f)[0], M)
+        if x.get("apri", True):
+            apri(fx)
+        return {"messaggio": "Creata la tabella %s, accanto allo schema. Compila le colonne con il titolo blu, salvala e poi premi \"Leggi da Excel\"." % fx.name}
+    fogli, mem, base = leggi()
+    avvisi = []
+    tabella_excel.controlla_ordine(tab, fogli, base, mem.get("grigie", {}), avvisi)
+    mod, righe, altri = tabella_excel.modifiche(tab, fogli, base)
+    letta = tabella_excel.come_letta(tab, fogli, base)
+    canali = tabella_excel.canali_plc(M)
+    for (chiave, _, p), v in mod.items():
+        canali[chiave][2][p] = v
+    altri = [a.replace("valori dello schema", "valori della scheda PLC").replace("nello schema", "nella scheda PLC") for a in altri]
+    return dict(moduli=M, righe=righe, quanti=len(righe), avvisi=avvisi + altri, base=dict(segno=mem["segno"], base=letta), file=fx.name,
+                ora=time.strftime("%H:%M", time.localtime(fx.stat().st_mtime)))
+
+
 def plc(cosa, x, f, c=None):
     """Richieste della scheda PLC. c: lo schema controllato, serve solo per plc_inserisci."""
     mod, M = tabella("moduli_plc"), x.get("m") or []
@@ -2874,15 +2957,19 @@ def plc(cosa, x, f, c=None):
         raise ValueError("\n".join(err))
     if cosa == "plc_testo":
         return {"testo": plc_testo(M)}
+    if cosa in ("plc_excel", "plc_excel_leggi"):
+        return plc_excel(cosa, x, M, f)
     f = coppia(f)[0]
-    t = file_tabella_io(f)
     if cosa == "plc_inserisci":     # prima lo schema: se non si può, non si scrive nulla
         pronti = genera_plc.prepara(genera_plc.righe(M), mod, REGOLE)
-        dati, n = c.inserisci_plc(pronti, lambda v, uscite: genera_plc.genera(v, not x.get("stabile"), uscite=uscite))
+        dati, n = c.inserisci_plc(pronti, lambda v, uscite, numero: genera_plc.genera(v, not x.get("stabile"), uscite=uscite, numero=numero))
         out = scrivi_copia(c, f, dati)
-    if t.exists():
-        t.with_suffix(".bak").write_bytes(t.read_bytes())
-    t.write_bytes(plc_testo(M).encode("utf-8-sig"))
+    t = salva_tabella_io(f, M)
+    if x.get("base"):       # le modifiche lette da Excel ora sono salvate: la prossima lettura parte da qui
+        fj = file_excel_plc(f)[1]
+        mem = json.loads(fj.read_text(encoding="utf-8")) if fj.exists() else {}
+        if mem.get("segno") == x["base"]["segno"]:
+            scrivi_file(fj, json.dumps(dict(mem, base=x["base"]["base"]), ensure_ascii=False).encode("utf-8"))
     if cosa == "plc_salva":
         return {"messaggio": "Salvata in %s." % t.name}
     if cosa == "plc_inserisci":
@@ -2931,9 +3018,26 @@ def file_excel(f):
     return f.with_name(f.stem + "_parametri.xlsx"), f.with_name(f.stem + "_parametri.json")
 
 
-def leggi_excel(f):
-    """(byte del file, fogli, memoria). La memoria dice com'era lo schema all'esportazione: serve a capire cosa ha cambiato l'utente."""
-    x, j = file_excel(f)
+def non_aperta(fx):
+    if fx.with_name(".~lock.%s#" % fx.name).exists() or fx.with_name("~$" + fx.name).exists():
+        raise ValueError("la tabella risulta aperta: chiudila in Excel o LibreOffice e riprova. Se è già chiusa (per esempio dopo un blocco del computer), aprila e richiudila una volta")
+
+
+def scrivi_excel(fx, c):
+    """Scrive la tabella, tenendo una copia .bak di quella di prima. Restituisce il segno che la riconosce."""
+    if fx.exists():
+        shutil.copyfile(str(fx), str(fx.with_name(fx.name + ".bak")))
+    segno = secrets.token_hex(8)
+    try:
+        scrivi_file(fx, tabella_excel.scrivi_xlsx(c, segno))
+    except PermissionError:
+        raise ValueError("non riesco a scrivere la tabella: se è aperta in Excel, chiudila e riprova")
+    return segno
+
+
+def leggi_excel(file):
+    """file: la tabella e la sua memoria. -> (byte del file, fogli, memoria). La memoria dice com'era lo schema all'esportazione: serve a capire cosa ha cambiato l'utente."""
+    x, j = file
     if not x.exists():
         raise ValueError("la tabella non c'è ancora: premi prima \"Esporta in Excel\"")
     dati = x.read_bytes()
@@ -2956,28 +3060,21 @@ def excel(cosa, x, c, f):
     """Scheda Parametri, tabella Excel: esporta, legge (anteprima), applica alla copia di lavoro."""
     fx, fj = file_excel(f)
     if cosa == "excel_esporta":
-        if fx.with_name(".~lock.%s#" % fx.name).exists() or fx.with_name("~$" + fx.name).exists():
-            raise ValueError("la tabella risulta aperta: chiudila in Excel o LibreOffice e riprova. Se è già chiusa (per esempio dopo un blocco del computer), aprila e richiudila una volta")
+        non_aperta(fx)
         if fx.exists() and not x.get("forza"):
             try:
-                _, fogli, mem = leggi_excel(f)
+                _, fogli, mem = leggi_excel((fx, fj))
                 n = len(tabella_excel.modifiche(c, fogli, base_excel(mem, c))[1])
             except ValueError:
                 n = -1
             if n:
                 return {"chiedi": "Nella tabella ci sono %s. Esportando di nuovo la tabella viene rifatta e si perdono. Continuo?" % ("%d modifiche non ancora applicate" % n if n > 0 else "dati che non riesco a leggere o a verificare")}
-        if fx.exists():
-            shutil.copyfile(str(fx), str(fx.with_suffix(".bak")))
-        segno = secrets.token_hex(8)
-        try:
-            scrivi_file(fx, tabella_excel.scrivi_xlsx(c, segno))
-        except PermissionError:
-            raise ValueError("non riesco a scrivere la tabella: se è aperta in Excel, chiudila e riprova")
+        segno = scrivi_excel(fx, c)
         scrivi_file(fj, json.dumps(dict(segno=segno, grigie=tabella_excel.grigie(c), strati=[dict(v=versione(c), base=tabella_excel.valori(c))]), ensure_ascii=False).encode("utf-8"))
         if x.get("apri", True):
             apri(fx)
         return {"messaggio": "Creata la tabella %s, accanto allo schema. Modificala, salvala e poi premi \"Leggi le modifiche\"." % fx.name}
-    dati, fogli, mem = leggi_excel(f)
+    dati, fogli, mem = leggi_excel((fx, fj))
     tabella_excel.controlla_ordine(c, fogli, base_excel(mem, c), mem.get("grigie", {}))
     mod, righe, avvisi = tabella_excel.modifiche(c, fogli, base_excel(mem, c))
     letto = hashlib.sha1(dati).hexdigest()
@@ -3131,7 +3228,7 @@ def servi(c, f):
                 elif cosa == "apri_dati":
                     apri_cartella(PERSONALE)
                     r = {"ok": True, "cartella": str(PERSONALE)}
-                elif cosa in ("plc_leggi", "plc_nuovo", "plc_controlla", "plc_testo", "plc_salva", "plc_crea", "plc_inserisci"):
+                elif cosa in ("plc_leggi", "plc_nuovo", "plc_controlla", "plc_testo", "plc_excel", "plc_excel_leggi", "plc_salva", "plc_crea", "plc_inserisci"):
                     r = dict(plc(cosa, json.loads(corpo), f, stato["c"]), ok=True)
                 elif cosa in ("blocco_prova", "blocco_scrivi"):
                     r = dict(modifica_parametri(stato["c"], f, json.loads(corpo)["r"], cosa == "blocco_scrivi"), ok=True)

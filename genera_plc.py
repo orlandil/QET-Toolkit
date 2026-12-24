@@ -219,21 +219,23 @@ def linee_alimentazione(P,usi,uscite=()):
             if segue:prima=P.metti(p,PARTE,1000,y);P.filo(p,a,0,prima,0,pot)
             lontano=max(capi,key=lambda c:c[0]['x'])
             for c in capi:P.filo(p,*c,a,0,pot,int(not segue and c is lontano))      # il numero si legge una volta per riga
-def genera(M,nat,frecce=True,uscite=()):
-    """frecce=False: disposizione con i segni di potenziale al posto delle frecce (la usa solo chi li sostituisce da sé)."""
+def genera(M,nat,frecce=True,uscite=(),numero=str):
+    """frecce=False: disposizione con i segni di potenziale al posto delle frecce (la usa solo chi li sostituisce da sé).
+    numero: dalla posizione tra queste pagine (1, 2...) al numero scritto nella colonna Pagina del riepilogo."""
     P=Prog(nat);R=[];ris=[];usi=[]
     X0,YC=110 if frecce else 90,130      # prima calata e altezza dei canali
     if frecce:
         for z in FRECCE:P.freccia(z)
     fonte=lambda i:('ElementInfo',i) if nat else ('UserText','')
+    SIG=(-43,-47,9,0)+fonte('label')      # scritta fissa in QET 0.100: di un contatto non collegato non mostra la sigla
     C=[(0,-47,9,0)+fonte('plc_address'),(4,-12,7,0)+fonte('plc_t1')]
     for t,nome in (('DI','Canale PLC ingresso'),('DO','Canale PLC uscita')):
         dis=rt(-45,-50,90,60)+ln(0,10,0,20)+(ln(-8,-4,0,4)+ln(0,4,8,-4) if t=='DO' else ln(-8,4,0,-4)+ln(0,-4,8,4))
-        P.defi('canale_'+t.lower(),nome,'slave',[('type','plc' if nat else 'simple'),('state','NO'),('number','1')],(-50,-60,100,90),[(0,20,'s','1')],dis,C+[(-43,-47,9,0,'ElementInfo','label')])
+        P.defi('canale_'+t.lower(),nome,'slave',[('type','plc' if nat else 'simple'),('state','NO'),('number','1')],(-50,-60,100,90),[(0,20,'s','1')],dis,C+[SIG])
     for t,nome in (('AI','Canale PLC ingresso analogico'),('AO','Canale PLC uscita analogica')):   # due capi: + e -
         onda=lambda y:rt(-45,-50,90,60)+ln(-10,10,-10,20)+ln(10,10,10,20)+''.join(ln(-14+i*8,y-2+4*(i%2),-10+i*8,y-2+4*((i+1)%2)) for i in range(3));dis=onda(0)
-        P.defi('canale_'+t.lower(),nome,'slave',[('type','plc' if nat else 'simple'),('state','NO'),('number','1')],(-50,-60,100,90),[(-10,20,'s','+'),(10,20,'s','-')],dis,C+[(-43,-47,9,0,'ElementInfo','label')])
-        P.defi('canale_'+t.lower()+'_pin_lungo',nome+' (pin lunghi)','slave',[('type','plc' if nat else 'simple'),('state','NO'),('number','1')],(-50,-60,100,90),[(-10,20,'s','+'),(10,20,'s','-')],onda(6),[C[0],(-43,-17)+C[1][2:],(-43,-47,9,0,'ElementInfo','label')])   # X10.4/X10.5: sotto l'indirizzo, dentro il riquadro
+        P.defi('canale_'+t.lower(),nome,'slave',[('type','plc' if nat else 'simple'),('state','NO'),('number','1')],(-50,-60,100,90),[(-10,20,'s','+'),(10,20,'s','-')],dis,C+[SIG])
+        P.defi('canale_'+t.lower()+'_pin_lungo',nome+' (pin lunghi)','slave',[('type','plc' if nat else 'simple'),('state','NO'),('number','1')],(-50,-60,100,90),[(-10,20,'s','+'),(10,20,'s','-')],onda(6),[C[0],(-43,-17)+C[1][2:],SIG])   # X10.4/X10.5: sotto l'indirizzo, dentro il riquadro
     P.defi('morsetto','Morsetto','terminal',[('type','generic'),('function','generic')],(-10,-20,30,40),[(0,-10,'n','1'),(0,10,'s','2')],ln(0,-10,0,-5)+f'<ellipse x="-5" y="-5" width="10" height="10" style="{st}" antialias="true"/>'+ln(0,5,0,10),[(6,-9,8,0,'ElementInfo','label')])
     for w,y2,tit in (('',20,''),('_lungo',90,' (interno quadro)')):
         P.defi('campo_di'+w,'Contatto in campo'+tit,'simple',[],(-20,-30,50,y2//10*10+40),[(0,-20,'n','1'),(0,y2,'s','2')],ln(0,-20,0,-8)+ln(-8,-8,0,10)+ln(0,10,0,y2),[(6,-9,8,0,'ElementInfo','label')])
@@ -277,10 +279,11 @@ def genera(M,nat,frecce=True,uscite=()):
                         z=P.metti(p,'alimentazione',90+i*120,560,val=[pin,nm]);P.filo(p,z,0,P.metti(p,'potenziale',90+i*120,600,val=[pot]),0,pot)
                 for i,c in enumerate(gr):
                     x=X0+i*120;idx=base+q+i;inf={} if nat else dict(label=s,function=c['des'] or 'RISERVA')
-                    z=P.metti(p,'canale_'+t.lower()+('_pin_lungo' if t in ('AI','AO') and largo(c['pin'],7)>40 else ''),x,YC,dict(inf),[] if nat else [c['ad'],c['pin']])
-                    z['lk'].append((e['u'],None));e['lk'].append((z['u'],idx if nat else None))
-                    if nat:z['info'].update(plc_address=c['ad'],plc_function=c['des'] or 'RISERVA',plc_t1=c['pin'],label=s)
-                    c['pag']=P.pag.index(p)+1
+                    z=P.metti(p,'canale_'+t.lower()+('_pin_lungo' if t in ('AI','AO') and largo(c['pin'],7)>40 else ''),x,YC,dict(inf),[] if nat else [c['ad'],c['pin'],s])
+                    if nat:     # QET 0.100: niente collegamento, disegnerebbe la croce dei rimandi sopra il riepilogo che ha già la colonna Pagina
+                        z['lk'].append((e['u'],None));e['lk'].append((z['u'],idx))
+                        z['info'].update(plc_address=c['ad'],plc_function=c['des'] or 'RISERVA',plc_t1=c['pin'],label=s)
+                    c['pag']=numero(P.pag.index(p)+1)
                     prec=(z,0);y=210 if frecce else 220
                     if t in ('AI','AO'):    # analogico: i due capi vanno alla sonda/attuatore di un'altra pagina (rimandi)
                         for k,(dx,yy,seg) in enumerate(((-10,250,'+'),(10,290,'-')) if c['des'] else ()):   # riserva: niente fili
@@ -313,7 +316,7 @@ def genera(M,nat,frecce=True,uscite=()):
                         c=6;r=a_capo(t,c,w)
                         if len(r)>2 or largo('\n'.join(r),c)>w:c=5;r=a_capo(t,c,w)
                         t='<br/>'.join(X(z) for z in r)
-                    p0['i'].append((x0+bl*550+dx,y0+30+i*20-(4 if '<br/>' in t else 0),c,t))
+                    p0['i'].append((x0+bl*500+dx,y0+30+i*20-(4 if '<br/>' in t else 0),c,t))
     if frecce:linee_alimentazione(P,usi,uscite)
     return P
 def main(a):

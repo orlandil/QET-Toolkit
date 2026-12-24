@@ -62,7 +62,10 @@ def _numero(v, minimo, massimo):
 
 def fogli(c):
     """[(nome, [(titolo, parametro o None se solo da leggere)], {chiave: (valori, dove, nome, cambia, blocchi)})]
-    cambia(parametro, nuovo valore) -> [((elemento, tipo, nome), valore)]; blocchi: parametri che su quella riga non si possono cambiare"""
+    cambia(parametro, nuovo valore) -> [((elemento, tipo, nome), valore)]; blocchi: parametri che su quella riga non si possono cambiare.
+    c: lo schema controllato, oppure fogli già pronti (quelli di fogli_plc)"""
+    if isinstance(c, list):
+        return c
     r = []
     # ---- componenti
     altri = sorted({k for s in c.simboli.values() for k, v in s.info.items() if v.strip()} - set(COMPONENTI) - {"formula"})
@@ -156,6 +159,24 @@ def fogli(c):
     return r
 
 
+TIPI_PLC = {"DI": "Ingresso", "DO": "Uscita", "AI": "Ingresso analogico", "AO": "Uscita analogica"}
+CANALI = (("des", "Descrizione"), ("campo", "Apparecchio"), ("mors", "Morsettiera"), ("com", "Comune"))
+
+
+def canali_plc(M):
+    """{ID: (modulo, gruppo, canale)}. L'ID contiene il codice: se il modulo viene cambiato con un altro, le righe vecchie non si applicano."""
+    return collections.OrderedDict(("|".join((m["sigla"], m["codice"], g["tipo"], str(k))), (m, g, x)) for m in M for g in m["gruppi"] for k, x in enumerate(g["canali"]))
+
+
+def fogli_plc(M):
+    """La tabella I/O della scheda PLC: un foglio solo, una riga per canale. M: i moduli di genera_plc.moduli"""
+    voci = collections.OrderedDict()
+    for chiave, (m, g, x) in canali_plc(M).items():
+        voci[chiave] = ([m["sigla"], m["codice"], TIPI_PLC[g["tipo"]], x["ad"], x["pin"]] + [x[p] for p, _ in CANALI], "%s, %s" % (m["sigla"], x["ad"]), "canale " + x["ad"],
+                        lambda p, v, chiave=chiave: [((chiave, "plc", p), " ".join(v.split()))], ("campo", "mors", "com") if g["tipo"][0] == "A" else ())
+    return [("PLC", [(t, None) for t in ("Modulo", "Codice", "Tipo", "Indirizzo", "Pin")] + [(t, p) for p, t in CANALI], voci)]
+
+
 def valori(c):
     """{foglio: {chiave: {parametro: valore}}} dello schema com'è adesso"""
     return {nome: {k: {p: v[0][i] for i, (_, p) in enumerate(col) if p} for k, v in voci.items()} for nome, col, voci in fogli(c)}
@@ -166,8 +187,9 @@ def grigie(c):
     return {nome: {k: {t: v[0][i] for i, (t, p) in enumerate(col) if not p} for k, v in voci.items()} for nome, col, voci in fogli(c)}
 
 
-def controlla_ordine(c, lette, base, ferme):
-    """Le righe si riordinano liberamente, ma intere. Se una parte delle colonne è rimasta indietro ci si ferma."""
+def controlla_ordine(c, lette, base, ferme, avvisi=None):
+    """Le righe si riordinano liberamente, ma intere. Se una parte delle colonne è rimasta indietro ci si ferma.
+    avvisi: lista a cui aggiungere il dubbio su una colonna sola, al posto di fermarsi (nel PLC le descrizioni si spostano anche apposta)"""
     rimedio = " Annulla l'ordinamento in Excel (Ctrl+Z) e rifallo scegliendo \"Espandi selezione\", oppure usa le freccette nei titoli. Se non puoi più annullare, esporta di nuovo."
     colonne = {nome: col for nome, col, _ in fogli(c)}
     for nome, (testa, dati) in lette.items():
@@ -184,7 +206,10 @@ def controlla_ordine(c, lette, base, ferme):
             cambi = [(a, b) for a, b in cambi if not uguale(titoli[t], a, b)]
             a, b = (collections.Counter(z[k] for z in cambi if z[k]) for k in (0, 1))
             if len(a) >= 4 and sum((a & b).values()) >= .8 * max(sum(a.values()), sum(b.values())):
-                raise ValueError("%s, colonna %s: i valori sono gli stessi di prima ma su righe diverse, come se fosse stata ordinata solo quella colonna.%s" % (nome, t, rimedio))
+                testo = "%s, colonna %s: i valori sono gli stessi di prima ma su righe diverse, come se fosse stata ordinata solo quella colonna.%s"
+                if avvisi is None:
+                    raise ValueError(testo % (nome, t, rimedio))
+                avvisi.append(testo % (nome, t, " Se li hai spostati apposta va bene."))
 
 
 def come_letta(c, lette, base):
@@ -281,8 +306,8 @@ def scrivi_xlsx(c, segno):
     tab = []
     for nome, col, voci in fogli(c):
         col = [("ID", None)] + col
-        larg = [max([len(t) + 4] + [len(v[0][i - 1]) + 2 for v in voci.values()]) if i else 5 for i, (t, _) in enumerate(col)]
-        ferma = 4 if nome == "Componenti" else 3        # la sigla resta in vista scorrendo a destra
+        larg = [max([len(t) + 4] + [len(v[0][i - 1]) + 2 for v in voci.values()] + [{"des": 45, "campo": 18, "mors": 18}.get(p, 0)]) if i else 5 for i, (t, p) in enumerate(col)]
+        ferma = {"Componenti": 4, "PLC": 6}.get(nome, 3)        # la sigla resta in vista scorrendo a destra
         o = ['<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="%s"><sheetViews><sheetView workbookViewId="0"><pane xSplit="%d" ySplit="1" topLeftCell="%s2" activePane="bottomRight" state="frozen"/></sheetView></sheetViews><cols>' % (NS[1:-1], ferma, _colonna(ferma))]
         o += ['<col min="%d" max="%d" width="%d" customWidth="1"/>' % (i + 1, i + 1, min(w, 45)) for i, w in enumerate(larg)]
         o.append('</cols><sheetData><row r="1">' + "".join(cella(i, 1, t, 2 if p else 3) for i, (t, p) in enumerate(col)) + "</row>")
@@ -290,7 +315,7 @@ def scrivi_xlsx(c, segno):
             o.append('<row r="%d">' % n + cella(0, n, k, 4) + "".join(cella(i, n, x, 1 if col[i][1] and col[i][1] not in v[4] else 4) for i, x in enumerate(v[0], 1)) + "</row>")
         # un foglio protetto non si può ordinare: le colonne da non toccare rifiutano la scrittura con una regola di convalida
         ferme = " ".join("%s1:%s%d" % (_colonna(i), _colonna(i), len(voci) + 1) for i, (_, p) in enumerate(col) if not p)
-        o.append('</sheetData><autoFilter ref="A1:%s%d"/><dataValidations count="1"><dataValidation type="custom" errorStyle="stop" allowBlank="0" showErrorMessage="1" errorTitle="Sola lettura" error="Questa colonna serve a ritrovare il componente: non si modifica. Scrivi nelle colonne con il titolo blu." sqref="%s"><formula1>FALSE</formula1></dataValidation></dataValidations></worksheet>' % (_colonna(len(col) - 1), len(voci) + 1, ferme))
+        o.append('</sheetData><autoFilter ref="A1:%s%d"/><dataValidations count="1"><dataValidation type="custom" errorStyle="stop" allowBlank="0" showErrorMessage="1" errorTitle="Sola lettura" error="Questa colonna serve a ritrovare la riga: non si modifica. Scrivi nelle colonne con il titolo blu." sqref="%s"><formula1>FALSE</formula1></dataValidation></dataValidations></worksheet>' % (_colonna(len(col) - 1), len(voci) + 1, ferme))
         tab.append((nome, "".join(o)))
     tab.append((SEGNO, '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="%s"><sheetData><row r="1">%s</row></sheetData></worksheet>' % (NS[1:-1], cella(0, 1, segno, 4))))
     tipo = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/"

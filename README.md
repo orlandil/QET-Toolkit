@@ -23,7 +23,7 @@ Prima di proporre una modifica lancia le prove: `python3 -m unittest discover -s
 - Dati per la distinta, con un catalogo proprio.
 - Ortografia e termini non uniformi.
 - Modifica in blocco di fili, dati dei componenti, cartiglio e testi, su tutto lo schema o su una parte; oppure uno per uno, esportando una tabella Excel e rileggendola.
-- Pagine PLC da una tabella I/O, compilata nella scheda PLC o da file CSV (`genera_plc.py`): in una copia dello schema o in un file a parte.
+- Pagine PLC da una tabella I/O, compilata nella scheda PLC, con una tabella Excel o da file CSV (`genera_plc.py`): in una copia dello schema o in un file a parte.
 - Nuovo progetto con la copertina compilata da un modulo (`nuovo_progetto.py`); la potenza e la corrente le completa il controllo.
 
 Lo schema originale non viene mai modificato: le modifiche finiscono in una sola copia, `<nome>_controllo.qet`, con annullamento dell'ultima.

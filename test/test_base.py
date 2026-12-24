@@ -1,5 +1,6 @@
 """python3 -m unittest discover test   (nessuna libreria da installare)"""
 import csv
+import json
 import re
 import sys
 import tempfile
@@ -189,6 +190,79 @@ class Prove(unittest.TestCase):
             self.assertEqual(len(catena("next_report")), len(catena("previous_report")))
             self.assertFalse([s for s in fr if not s.link and any(q.num(x[1]) == pos for x in c.fili_di[(s.uuid, 0)])])
             self.assertEqual(len(c.pagine), 9)          # la mia, due riepiloghi, tre di ingressi e due di uscite della CPU, una dell'espansione
+
+    def test_excel_plc(self):
+        """Tabella I/O in Excel: andata e ritorno, righe riordinate, modifiche a video che non si perdono."""
+        f, M = Path(self.tmp.name) / "schema.qet", self._esempio()
+        f.write_bytes((BASE / "esempi/nastro_di_prova.qet").read_bytes())
+        M.append(g.nuovo(M, "A99", next(m["Codice"] for m in g.dati("moduli_plc") if m["Tipo"] == "AI"), g.dati("moduli_plc"), q.REGOLE, ["AI"]))
+        fai = lambda cosa, M, **x: q.plc(cosa, dict(x, m=json.loads(json.dumps(M)), apri=False), f)
+        canale = lambda M, ad: next(c for m in M for z in m["gruppi"] for c in z["canali"] if c["ad"] == ad)
+        fx, _ = q.file_excel_plc(f)
+
+        def ritocca(ordina=False, **cambi):
+            """cambi: indirizzo=(titolo, valore)"""
+            segno, fogli = tabella_excel.leggi_xlsx(fx.read_bytes())
+            (testa, righe), = fogli.values()
+            righe = [r + [""] * (len(testa) - len(r)) for _, r in righe]
+            for r in righe:
+                if r[testa.index("Indirizzo")] in cambi:
+                    titolo, v = cambi[r[testa.index("Indirizzo")]]
+                    r[testa.index(titolo)] = v
+            if ordina:
+                righe.sort(key=lambda r: r[testa.index("Descrizione")], reverse=True)
+            vero = tabella_excel.fogli_plc(M)[0]
+            fx.write_bytes(tabella_excel.scrivi_xlsx([("PLC", vero[1], {r[0]: (r[1:], "", "", None, ()) for r in righe})], segno))
+        fai("plc_excel", M)
+        self.assertEqual(q.plc_pagina(f)["moduli"], M)          # esportando si salva anche la tabella della scheda
+        r = fai("plc_excel_leggi", M)
+        self.assertEqual((r["quanti"], r["moduli"], r["avvisi"]), (0, M, []))
+        libero = [c["ad"] for c in M[0]["gruppi"][0]["canali"] if not c["des"]]
+        a, b = libero[:2] if len(libero) > 1 else [c["ad"] for c in M[0]["gruppi"][0]["canali"]][:2]
+        ritocca(ordina=True, **{a: ("Descrizione", "Pulsante  marcia"), b: ("Morsettiera", "=X9")})
+        r = fai("plc_excel_leggi", M)
+        self.assertEqual(r["quanti"], 2)
+        self.assertEqual((canale(r["moduli"], a)["des"], canale(r["moduli"], b)["mors"]), ("Pulsante marcia", "=X9"))
+        self.assertIn("chiedi", fai("plc_excel", M))            # modifiche non lette: prima di rifarla lo chiede
+        # dopo la lettura una modifica a video vince sulla tabella, prima e dopo il salvataggio
+        N = r["moduli"]
+        canale(N, a)["des"] = "A VIDEO"
+        self.assertEqual(fai("plc_excel_leggi", N, base=r["base"])["quanti"], 0)
+        fai("plc_salva", N, base=r["base"])
+        r = fai("plc_excel_leggi", N)
+        self.assertEqual((r["quanti"], canale(r["moduli"], a)["des"]), (0, "A VIDEO"))
+        # una colonna grigia mischiata ferma tutto; negli analogici si scrive solo la descrizione
+        ritocca(**{a: ("Modulo", "ALTRO")})
+        with self.assertRaisesRegex(ValueError, "Espandi selezione"):
+            fai("plc_excel_leggi", N)
+        an = next(c["ad"] for m in M for z in m["gruppi"] if z["tipo"][0] == "A" for c in z["canali"])
+        fai("plc_excel", N, forza=True)
+        ritocca(**{an: ("Morsettiera", "X1")})
+        with self.assertRaisesRegex(ValueError, "Morsettiera: su questa riga"):
+            fai("plc_excel_leggi", N)
+
+    def test_riepilogo_plc(self):
+        """QET 0.100: nessun rimando sopra il riepilogo, la colonna Pagina dice la pagina vera, il controllo lega i canali al modulo."""
+        r = [dict(Modulo="A7", Codice="CP1W-8ED", Tipo="DI", Partenza="2.00", Canale="0", Descrizione="PROVA", Campo="S1", Morsettiera="", Comune="")]
+        M = g.moduli(r, g.dati("moduli_plc"), q.REGOLE)
+        f = Path(self.tmp.name) / "schema.qet"
+        f.write_bytes((BASE / "esempi/nastro_di_prova.qet").read_bytes())
+        for giro in range(2):
+            a, _ = self._inserisci(f, M)
+            c = q.Controllo(a)
+            c.esegui()
+            plc = [s for s in c.simboli.values() if s.sigla == "A7"]
+            canali = [s for s in plc if s.tipo == "slave"]
+            modulo, = [s for s in plc if s.tipo == "master"]
+            self.assertEqual(len(canali), 8)
+            self.assertFalse([s for s in plc if s.xml.findall("links_uuids/link_uuid")])
+            testi = [q.testo_html(i.get("text")) for i in modulo.pag.xml.findall("inputs/input")]
+            self.assertEqual(testi.count(canali[0].pag.folio), 8)
+            self.assertFalse([e for e in c.esiti if "A7" in e[3] or "2.00" in e[3] and "usato" in e[3]])
+            self.assertTrue(all("A7" in s.testi for s in canali))
+            self.assertEqual(sum(e[0].tag == "text" and e[0].text == "A7" for e in c._cambia_sigla(modulo)("A8")), 9)      # il modulo e i suoi otto canali
+            self.assertEqual({id(e[0]) for e in c._cambia_sigla(modulo)("A8")} & {id(i) for s in canali for i in s.xml.iter("elementInformation")},
+                             {id(i) for s in canali for i in s.xml.iter("elementInformation") if i.get("name") == "label"})
 
     def test_alimentazioni_catalogo(self):
         """Nessuna CPU senza alimentazione e terra, nessun modulo digitale senza comuni, nessun morsetto usato due volte."""
