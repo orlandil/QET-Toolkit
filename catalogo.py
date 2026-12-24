@@ -23,6 +23,7 @@ import webbrowser
 from pathlib import Path
 
 import lingua
+import stile
 import tabella_excel
 from lingua import t as T
 from nuovo_progetto import apri
@@ -200,40 +201,31 @@ def excel_importa(col, righe, ids, segno):
 PAGINA = r"""<!DOCTYPE html>
 <html lang="it"><head><meta charset="utf-8">/*LINGUA*/<title>Archivio materiali</title>
 <style>
-:root{--bordo:#c9ced6;--sfondo:#f6f7f9;--blu:#1f5fa8;--rosso:#b3261e}
-*{box-sizing:border-box}
-body{margin:0;font:14px/1.4 system-ui,Segoe UI,Arial,sans-serif;color:#1d1f23;background:#fff}
-header{position:sticky;top:0;z-index:3;background:var(--sfondo);border-bottom:1px solid var(--bordo);padding:10px 14px}
-h1{font-size:18px;margin:0 12px 0 0;display:inline-block}
+/*STILE*/
+body{max-width:none;font-size:14px;line-height:1.4;padding:0 20px 40px}
+header{position:sticky;top:0;z-index:3;background:var(--f);padding:0 0 10px}
 .riga{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}
-input,select,button{font:inherit;padding:5px 8px;border:1px solid var(--bordo);border-radius:4px;background:#fff}
-input[type=search]{min-width:320px}
-#filtri select{max-width:230px}
-button{cursor:pointer}
-button.primo{background:var(--blu);border-color:var(--blu);color:#fff}
-button.primo:disabled{opacity:.45;cursor:default}
-#stato{color:#555}
-#stato.attento{color:var(--rosso);font-weight:600}
-main{padding:0 14px 40px}
-table{border-collapse:collapse;width:100%;margin-top:10px}
-th,td{border:1px solid var(--bordo);padding:3px 6px;vertical-align:top;text-align:left}
-th{background:#eef1f5;position:sticky;top:var(--alto,96px);z-index:2;cursor:pointer;white-space:nowrap;user-select:none}
-th .verso{color:#888;font-size:11px}
+input[type=search]{min-width:320px}#filtri select{max-width:230px;margin-right:6px}button{padding:7px 13px}button.p{padding:8px 16px}
+#stato{color:var(--s)}#stato.attento{color:var(--e);font-weight:600}
+main table{margin-top:6px;background:var(--c1);border-radius:10px}
+th,td{border:1px solid var(--b);padding:4px 7px}
+th{background:var(--es);color:var(--t);position:sticky;top:var(--alto,96px);z-index:2;cursor:pointer;white-space:nowrap;user-select:none}
+th .verso{color:var(--s);font-size:11px}
 td[contenteditable]{min-width:60px;outline:none}
-td[contenteditable]:focus{background:#fffbe0;box-shadow:inset 0 0 0 2px #e0c84a}
-tr.cambiata td{background:#f2f8ff}
-tr.nuova td{background:#eefaf0}
-tr.doppia td:first-child{color:var(--rosso);font-weight:600}
-td.vuoto:first-child{background:#fdecea}
+td[contenteditable]:focus{background:var(--c2);box-shadow:inset 0 0 0 2px var(--a)}
+tr.cambiata td{background:color-mix(in srgb,var(--i) 14%,var(--c1))}
+tr.nuova td{background:color-mix(in srgb,var(--v) 16%,var(--c1))}
+tr.doppia td:first-child{color:var(--e);font-weight:600}
+td.vuoto:first-child{background:color-mix(in srgb,var(--e) 18%,var(--c1))}
 td.az{white-space:nowrap;width:1%}
-td.az button{padding:1px 6px;font-size:12px}
+td.az button{padding:2px 8px;font-size:12px}
 #altri{margin:10px 0}
-dialog{border:1px solid var(--bordo);border-radius:6px;max-width:720px;width:90%}
-#marche table{margin-top:6px}
-.nota{color:#666;font-size:12px}
+dialog{border:0;border-radius:14px;max-width:720px;width:90%;background:var(--c1);color:var(--t)}dialog::backdrop{background:#0009}
+#marche table{margin-top:6px}dialog th{position:static}
+.nota{color:var(--s);font-size:12px}
 </style></head><body>
+/*TESTATA*/
 <header>
-  <h1>Archivio materiali</h1><span class="nota" id="file"></span>
   <div class="riga">
     <input type="search" id="cerca" placeholder="Cerca (codice, descrizione, marca…: più parole = tutte)">
     <span id="filtri"></span>
@@ -243,9 +235,9 @@ dialog{border:1px solid var(--bordo);border-radius:6px;max-width:720px;width:90%
   <div class="riga">
     <button id="nuovo">+ Nuovo articolo</button>
     <button id="bmarche">Marche…</button>
-    <button class="primo" id="salva" disabled>Salva</button>
-    <button id="xe">Esporta in Excel</button>
-    <button id="xi">Importa da Excel</button>
+    <button class="p i i-salva" id="salva" disabled>Salva</button>
+    <button class="i i-su" id="xe">Esporta in Excel</button>
+    <button class="i i-giu" id="xi">Importa da Excel</button>
     <span id="stato"></span>
   </div>
 </header>
@@ -479,7 +471,7 @@ def avvia():
             ultimo[0] = time.time()
             col, righe, data = leggi()      # data already inside the page: everything is visible at once
             dati = json.dumps({"ok": True, "colonne": col, "righe": righe, "data": data, "file": str(FILE)}, ensure_ascii=False)
-            self._invia(PAGINA.replace("/*LINGUA*/", lingua.script()).replace("/*DATI*/null", dati.replace("</", "<\\/")), "text/html")
+            self._invia(PAGINA.replace("/*LINGUA*/", lingua.script()).replace("/*STILE*/", stile.BASE).replace("/*TESTATA*/", stile.testata("Archivio materiali", "<span id=file></span>")).replace("/*DATI*/null", dati.replace("</", "<\\/")), "text/html")
 
         def do_POST(self):
             if not self._ok():

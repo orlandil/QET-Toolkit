@@ -156,8 +156,8 @@ if(V.length){document.documentElement.lang=__LINGUA__;const fatti=new WeakMap(),
  const giro=n=>{if(n.nodeType===3)return testo(n);if(n.nodeType!==1||n.matches('script,style'))return;A.forEach(a=>attr(n,a));n.childNodes.forEach(giro)};
  new MutationObserver(L=>{for(const m of L)m.type==='characterData'?testo(m.target):m.type==='attributes'?attr(m.target,m.attributeName):m.addedNodes.forEach(giro)}).observe(document,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:A});
  for(const f of['confirm','alert']){const o=window[f].bind(window);window[f]=s=>o(_t(s))}}
-const L=__LINGUE__;if(L)addEventListener('DOMContentLoaded',()=>{const m=document.querySelector('.marchio');if(!m)return;const s=document.createElement('select');s.setAttribute('aria-label','Lingua');s.setAttribute('translate','no');s.style.cssText='margin-left:auto;font:inherit;font-size:.875rem;font-weight:400;color:inherit;background:transparent;border:1px solid var(--s);border-radius:4px;padding:3px 6px';
- for(const k in L){const o=new Option(L[k],k);o.style.color='#000';o.style.background='#fff';s.append(o)}s.value=__LINGUA__;s.onchange=async()=>{await fetch('lingua',{method:'POST',body:JSON.stringify({l:s.value})});location.reload()};m.append(s)})})();
+const L=__LINGUE__;if(L)addEventListener('DOMContentLoaded',()=>{const m=document.querySelector('.marchio');if(!m)return;const s=document.createElement('select');s.setAttribute('aria-label','Lingua');s.setAttribute('translate','no');
+ for(const k in L)s.append(new Option(L[k],k));s.value=__LINGUA__;s.onchange=async()=>{await fetch('lingua',{method:'POST',body:JSON.stringify({l:s.value})});location.reload()};m.append(s)})})();
 """
 
 

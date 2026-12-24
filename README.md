@@ -35,6 +35,16 @@ Started without a file, the program shows three buttons: open a project, create 
 
 The original project is never modified: changes go to a single copy, `<name>_controllo.qet`, and the last one can be undone. "Close and open in QET" ends the program and opens that copy in QElectroTech.
 
+## Screenshots
+
+![Check tab: errors found and corrections ready to apply](immagini/check.png)
+
+![Motors and loads tab: motor chain and load on the phases](immagini/motors.png)
+
+![PLC tab: modules and inputs](immagini/plc.png)
+
+![Terminal strips tab: order of the terminals](immagini/terminal_strips.png)
+
 ## Download
 
 Take the zip from the [latest release](https://github.com/orlandil/QET-Toolkit/releases/latest) and extract it anywhere. To update, extract the new version and copy your old `personale/` folder into it.

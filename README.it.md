@@ -35,6 +35,16 @@ Avviato senza un file, il programma mostra tre pulsanti: apri uno schema, crea u
 
 Lo schema originale non viene mai modificato: le modifiche finiscono in una sola copia, `<nome>_controllo.qet`, con annullamento dell'ultima. "Chiudi e apri in QET" chiude il programma e apre quella copia in QElectroTech.
 
+## Schermate
+
+![Scheda Controllo: errori trovati e correzioni pronte](immagini/check.png)
+
+![Scheda Motori e carichi: catena dei motori e carico sulle fasi](immagini/motors.png)
+
+![Scheda PLC: moduli e ingressi](immagini/plc.png)
+
+![Scheda Morsettiere: ordine dei morsetti](immagini/terminal_strips.png)
+
 ## Scaricare
 
 Prendi lo zip dall'[ultima versione](https://github.com/orlandil/QET-Toolkit/releases/latest) ed estrailo dove vuoi. Per aggiornare, estrai la versione nuova e copiaci dentro la tua vecchia cartella `personale/`.

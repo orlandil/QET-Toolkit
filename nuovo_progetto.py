@@ -30,6 +30,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import lingua   # noqa: E402
+import stile   # noqa: E402
 from lingua import t as T   # noqa: E402
 from genera_plc import stile_fili   # noqa: E402  wire numbers placed as set in QET
 
@@ -331,22 +332,14 @@ def apri(f):
         pass
 
 
-CSS = """:root{--f:#fff;--t:#1d2329;--s:#5c6670;--b:#d9dee3;--i:#2f5f8a;--e:#b3261e}
-@media(prefers-color-scheme:dark){:root{--f:#15181b;--t:#e8ebee;--s:#9aa4ae;--b:#343a41;--i:#8fbfe8;--e:#ff8a80}}
-body{background:var(--f);color:var(--t);font:16px/1.5 system-ui,sans-serif;max-width:900px;margin:0 auto;padding:24px 16px}
-h1{font-size:1.5rem;margin:0 0 4px}h2{font-size:1.05rem;margin:28px 0 8px}p{color:var(--s);margin:4px 0}
-.g{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px 16px}
-label{display:block;font-size:.875rem;color:var(--s)}label small{display:block;font-size:.75rem}
-input,textarea{font:inherit;color:inherit;background:transparent;border:1px solid var(--s);border-radius:4px;padding:6px 8px;width:100%;box-sizing:border-box}
-textarea{min-height:3.2rem}.largo{grid-column:1/-1}
-button{font:inherit;padding:10px 18px;border-radius:6px;border:1px solid var(--i);background:var(--i);color:var(--f);font-weight:600;cursor:pointer}
-:focus-visible{outline:2px solid var(--i);outline-offset:2px}
-.barra{position:sticky;bottom:0;background:var(--f);border-top:1px solid var(--b);padding:12px 0;margin-top:24px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+CSS = stile.BASE + """body{max-width:1000px}
+.g{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px 18px}
+label{display:block;font-size:.875rem;color:var(--s);margin-bottom:3px}label small{font-size:.75rem}
+input:not([type=checkbox]),textarea,select{width:100%}textarea{min-height:3.2rem}.largo{grid-column:1/-1}.riq{padding-bottom:20px}.riq h2{margin-bottom:8px}
+.barra{position:sticky;bottom:12px;background:var(--es);border-radius:12px;padding:12px 20px;box-shadow:0 4px 18px #0005;display:flex;gap:16px;align-items:center;flex-wrap:wrap}
 #esito{flex:1;min-width:14rem;margin:0;color:var(--t)}.err{color:var(--e)!important}
 .riga{display:flex;gap:16px;align-items:end;flex-wrap:wrap}.riga>div{flex:1;min-width:16rem}.riga label.c{display:flex;gap:8px;align-items:center;color:var(--t)}
-select{font:inherit;color:inherit;background:var(--f);border:1px solid var(--s);border-radius:4px;padding:6px 8px;width:100%}
-.foglio{overflow-x:auto}#tante{table-layout:fixed;border-collapse:collapse;width:100%;min-width:860px;background:#fff;color:#000;font-size:12px;line-height:1.2}#tante td{border:1px solid #000;padding:2px 4px;overflow:hidden;white-space:nowrap}#tante small{color:#555}#tante .logo{text-align:center;color:#888}
-.riga input[type=checkbox]{width:18px;height:18px}"""
+.foglio{overflow-x:auto}#tante{table-layout:fixed;min-width:860px;background:#fff;color:#000;font-size:12px;line-height:1.2}#tante td{border:1px solid #000;padding:2px 4px;overflow:hidden;white-space:nowrap}#tante small{color:#555;display:inline}#tante .logo{text-align:center;color:#888}"""
 
 
 def modulo(v, cartella, gettone):
@@ -362,32 +355,32 @@ def modulo(v, cartella, gettone):
             " class=largo" if k == "impianto" else "", k, html.escape(it), "" if lingua.lingua() == "en" else html.escape(en), nota, box)
     o = ["<!doctype html><html lang=it><head><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
          "%s<title>Nuovo progetto QET</title><style>%s</style></head><body>" % (lingua.script(), CSS),
-         "<h1>Nuovo progetto QElectroTech</h1><p>Compila quello che sai: i campi vuoti restano con un trattino e li completi dopo in QElectroTech. "
+         stile.testata("Nuovo progetto QElectroTech") + "<p class=spi>Compila quello che sai: i campi vuoti restano con un trattino e li completi dopo in QElectroTech. "
          "Il file non viene mai sovrascritto. Tutto resta su questo computer.</p><form id=f>"]
     for (tit, _), altri, righe in SEZIONI:
         nomi = [tit] + [a for a, _ in (altri or ())]
-        o.append("<h2>%s</h2><div class=g>" % html.escape(" · ".join(nomi)))
+        o.append("<div class=riq><h2>%s</h2><div class=g>" % html.escape(" · ".join(nomi)))
         chiavi = [c.rstrip("*") for col in range(3) for r in righe for c in [r[col] if col < len(r) else None] if c]
         for k in chiavi:
             o.append(campo(k))
-        o.append("</div>")
-    o.append("<h2>Revisione</h2><div class=g>%s</div>" % campo("revisione"))
+        o.append("</div></div>")
+    o.append("<div class=riq><h2>Revisione</h2><div class=g>%s</div></div>" % campo("revisione"))
     trovati, gruppi = cartigli(), {}
     for n, x in trovati.items():
         gruppi.setdefault(x["gruppo"], []).append(n)
-    o.append("<h2>Cartiglio e proprietà del progetto</h2><p>Si compilano da soli con i dati scritti sopra e valgono anche per le pagine nuove. Se cambi un campo qui, resta come l'hai scritto.</p>"
+    o.append("<div class=riq><h2>Cartiglio e proprietà del progetto</h2><p>Si compilano da soli con i dati scritti sopra e valgono anche per le pagine nuove. Se cambi un campo qui, resta come l'hai scritto.</p>"
              "<div class=g><div class=largo><label for=cartiglio>Cartiglio</label><select id=cartiglio name=cartiglio><option value=\"\">Quello predefinito di QElectroTech</option>%s</select></div>" %
              "".join("<optgroup label=\"%s\">%s</optgroup>" % (html.escape(g, quote=True), "".join("<option%s>%s</option>" % (" selected" if n == v.get("cartiglio") else "", html.escape(n)) for n in l)) for g, l in gruppi.items()))
     for k, it, var, _ in CARTIGLIO:
         o.append("<div><label for=%s>%s<small data-var=%s></small></label><input id=%s name=%s data-m=\"%s\"></div>" % (k, it, var, k, k, html.escape(v.get(k, ""), quote=True)))
-    o.append("</div><div id=ante hidden><p>Anteprima</p><div class=foglio><table id=tante></table></div></div>")
+    o.append("</div><div id=ante hidden><p>Anteprima</p><div class=foglio><table id=tante></table></div></div></div>")
     dati = json.dumps(dict(c={n: {k: x[k] for k in ("colonne", "righe", "celle")} for n, x in trovati.items()}, altri=ALTRI_NOMI), ensure_ascii=False).replace("<", "\\u003c")
     nome = html.escape(str(Path(cartella) / "nuovo_progetto.qet"), quote=True)
-    o.append("<h2>Dove salvarlo</h2><div class=riga><div><label for=file>File da creare<small>Percorso completo. Se esiste già, "
+    o.append("<div class=riq><h2>Dove salvarlo</h2><div class=riga><div><label for=file>File da creare<small>Percorso completo. Se esiste già, "
              "aggiungo _2, _3…</small></label><input id=file name=file value=\"%s\"></div>"
-             "<label class=c><input type=checkbox id=apri checked> Aprilo in QElectroTech</label></div>" % nome)
+             "<label class=c><input type=checkbox id=apri checked> Aprilo in QElectroTech</label></div></div>" % nome)
     o.append("<div class=barra><p id=esito role=status aria-live=polite>Il nome del file si aggiorna da quadro e commessa finché non lo cambi tu.</p>"
-             "<button type=submit>Crea il progetto</button></div></form>")
+             "<button type=submit class='p i i-ok'>Crea il progetto</button></div></form>")
     o.append("<script>const T=" + dati + ";</script>")
     o.append("""<script>
 const f=document.getElementById('f'),fi=document.getElementById('file'),es=document.getElementById('esito');let tocco=false;

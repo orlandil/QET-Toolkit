@@ -594,7 +594,7 @@ Adesso: nessuno;Now: none
 vuoto ({1});empty ({1})
 sì ({1});yes ({1})
 nero ({1});black ({1})
-Modifiche: {1}.;Changes: {1}.
+Modifiche: {1n}.;Changes: {1}.
 Qui sotto le prime {1}.;The first {1} are below.
 Controllale qui sotto.;Check them below.
 Modifiche: {1}. ({2}, salvata alle {3});Changes: {1}. ({2}, saved at {3})
@@ -1224,3 +1224,55 @@ ET200SP F-DI 8 ingressi di sicurezza;ET200SP F-DI 8 safety inputs
 ET200SP F-DQ 4 uscite di sicurezza PM;ET200SP F-DQ 4 safety outputs PM
 8 ingressi 24Vdc;8 inputs 24Vdc
 8 uscite 24Vdc 0,5A;8 outputs 24Vdc 0,5A
+Nessun motore trovato;No motor found
+I motori non ci sono, ma qui sotto trovi gli altri carichi.;There are no motors, but the other loads are listed below.
+Nello schema non c'è nessun simbolo di motore e nessun carico con la potenza scritta.;The diagram has no motor symbol and no load with its power written next to it.
+1 motore trovato, completo;1 motor found, complete
+{1n} motori trovati, tutti completi;{1} motors found, all complete
+1 motore trovato, {1n} da completare;1 motor found, to be completed
+{1n} motori trovati, {2n} da completare;{1} motors found, {2} to be completed
+Guarda la colonna Manca qui sotto.;See the Missing column below.
+Protezione, comando e potenza ci sono per tutti.;Every motor has its protection, control and power.
+1 correzione è già pronta: se è giusta spuntala e premi Applica.;1 correction is ready: if it is right, tick it and press Apply.
+{1n} correzioni sono già pronte: spunta quelle giuste e premi Applica.;{1} corrections are ready: tick the right ones and press Apply.
+1 errore da correggere;1 error to fix
+{1n} errori da correggere;{1} errors to fix
+Nessun errore, 1 punto da verificare;No errors, 1 point to check
+Nessun errore, {1n} punti da verificare;No errors, {1} points to check
+Nessun errore trovato;No errors found
+errori;errors
+informazioni;for information
+{1n} pagine, {2n} simboli, {3n} fili controllati.;{1} pages, {2} symbols, {3} wires checked.
+Le posizioni sono pagina-riga-colonna, come nei rimandi di QET.;Positions are page-row-column, as in QET cross-references.
+Se è aperta in QET, chiudila prima di modificare qui.;If it is open in QET, close it before making changes here.
+Originale;Original
+Non viene mai toccato: la prima modifica crea una copia.;It is never touched: the first change creates a copy.
+Toglie la copia con tutte le modifiche. Si recupera con Annulla ultima modifica.;Removes the copy with all its changes. Undo last change brings it back.
+Nessuna revisione scelta;No revision chosen
+Scegli l'altro file .qet: qui compare cosa è cambiato.;Choose the other .qet file: what changed will appear here.
+Confronto non riuscito;Comparison failed
+1 differenza;1 difference
+{1n} differenze;{1} differences
+Nessuna differenza;No differences
+Da {1} a {2}.;From {1} to {2}.
+1 modulo PLC;1 PLC module
+{1n} moduli PLC;{1} PLC modules
+{1n} canali compilati su {2n}: gli altri diventano RISERVA.;{1} channels filled in out of {2}: the others become SPARE.
+Nessun modulo PLC nella tabella;No PLC module in the table
+"Scrivi un codice qui sotto e premi ""Aggiungi modulo"", oppure apri una tabella.";"Write a part number below and press ""Add module"", or open a table."
+1 morsettiera, 1 morsetto;1 terminal strip, 1 terminal
+1 morsettiera, {1n} morsetti;1 terminal strip, {1} terminals
+{1n} morsettiere, {2n} morsetti;{1} terminal strips, {2} terminals
+Mettile in ordine, poi inserisci il disegno nello schema.;Put them in order, then insert the drawing in the diagram.
+Fili passati a un'altra morsettiera: {1n}.;Wires moved to another terminal strip: {1}.
+Nessuna morsettiera trovata;No terminal strip found
+Nello schema non ci sono morsetti con una sigla, per esempio X1.;The diagram has no terminals with a label, for example X1.
+Nessun componente trovato;No component found
+1 componente;1 component
+{1n} componenti;{1} components
+{1n} senza numero dell'articolo.;{1} without article number.
+Tutti hanno il numero dell'articolo.;All of them have an article number.
+Campi modificati: {1n}.;Fields changed: {1}.
+1 simbolo;1 symbol
+{1n} simboli;{1} symbols
+{1n} pagine e {2n} fili letti.;{1} pages and {2} wires read.

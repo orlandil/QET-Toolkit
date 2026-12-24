@@ -76,6 +76,7 @@ import confronto
 import genera_plc
 import lingua
 import nuovo_progetto
+import stile
 import tabella_excel
 from lingua import t as T
 
@@ -125,7 +126,7 @@ CATEGORIA_PLC = re.compile(r"plc(_\d+)?$")
 FORMATO_PAGINA = {"title", "order", "folio", "cols", "colsize", "rows", "rowsize", "displaycols", "displayrows", "height", "version"}
 TAG_XML = re.compile(rb"<[^\s/>]+(?:\s+[^\s=]+\s*=\s*(?:\"[^\"]*\"|'[^']*'))*\s*(/?)>")
 RIMANDI = ("next_report", "previous_report")
-NOME = "QET Toolkit"
+NOME = stile.NOME
 ERR, ATT, INFO = "errore", "attenzione", "info"
 
 
@@ -2587,28 +2588,14 @@ class Controllo:
             raise ValueError("verifica fallita: elementi in più, copia non scritta")
 
 
-CSS = """:root{--f:#fff;--t:#1d2329;--s:#5c6670;--b:#d9dee3;--e:#b3261e;--a:#8a5a00;--i:#2f5f8a}
-@media(prefers-color-scheme:dark){:root{--f:#15181b;--t:#e8ebee;--s:#9aa4ae;--b:#343a41;--e:#ff8a80;--a:#f0b849;--i:#8fbfe8}}
-body{background:var(--f);color:var(--t);font:16px/1.5 system-ui,sans-serif;max-width:980px;margin:0 auto;padding:24px 16px}
-h1{font-size:1.5rem;margin:0}h2{font-size:1.1rem;margin:32px 0 8px}p{margin:6px 0;color:var(--s)}
-table{border-collapse:collapse;width:100%}td,th{text-align:left;vertical-align:top;padding:7px 10px 7px 0;border-bottom:1px solid var(--b)}
-th{color:var(--s);font-weight:500;font-size:.875rem}td.d{width:22%}td.g{width:6.5rem;font-weight:600}td{overflow-wrap:anywhere}
-.errore{color:var(--e)}.attenzione{color:var(--a)}.info{color:var(--i)}
-fieldset{border:0;padding:0;margin:16px 0;display:flex;gap:20px;flex-wrap:wrap}label{cursor:pointer}
+CSS = stile.BASE + """
+section.c h2.tit{margin-top:14px}#vb .att:has(>#x_m:empty):has(>#x_ok[hidden]){display:none}td.d{width:16%}td.g{width:6.5rem;font-weight:600}
+fieldset{border:0;padding:0;margin:0 0 14px;display:flex;gap:10px;flex-wrap:wrap}fieldset label{background:var(--c2);border-radius:99px;padding:5px 14px 5px 11px;font-weight:600}fieldset input{margin-right:5px}
 body.no-errore tr.r-errore,body.no-attenzione tr.r-attenzione,body.no-info tr.r-info{display:none}
-@media print{fieldset{display:none}body{font-size:11pt}tr{break-inside:avoid}}"""
-
-
-CSS += """
-section.c{border-top:2px solid var(--t);margin-top:28px;padding-top:4px}
-td.s{width:1.5rem}input[type=checkbox]{width:18px;height:18px;margin:2px 0 0;vertical-align:middle}
-input[type=text]{font:inherit;color:inherit;background:transparent;border:1px solid var(--s);border-radius:4px;padding:4px 8px;width:100%;box-sizing:border-box;min-width:9rem}
-button{font:inherit;padding:8px 16px;border-radius:6px;border:1px solid var(--s);background:transparent;color:inherit;cursor:pointer}
-button.p{background:var(--i);color:var(--f);border-color:var(--i);font-weight:600}button.m{padding:3px 8px;font-size:.875rem}
-button:disabled{opacity:.5;cursor:default}:focus-visible{outline:2px solid var(--i);outline-offset:2px}
-.barra{z-index:5;position:sticky;bottom:0;background:var(--f);border-top:1px solid var(--b);padding:12px 0;display:flex;gap:16px;align-items:center;flex-wrap:wrap}
-.barra p{flex:1;min-width:14rem;margin:0;color:var(--t)}code{overflow-wrap:anywhere}small{color:var(--s);display:block}
-.largo{overflow-x:auto}@media print{section.c,.barra{display:none}}"""
+td.s{width:1.5rem}input[type=text]{width:100%;min-width:9rem}
+@media(min-width:900px){section.c table{table-layout:fixed}section.c th:nth-child(1){width:34px}section.c th:nth-child(2){width:120px}section.c th:nth-child(4){width:200px}section.c th:nth-child(5){width:300px}}
+.barra{z-index:7;position:sticky;bottom:12px;background:var(--es);border-radius:12px;padding:12px 20px;box-shadow:0 4px 18px #0005}.barra p{margin:0;color:var(--t)}
+.largo{overflow-x:auto}@media print{section.c,.barra,fieldset{display:none}}"""
 
 JS = """
 var M;const T=%s;const q=(s,e=document)=>[...e.querySelectorAll(s)];
@@ -2630,6 +2617,9 @@ async function invia(p,d){const r=await fetch('/'+T+'/'+p,{method:'POST',headers
 // "It is correct": adds the word to the personal dictionary
 q('.diz').forEach(b=>b.onclick=async()=>{const r=b.closest('tr');const x=await invia('parola',{parola:r.dataset.w});if(x.ok){r.remove();conta()}else document.getElementById('msg').textContent=x.errore});
 document.body.classList.add('app');
+// result box of a tab: tone (v fine, a to be checked, e errors), title, text; and the number next to the name of the tab
+function esito(id,tono,titolo,testo){const e=document.getElementById(id);e.className='esito '+tono;q('b',e)[0].textContent=titolo;q('.tx span',e)[0].textContent=testo||''}
+function conto(id,n){const e=document.getElementById('n_'+id);e.textContent=n;e.classList.toggle('zero',!n)}
 const dimmi=x=>{document.getElementById('msg').textContent=x};
 // a row is recognised after the reload by its position and current text
 const chiave=r=>[1,2].map(i=>r.cells[i].textContent).join('|');
@@ -2660,33 +2650,35 @@ const vivo=setInterval(()=>fetch('/'+T+'/vivo',{method:'POST'}).catch(()=>{}),20
 
 
 CSS += """
-.schede{display:flex;gap:4px;border-bottom:1px solid var(--b);margin:20px 0 0}.schede button{border:0;border-bottom:3px solid transparent;border-radius:0;padding:10px 14px}
-.schede button[aria-selected=true]{border-color:var(--i);font-weight:600}.nomi{display:flex;flex-wrap:wrap;gap:6px;margin:16px 0}
-.nomi button[aria-pressed=true]{border-color:var(--i);color:var(--i);font-weight:600}.nomi button.sopra,.liv.sopra,.bl.sopra{outline:2px dashed var(--i);outline-offset:1px}
-.att{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0}.att select{font:inherit;padding:7px;border-radius:6px;border:1px solid var(--s);background:var(--f);color:inherit}
+.schede{display:flex;flex-wrap:wrap;gap:2px;border-bottom:1px solid var(--b)}.schede button{background:none;color:var(--s);border-bottom:3px solid transparent;border-radius:8px 8px 0 0;padding:11px 15px}.schede button:hover{background:none;color:var(--t)}
+.schede button[aria-selected=true]{border-color:var(--v);color:var(--t);font-weight:650}.schede button:has(.zero):not([aria-selected=true]){opacity:.65}
+.nu{display:inline-block;min-width:22px;box-sizing:border-box;padding:0 7px;margin-left:8px;border-radius:99px;background:var(--c3);color:var(--t);font-size:.8125rem;font-weight:650;line-height:22px;text-align:center}.nu.rosso{background:var(--e);color:var(--et)}
+.nomi{display:flex;flex-wrap:wrap;gap:6px;margin:16px 0}.nomi button.sopra,.liv.sopra,.bl.sopra{outline:2px dashed var(--i);outline-offset:1px}
+.att{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;margin:12px 0}
 .bl{display:grid;grid-template-columns:52px 1fr 64px;margin:0 0 4px;align-items:stretch}.bl .man{cursor:grab;color:var(--s);display:flex;align-items:center;gap:6px;font-variant-numeric:tabular-nums}
-.liv{display:grid;grid-template-columns:minmax(0,1fr) 11rem minmax(0,1fr);border:1px solid var(--s);border-bottom-width:0;min-height:36px}.liv:last-child{border-bottom-width:1px}
-.liv>div{padding:5px 10px;overflow-wrap:anywhere;font-size:.9rem}.liv .l{text-align:right}.liv .c{border:solid var(--s);border-width:0 1px;text-align:center;background:color-mix(in srgb,var(--s) 10%,transparent)}
-.liv .c b{display:block;font-size:1rem}.pt{cursor:grab;display:inline-block;border:1px solid var(--s);border-radius:4px;padding:1px 7px;margin:2px;font-size:.8rem;background:var(--f);color:inherit}
-.pt[aria-pressed=true]{background:var(--i);color:var(--f);border-color:var(--i)}.liv.corto .c{color:var(--e)}.liv.vuoto .c b{color:var(--s);font-weight:400}
-.largo td,.largo th{overflow-wrap:normal}.largo td:first-child,.largo td .m{white-space:nowrap}#tdi td:first-child,#tdi th:first-child{position:sticky;left:0;background:var(--f);z-index:1;min-width:6rem}#tdi td:first-child small{white-space:normal}#tdi td:nth-child(3) input{min-width:9rem}#tdi td:nth-child(4) input{min-width:8rem}#tdi td:last-child .m{display:block;margin:0 0 4px}
-body.app{max-width:1280px}.man{flex-wrap:wrap;align-content:center}
+.liv{display:grid;grid-template-columns:minmax(0,1fr) 11rem minmax(0,1fr);background:var(--c1);border:1px solid var(--c3);border-bottom-width:0;min-height:36px}.liv:last-child{border-bottom-width:1px}
+.liv>div{padding:5px 10px;overflow-wrap:anywhere;font-size:.9rem}.liv .l{text-align:right}.liv .c{border:solid var(--c3);border-width:0 1px;text-align:center;background:var(--es)}
+.liv .c b{display:block;font-size:1rem}.pt{cursor:grab;display:inline-block;border-radius:5px;padding:2px 8px;margin:2px;font-size:.8rem;background:var(--c3)}
+.pt[aria-pressed=true]{background:var(--v);color:var(--vt)}.liv.corto .c{color:var(--e)}.liv.vuoto .c b{color:var(--s);font-weight:400}
+.largo td,.largo th{overflow-wrap:normal}.largo td:first-child,.largo td .m{white-space:nowrap}#tdi td:first-child,#tdi th:first-child{position:sticky;left:0;background:var(--c1);z-index:1;min-width:6rem}#tdi td:first-child small{white-space:normal}#tdi td:nth-child(3) input{min-width:9rem}#tdi td:nth-child(4) input{min-width:8rem}#tdi td:last-child .m{display:block;margin:0 0 4px}
+.man{flex-wrap:wrap;align-content:center}
 .op{display:flex;flex-direction:column;justify-content:center;gap:2px;padding-left:6px}.op button{padding:0 8px;font-size:.8rem;line-height:1.5}.nota{font-size:.75rem;display:block}
-#dis{overflow-x:auto;margin:12px 0}#dis svg{border:1px solid var(--b);display:block;margin-bottom:12px}
-@media print{.schede,.nomi,.att,.op,#vc,#vd{display:none!important}.pt{border:0}.bl{break-inside:avoid;grid-template-columns:36px 1fr 0}}"""
+#dis{overflow-x:auto;margin:12px 0}#dis svg{border-radius:8px;display:block;margin-bottom:12px}
+@media print{.schede,.nomi,.att,.op,#vc,#vd{display:none!important}.pt{background:none}.bl{break-inside:avoid;grid-template-columns:36px 1fr 0}}"""
 
 # Every tab has the same shape: description, main actions (.azioni), messages, choice of the section (.nomi), content
 CSS += """
-.azioni{position:sticky;top:0;z-index:6;background:var(--f);margin:0;padding:10px 0}
-.nomi{align-items:center;border-top:1px solid var(--b);padding-top:12px;margin:8px 0 12px}.nomi::before{content:attr(aria-label)":";color:var(--s);font-size:.9rem;margin-right:4px}
-.nomi button.m{border-color:transparent;border-radius:999px;padding:6px 13px;font-size:.9rem;background:color-mix(in srgb,var(--s) 13%,transparent)}
-.nomi button.m[aria-pressed=true]{border-color:var(--i);background:color-mix(in srgb,var(--i) 14%,transparent)}
+.azioni{position:sticky;top:0;z-index:6;background:var(--f);margin:0 0 4px;padding:8px 0 12px}
+.nomi{align-items:center;margin:10px 0 14px}.nomi::before{content:attr(aria-label)":";color:var(--s);font-size:.9rem;margin-right:4px}
+.nomi button.m{border-radius:999px;padding:6px 14px}
+.nomi button.m[aria-pressed=true]{background:color-mix(in srgb,var(--v) 22%,var(--f));box-shadow:inset 0 0 0 1.5px var(--v);font-weight:650}
 .barra:has(#msg:empty){display:none}
 #gde dl{display:grid;grid-template-columns:max-content 1fr;gap:5px 16px;margin:10px 0}#gde dt{font-weight:600}#gde dd{margin:0;color:var(--s)}#gt th[title]:not([title=""]){cursor:help}"""
 
 HTML_MORS = """<div id=vm hidden>
-<p>Metti in ordine i morsetti, poi inserisci il disegno in fondo alla copia dello schema. Se l'avevi già inserito da qui viene sostituito; le morsettiere disegnate a mano restano.</p>
-<div class="att azioni"><button class=p id=mi1>Inserisci</button><button class=p id=mit>Inserisci tutte le morsettiere</button><button id=mis hidden>Applica solo i fili spostati</button><button id=ved aria-expanded=false>Vedi disegno</button></div>
+<p class=spi>Metti in ordine i morsetti, poi inserisci il disegno in fondo alla copia dello schema. Se l'avevi già inserito da qui viene sostituito; le morsettiere disegnate a mano restano.</p>
+""" + stile.esito("", "morsetti", "", "", id_="es_tm") + """
+<div class="att azioni"><button class="p i i-giu" id=mi1>Inserisci</button><button id=mit>Inserisci tutte le morsettiere</button><button id=mis hidden>Applica solo i fili spostati</button><button id=ved aria-expanded=false>Vedi disegno</button></div>
 <div class=nomi id=nomi role=group aria-label="Morsettiere"></div><p id=rie></p><p id=mpo></p>
 <div class=att><label>Tieni sopra la posizione <select id=sop></select></label><button class=m id=sopt>Usa per tutte le morsettiere</button><button class=m id=sopq hidden>Usa sempre per tutti gli schemi</button></div>
 <div class=att><label>Ordina <select id=ord><option value="">scegli...</option><option value=n>per numero di filo</option><option value=p>per pagina dello schema</option><option value=u>per posizione e utenza</option></select></label>
@@ -2702,21 +2694,23 @@ HTML_MORS = """<div id=vm hidden>
 </div>"""
 
 HTML_DIST = """<div id=vd hidden>
-<p>Compila i dati dei componenti, poi premi "Applica": finiscono nella copia dello schema. In QET la tabella si crea dal menu Progetto, "Aggiungi una nomenclatura".</p>
+<p class=spi>Compila i dati dei componenti, poi premi "Applica": finiscono nella copia dello schema. In QET la tabella si crea dal menu Progetto, "Aggiungi una nomenclatura".</p>
+""" + stile.esito("", "distinta", "", "", id_="es_td") + """
 <div class="att azioni" data-ap><button id=c1>Scarica elenco CSV</button><button id=c2>Scarica distinta raggruppata CSV</button><button id=c3>Apri il catalogo</button></div>
 <div class=att><label>Cerca <input type=text id=ce style="width:12rem"></label><label><input type=checkbox id=sm> Solo quelli senza codice</label></div>
-<p id=rd></p><div class=due><aside><h2>Catalogo</h2><p id=cn></p><input type=text id=cq placeholder="Cerca codice, marca, descrizione" aria-label="Cerca nel catalogo"><div id=cv></div>
-<p><button class=m id=ca>Aggiungi al catalogo i codici compilati</button></p></aside><div class=largo><table id=tdi></table></div></div></div>"""
+<div class=due><aside class=riq><h2>Catalogo</h2><p id=cn></p><input type=text id=cq placeholder="Cerca codice, marca, descrizione" aria-label="Cerca nel catalogo"><div id=cv></div>
+<p><button class=m id=ca>Aggiungi al catalogo i codici compilati</button></p></aside><div class="riq largo"><table id=tdi></table></div></div></div>"""
 
 CSS += """
-#gt td{padding:3px 6px 3px 0;vertical-align:middle}#gt select{font:inherit;padding:4px;border:1px solid var(--s);border-radius:4px;background:var(--f);color:inherit}@media print{#vg{display:none!important}}"""
+#gt td{padding:3px 6px 3px 0;vertical-align:middle}@media print{#vg{display:none!important}}"""
 
 CSS += """
-#cf_r td:first-child{width:5.5rem;font-weight:600}#cf_r tr.nuovo td:first-child{color:#1a7f4b}#cf_r tr.tolto td:first-child{color:var(--e)}#cf_r tr.cambiato td:first-child{color:var(--a)}#cf_r del{color:var(--e)}#cf_r summary{font-size:1.1rem;font-weight:600;color:var(--t);margin:20px 0 6px}"""
+#cf_r td:first-child{width:5.5rem;font-weight:600}#cf_r tr.nuovo td:first-child{color:var(--v)}#cf_r tr.tolto td:first-child{color:var(--e)}#cf_r tr.cambiato td:first-child{color:var(--a)}#cf_r del{color:var(--e)}#cf_r summary{font-size:1.1rem;font-weight:600;color:var(--t);margin:0 0 6px}"""
 
 HTML_CONFRONTO = """<div id=vf hidden>
-<p>Cosa è cambiato tra due revisioni: componenti, fili, morsetti, canali PLC, scritte e cartiglio. Qui si guarda soltanto: gli schemi non vengono modificati.</p>
-<div class="att azioni"><button class=p id=cf_s>Scegli l'altra revisione</button><button id=cf_o>Confronta con l'originale</button><button id=cf_x disabled>Esporta in Excel</button><button id=cf_p disabled>Stampa</button><input type=file id=cf_f accept=".qet" hidden></div>
+<p class=spi>Cosa è cambiato tra due revisioni: componenti, fili, morsetti, canali PLC, scritte e cartiglio. Qui si guarda soltanto: gli schemi non vengono modificati.</p>
+""" + stile.esito("", "confronto", "Nessuna revisione scelta", "Scegli l'altro file .qet: qui compare cosa è cambiato.", id_="es_tf") + """
+<div class="att azioni"><button class="p i i-apri" id=cf_s>Scegli l'altra revisione</button><button id=cf_o>Confronta con l'originale</button><button id=cf_x disabled>Esporta in Excel</button><button id=cf_p disabled>Stampa</button><input type=file id=cf_f accept=".qet" hidden></div>
 <p id=cf_m role=status></p><div class=att><label><input type=checkbox id=cf_v checked> L'altra revisione è la più vecchia</label></div><div id=cf_r></div></div>"""
 
 JS_CONFRONTO = r"""
@@ -2725,9 +2719,9 @@ el('cf_o').hidden=!el('cp_rip');
 // asks the server for the differences and shows one table per group
 async function va(d){ult=d;dico('Confronto gli schemi...');el('cf_r').innerHTML='';el('cf_x').disabled=el('cf_p').disabled=true;let r;
  try{r=await invia('confronta',{...d,prima:el('cf_v').checked})}catch(e){return dico('Il programma non risponde: riavvialo.')}
- if(!r.ok)return dico('Confronto non riuscito: '+r.errore);
- const n=r.righe.filter(x=>x.g!==r.gruppi[r.gruppi.length-1]).length;dico(`Da ${r.da} a ${r.a}: `+(n?`${n} differenze.`:'nessuna differenza.'));el('cf_x').disabled=el('cf_p').disabled=!r.righe.length;
- el('cf_r').innerHTML=r.gruppi.map((g,i)=>{const v=r.righe.filter(x=>x.g===g);return v.length?`<details${i<r.gruppi.length-1?' open':''}><summary>${esc(g)}: ${v.length}</summary><div class=largo><table><tr><th>Tipo<th>Cosa<th>Dove<th>Prima<th>Adesso</tr>`+
+ if(!r.ok){esito('es_tf','e','Confronto non riuscito',r.errore);return dico('')}
+ const n=r.righe.filter(x=>x.g!==r.gruppi[r.gruppi.length-1]).length;dico('');esito('es_tf',n?'a':'v',n===1?'1 differenza':n?`${n} differenze`:'Nessuna differenza',`Da ${r.da} a ${r.a}.`);el('cf_x').disabled=el('cf_p').disabled=!r.righe.length;
+ el('cf_r').innerHTML=r.gruppi.map((g,i)=>{const v=r.righe.filter(x=>x.g===g);return v.length?`<details class=riq${i<r.gruppi.length-1?' open':''}><summary>${esc(g)}: ${v.length}</summary><div class=largo><table><tr><th>Tipo<th>Cosa<th>Dove<th>Prima<th>Adesso</tr>`+
   v.map(x=>`<tr class=${x.t}><td>${tipi[x.t]}<td>${esc(x.cosa)}<td>${esc(x.dove)}<td translate=no>${esc(x.prima)}<td translate=no>${esc(x.dopo)}</tr>`).join('')+'</table></div></details>':''}).join('')}
 // choice of the other revision: the file is read here and sent to the local server
 el('cf_s').onclick=()=>el('cf_f').click();el('cf_o').onclick=()=>va({originale:true});el('cf_v').onchange=()=>{if(ult)va(ult)};
@@ -2738,12 +2732,13 @@ el('cf_p').onclick=()=>print()})();
 """
 
 HTML_DATI = """<div id=vg hidden>
-<p>Tabelle e regole usate dal programma. Le modifiche finiscono nella cartella <b>personale</b> e valgono per tutti gli schemi; i valori di partenza nella cartella <b>dati</b> non cambiano.</p>
-<div class="att azioni"><button class=p id=gs>Salva</button><button class=p id=gp>+ Riga</button><button id=gr>Torna ai valori di partenza</button><button id=ga>Apri la cartella</button></div>
+<p class=spi>Tabelle e regole usate dal programma. Le modifiche finiscono nella cartella <b>personale</b> e valgono per tutti gli schemi; i valori di partenza nella cartella <b>dati</b> non cambiano.</p>
+""" + stile.esito("", "dati", "", "", id_="es_tg") + """
+<div class="att azioni"><button class="p i i-salva" id=gs>Salva</button><button id=gp>+ Riga</button><button id=gr>Torna ai valori di partenza</button><button id=ga>Apri la cartella</button></div>
 <p id=gm role=status></p><div class=nomi id=gn role=group aria-label="Tabelle"></div>
 <details id=gd open><summary>A cosa serve e come si compila</summary><div id=gde></div></details>
 <div class=att><label>Cerca <input type=text id=gc style="width:12rem"></label></div>
-<div class=largo><table id=gt></table></div></div>"""
+<div class="riq largo"><table id=gt></table></div></div>"""
 
 CSS += """
 .plc td{padding:3px 6px 3px 0;vertical-align:middle}.plc td:first-child{white-space:nowrap;font-variant-numeric:tabular-nums;font-weight:600}.plc tr.ris td:first-child{font-weight:400;color:var(--s)}
@@ -2751,8 +2746,9 @@ CSS += """
 @media print{#vp{display:none!important}}"""
 
 HTML_PLC = """<div id=vp hidden>
-<p>Aggiungi i moduli e compila ingressi e uscite, qui o in Excel; poi inserisci le pagine nella copia dello schema. I canali lasciati vuoti diventano RISERVA.</p>
-<div class="att azioni"><button class=p id=pl_xe>Esporta in Excel</button><button class=p id=pl_xl>Importa da Excel</button><button class=p id=pl_ins>Inserisci nello schema</button><button id=pl_crea>Crea file a parte</button><label>Per <select id=pl_v><option value=1>QET 0.100 (stabile)</option><option value="">QET 0.200 o successivo</option></select></label></div>
+<p class=spi>Aggiungi i moduli e compila ingressi e uscite, qui o in Excel; poi inserisci le pagine nella copia dello schema. I canali lasciati vuoti diventano RISERVA.</p>
+""" + stile.esito("", "plc", "", "", id_="es_tp") + """
+<div class="att azioni"><button class="i i-su" id=pl_xe>Esporta in Excel</button><button class="i i-giu" id=pl_xl>Importa da Excel</button><button class="p i i-giu" id=pl_ins>Inserisci nello schema</button><button id=pl_crea>Crea file a parte</button><label>Per <select id=pl_v><option value=1>QET 0.100 (stabile)</option><option value="">QET 0.200 o successivo</option></select></label></div>
 <p id=pl_m role=status></p><ul id=pl_e class=errore></ul><details id=pl_x hidden><summary>Elenco delle modifiche importate</summary><div class=largo><table id=pl_xt></table></div></details>
 <div class=att><label>Codice <input type=text id=pl_cod list=pl_lista style="width:15rem" placeholder="es. NX-ID5442"></label><datalist id=pl_lista></datalist><button class=m id=pl_agg>+ Aggiungi modulo</button>
 <button class=m id=pl_salva>Salva tabella</button><button class=m id=pl_apri>Apri tabella CSV</button><input type=file id=pl_file accept=".csv,.txt,.tsv" hidden><button class=m id=pl_scar>Scarica CSV</button></div>
@@ -2769,11 +2765,14 @@ const tipi=m=>(K.find(k=>k.c===m.codice)||K.find(k=>k.c.endsWith('*')&&m.codice.
 el('pl_lista').innerHTML=K.map(k=>`<option value="${esc(k.c)}">${esc(k.d+(k.mio?' (nel tuo catalogo)':''))}</option>`).join('');
 // buttons with the modules
 function nomi(){el('pl_nomi').innerHTML=S.map((m,n)=>`<button class=m data-i=${n} aria-pressed=${n===i}>${esc(m.sigla||'senza sigla')} ${esc(m.codice)} (${m.gruppi.reduce((a,g)=>a+g.canali.filter(pieno).length,0)}/${m.gruppi.reduce((a,g)=>a+g.canali.length,0)})</button>`).join('')}
+// result box: how many modules and how many channels have a text
+function riassunto(){const C=S.flatMap(m=>m.gruppi.flatMap(g=>g.canali)),n=C.filter(pieno).length;conto('tp',S.length);
+ if(S.length)esito('es_tp','v',S.length===1?'1 modulo PLC':`${S.length} moduli PLC`,`${n} canali compilati su ${C.length}: gli altri diventano RISERVA.`);else esito('es_tp','','Nessun modulo PLC nella tabella','Scrivi un codice qui sotto e premi "Aggiungi modulo", oppure apri una tabella.')}
 // tables of the module shown, one per channel type
-function mostra(){i=Math.max(0,Math.min(i,S.length-1));nomi();const m=S[i];el('pl_ins').disabled=el('pl_crea').disabled=el('pl_salva').disabled=el('pl_scar').disabled=el('pl_xe').disabled=el('pl_xl').disabled=!m;
- if(!m){el('pl_t').innerHTML='<p>Nessun modulo: scrivi un codice e premi "Aggiungi modulo", oppure apri una tabella.</p>';return}
+function mostra(){i=Math.max(0,Math.min(i,S.length-1));nomi();riassunto();const m=S[i];el('pl_ins').disabled=el('pl_crea').disabled=el('pl_salva').disabled=el('pl_scar').disabled=el('pl_xe').disabled=el('pl_xl').disabled=!m;
+ if(!m){el('pl_t').innerHTML='';return}
  el('pl_t').innerHTML=`<div class=att><label>Sigla <input type=text id=pl_sig value="${esc(m.sigla)}" style="width:7rem"></label><span>${esc(m.codice)}</span>${tipi(m).filter(t=>!m.gruppi.some(g=>g.tipo===t)).map(t=>`<button class=m data-piu=${t}>+ ${TI[t]}</button>`).join('')}<button class=m data-via=1>Togli modulo</button></div>`+
- m.gruppi.map((g,n)=>`<h2>${TI[g.tipo]}, dal primo indirizzo <input type=text data-p=${n} aria-label="Primo indirizzo, ${TI[g.tipo]}" value="${esc(g.partenza)}"></h2><div class=largo><table class=plc><tr><th>Indirizzo<th>Pin${col(g).map(c=>'<th>'+c[1]).join('')}</tr>${g.canali.map((c,k)=>`<tr data-g=${n} data-k=${k} class="${pieno(c)?'':'ris'}"><td>${esc(c.ad)}<td>${esc(c.pin)}${col(g).map(([x,t])=>`<td><input type=text data-c=${x} aria-label="${t} ${esc(c.ad)}" value="${esc(c[x])}" placeholder="${x==='des'?_t('riserva'):x==='com'?esc(CO[g.tipo]||''):''}">`).join('')}</tr>`).join('')}</table></div>`).join('')}
+ m.gruppi.map((g,n)=>`<div class=riq><h2>${TI[g.tipo]}, dal primo indirizzo <input type=text data-p=${n} aria-label="Primo indirizzo, ${TI[g.tipo]}" value="${esc(g.partenza)}"></h2><div class=largo><table class=plc><tr><th>Indirizzo<th>Pin${col(g).map(c=>'<th>'+c[1]).join('')}</tr>${g.canali.map((c,k)=>`<tr data-g=${n} data-k=${k} class="${pieno(c)?'':'ris'}"><td>${esc(c.ad)}<td>${esc(c.pin)}${col(g).map(([x,t])=>`<td><input type=text data-c=${x} aria-label="${t} ${esc(c.ad)}" value="${esc(c[x])}" placeholder="${x==='des'?_t('riserva'):x==='com'?esc(CO[g.tipo]||''):''}">`).join('')}</tr>`).join('')}</table></div></div>`).join('')}
 async function chiedi(p,d){try{return await invia(p,d)}catch(e){return{ok:false,errore:'Il programma non risponde: riavvialo.'}}}
 // addresses and errors come from the server; an answer older than the last request is ignored
 async function controlla(){const n=++giro,r=await chiedi('plc_controlla',{m:S});if(n!==giro)return;if(!r.ok)return dico('',[r.errore]);
@@ -2791,7 +2790,7 @@ el('pl_t').onclick=async e=>{const b=e.target.closest('button');if(!b)return;con
  if(b.dataset.via){if(m.gruppi.some(g=>g.canali.some(pieno))&&!confirm('Tolgo '+(m.sigla||m.codice)+' con i canali compilati?'))return;S.splice(i,1);mostra();tocca()}
  else if(b.dataset.piu){const r=await chiedi('plc_nuovo',{m:S,codice:m.codice,sigla:m.sigla,tipi:[b.dataset.piu]});if(!r.ok)return dico('',[r.errore]);m.gruppi.push(...r.modulo.gruppi);mostra();tocca()}};
 el('pl_t').oninput=e=>{const x=e.target,m=S[i],r=x.closest('tr');if(x.id==='pl_sig')m.sigla=x.value.trim();else if(x.dataset.p)m.gruppi[x.dataset.p].partenza=x.value.trim();
- else{const c=m.gruppi[r.dataset.g].canali[r.dataset.k];c[x.dataset.c]=x.value;r.className=pieno(c)?'':'ris'}nomi();tocca()};
+ else{const c=m.gruppi[r.dataset.g].canali[r.dataset.k];c[x.dataset.c]=x.value;r.className=pieno(c)?'':'ris'}nomi();riassunto();tocca()};
 // Enter goes down one row, Shift+Enter up
 el('pl_t').onkeydown=e=>{const r=e.target.closest('tr');if(e.key!=='Enter'||!r||!e.target.dataset.c)return;const n=e.shiftKey?r.previousElementSibling:r.nextElementSibling,z=n&&q(`[data-c=${e.target.dataset.c}]`,n)[0];if(z)z.focus()};
 // paste a block of cells copied from Excel or LibreOffice
@@ -2817,17 +2816,18 @@ addEventListener('beforeunload',e=>{if(mod)e.preventDefault()});mostra();if(D.pl
 """
 
 CSS += """
-.par{border:1px solid var(--b);border-radius:6px;padding:4px 12px 8px;margin:12px 0}.par select,#vm select{font:inherit;padding:4px;border:1px solid var(--s);border-radius:4px;background:var(--f);color:inherit}.par input{width:12rem}
-.copia{border-left:3px solid var(--i);padding:2px 12px;margin:14px 0}summary{cursor:pointer;color:var(--i);margin:6px 0}#msg{white-space:pre-line}[hidden]{display:none!important}#mor{max-height:55vh;overflow-y:auto}@media print{.copia,#vm h2,#vm details{display:none}#mor{max-height:none;overflow:visible}}
+.par{background:var(--c1);border-radius:14px;padding:4px 16px 8px;margin:12px 0}.par input{width:12rem}
+#msg{white-space:pre-line}#mor{max-height:55vh;overflow-y:auto}@media print{#vm .esito,#vm h2,#vm details{display:none}#mor{max-height:none;overflow:visible}}
 @media print{#vb{display:none!important}}"""
 
 HTML_BLOCCO = """<div id=vb hidden>
-<p>Cambia i parametri dello schema: uno per uno in Excel, oppure lo stesso valore su molti elementi qui sotto. In Excel si scrive nelle colonne con il titolo blu.</p>
-<div class="att azioni"><button class=p id=x_esp>Esporta in Excel</button><button class=p id=x_leg>Importa da Excel</button></div>
-<div class=att><p id=x_m role=status></p><button class=p id=x_ok hidden>Applica allo schema</button></div><ul id=x_e class=attenzione></ul><div class=largo><table id=x_t></table></div>
-<h2>Lo stesso valore su molti elementi</h2>
+<p class=spi>Cambia i parametri dello schema: uno per uno in Excel, oppure lo stesso valore su molti elementi qui sotto. In Excel si scrive nelle colonne con il titolo blu.</p>
+""" + stile.esito("", "schema", "", "", id_="es_tb") + """
+<div class="att azioni"><button class="i i-su" id=x_esp>Esporta in Excel</button><button class="i i-giu" id=x_leg>Importa da Excel</button></div>
+<div class=att><p id=x_m role=status></p><button class="p i i-ok" id=x_ok hidden>Applica allo schema</button></div><ul id=x_e class=attenzione></ul><div class=largo><table id=x_t></table></div>
+<h2 class=tit>Lo stesso valore su molti elementi</h2>
 <p>Una riga = una modifica. Simboli, morsetti e percorso dei fili restano dove sono.</p>
-<div class=att><button class=p id=b_ok disabled>Applica</button><button id=b_piu>+ Altra modifica</button></div><p id=b_m role=status></p>
+<div class=att><button class="p i i-ok" id=b_ok disabled>Applica</button><button id=b_piu>+ Altra modifica</button></div><p id=b_m role=status></p>
 <div id=bt></div><ul id=b_e class=attenzione></ul>
 <div class=largo><table id=b_t></table></div>
 <details><summary>Cosa non si può cambiare da qui</summary><p>I numeri di pagina e linea che QET scrive da solo sotto contatti e bobine: hanno una grandezza fissa dentro QET. Le scritte che fanno parte del disegno del simbolo (es. 1/L1 su certi contatti): si cambiano nell'editor dei simboli. Il programma non controlla se i testi ingranditi si toccano tra loro: guarda la copia in QET.</p></details></div>"""
@@ -2892,7 +2892,9 @@ function lv(l,bi,li){const n=numeri(l),righe=k=>l.p.map(u=>elenco(P[u][k])||'<sp
  const av=[...new Set(l.p.map(u=>P[u].av).filter(Boolean))].join(', ');if(av)nota+=(nota?', ':'')+av;
  return `<div class="liv${n.length>1?' corto':''}${l.p.length?'':' vuoto'}" data-b=${bi} data-l=${li}><div class=l>${righe('a')}</div><div class=c><b>${esc(n.join(' / ')||l.n||'scorta')}</b>${l.p.map(u=>`<button class=pt draggable=true data-u="${esc(u)}" aria-pressed=${sel===u}>${esc(P[u].pos)}${P[u].m!==M[cur].nome?' (da '+esc(P[u].m)+')':''}</button>`).join('')}${nota?`<span class=nota>${nota}</span>`:''}${sel&&!l.p.includes(sel)?'<button class="m qui">Metti qui</button>':''}</div><div>${righe('b')}</div></div>`}
 // shows the current strip
-function disegna(){const m=M[cur];if(!m)return;
+function disegna(){const m=M[cur],mm=M.filter(x=>x.nome!==D.senza),pp_=mm.flatMap(x=>x.blocchi),sp=M.length?spostati():0;conto('tm',mm.length);
+ if(mm.length)esito('es_tm',sp?'a':'v',(mm.length===1?'1 morsettiera':`${mm.length} morsettiere`)+', '+(pp_.length===1?'1 morsetto':`${pp_.length} morsetti`),sp?`Fili passati a un'altra morsettiera: ${sp}.`:'Mettile in ordine, poi inserisci il disegno nello schema.');else esito('es_tm','','Nessuna morsettiera trovata','Nello schema non ci sono morsetti con una sigla, per esempio X1.');
+ if(!m)return;
  el('nomi').innerHTML=M.map((x,i)=>`<button class=m data-i=${i} aria-pressed=${i===cur}>${esc(x.nome)} (${x.blocchi.flat().reduce((a,l)=>a+l.p.length,0)})</button>`).join('');
  el('ann').disabled=!storia.length;el('rif').checked=m.rif!==false;
  const L=m.blocchi.flat(),s=spostati();
@@ -2974,7 +2976,7 @@ function gtab(){const g=GD[gi];
  el('gt').innerHTML='<tr>'+g.colonne.map(c=>`<th title="${esc(g.spiega.colonne[c]||'')}">${esc(c)}`).join('')+'<th></tr>'+g.righe.map((x,i)=>`<tr data-i=${i}>`+g.colonne.map(c=>{const o=g.scelte[c],a=`data-c="${esc(c)}" aria-label="${esc(c)}"`;
   return '<td>'+(o?`<select ${a}>${(o.includes(x[c])?o:[x[c],...o]).map(v=>`<option${v===x[c]?' selected':''}>${esc(v)}</option>`).join('')}</select>`:g.fisse.includes(c)?esc(x[c]):`<input type=text ${a} value="${esc(x[c])}">`)}).join('')+(g.fisse.length?'<td>':'<td><button class="m gd" aria-label="Elimina riga">×</button>')+'</tr>').join('');
  el('gde').innerHTML=g.spiega.testo.slice(0,1).map(x=>`<p>${esc(x)}</p>`).join('')+'<dl>'+g.colonne.filter(c=>g.spiega.colonne[c]).map(c=>`<dt>${esc(c)}<dd>${esc(g.spiega.colonne[c])}`).join('')+'</dl>'+g.spiega.testo.slice(1).map(x=>`<p>${esc(x)}</p>`).join('');
- el('gp').hidden=g.fisse.length>0;el('gr').disabled=!g.mio;gmsg(g.mio?'Stai usando la tua versione (*).':'Stai usando i valori di partenza.');el('gc').value=''}
+ el('gp').hidden=g.fisse.length>0;el('gr').disabled=!g.mio;gmsg('');esito('es_tg',g.mio?'v':'',g.titolo,g.mio?'Stai usando la tua versione (*).':'Stai usando i valori di partenza.');el('gc').value=''}
 // search in the table
 function gfil(){const t=el('gc').value.toLowerCase();q('tr[data-i]',el('gt')).forEach(r=>r.hidden=t&&!Object.values(GD[gi].righe[r.dataset.i]).join(' ').toLowerCase().includes(t))}
 el('gc').oninput=gfil;
@@ -3017,7 +3019,7 @@ function setta(c,k,v){if(v.trim()===c.campi[k]){if(CM[c.u]){delete CM[c.u][k];if
 // components with the same symbol and text: the same article can be copied to all of them
 const uguali=c=>DI.filter(x=>x!==c&&x.nome===c.nome&&x.testo===c.testo);
 let td;function salva(){conta();clearTimeout(td);td=setTimeout(()=>invia('stato',{m:M,campi:CM}).catch(()=>{}),400)}
-function riepilogo(){const n=DI.filter(c=>!val(c,'designation')).length;el('rd').textContent=`${DI.length} componenti, ${n} senza numero dell'articolo.`+(cambiati()?` Campi modificati: ${cambiati()}.`:'')}
+function riepilogo(){const n=DI.filter(c=>!val(c,'designation')).length,k=cambiati();esito('es_td',!DI.length?'':n?'a':'v',!DI.length?'Nessun componente trovato':DI.length===1?'1 componente':`${DI.length} componenti`,(!DI.length?'':n?`${n} senza numero dell'articolo.`:"Tutti hanno il numero dell'articolo.")+(k?` Campi modificati: ${k}.`:''))}
 function tabella(){const t=el('ce').value.toLowerCase(),so=el('sm').checked;
  el('tdi').innerHTML='<tr><th>Etichetta<th>Componente'+CD.map(x=>'<th>'+x[1]).join('')+'<th></tr>'+DI.map((c,i)=>({c,i})).filter(({c})=>(!so||!val(c,'designation'))&&(!t||(c.sigla+c.nome+c.testo+CD.map(x=>val(c,x[0])).join(' ')).toLowerCase().includes(t))).map(({c,i})=>`<tr data-i=${i}><td><b>${esc(c.sigla||'senza sigla')}</b><small>${esc(c.pos)}</small><td translate=no>${esc(c.nome)}<small>${esc(c.testo)}</small>${CD.map(([k,n])=>`<td><input type=text data-k=${k} aria-label="${n} di ${esc(c.sigla||c.nome)}" value="${esc(val(c,k))}" ${k==='quantity'?'placeholder=1 style="min-width:3rem;width:3.5rem"':''}>`).join('')}<td>${vs!==null?'<button class="m me">Metti qui</button> ':''}${/[A-Z]{2,}.*\d|\d.*[A-Z]{2,}/.test(c.testo)&&!/^[\d,.]+ ?KW$/i.test(c.testo)?'<button class="m us" title="Mette il testo del simbolo nel codice">Usa testo</button> ':''}${uguali(c).length?`<button class="m cp">Copia su ${uguali(c).length} simili</button>`:''}</tr>`).join('');riepilogo()}
 el('tdi').oninput=e=>{const r=e.target.closest('tr');setta(DI[r.dataset.i],e.target.dataset.k,e.target.value);riepilogo();salva()};
@@ -3033,32 +3035,37 @@ el('c2').onclick=()=>{const G=new Map();for(const c of DI){const k=val(c,'design
 const viste={tc:'vc',tm:'vm',tp:'vp',tb:'vb',td:'vd',tl:'vl',tf:'vf',tg:'vg'},nomi_v={tc:'controllo',tl:'carichi',tm:'morsettiere',tp:'plc',tb:'parametri',td:'distinta',tf:'confronto',tg:'dati'};
 q('.schede button').forEach(b=>b.onclick=()=>{for(const k in viste)el(viste[k]).hidden=k!==b.id;q('.schede button').forEach(x=>x.setAttribute('aria-selected',x===b));history.replaceState(null,'',location.pathname+location.search+'#'+nomi_v[b.id]);const z=q('[data-ap]',el(viste[b.id]))[0];if(z)z.prepend(el('ap'))});
 el(Object.keys(nomi_v).find(k=>location.hash==='#'+nomi_v[k])||q('.schede button')[0].id).click();
+esito('es_tb','',D.quanti[1]===1?'1 simbolo':`${D.quanti[1]} simboli`,`${D.quanti[0]} pagine e ${D.quanti[2]} fili letti. Le posizioni sono pagina-riga-colonna, come nei rimandi di QET.`);
 tabella();cerca();
 disegna();conta();
 """
 
 
-CSS += """
-.marchio{display:flex;align-items:center;gap:10px;font-size:1.05rem;font-weight:600;margin:0 0 8px;color:inherit}.marchio img{width:36px;height:36px}.marchio+h1{margin-top:0}"""
-
-
-def icona():
-    """Icon of the program as an address to embed in the page ("" if the file is missing)."""
-    f = QUI / "immagini/icona.svg"
-    return "data:image/svg+xml;base64," + base64.b64encode(f.read_bytes()).decode() if f.exists() else ""
+def esito_carichi(c):
+    """Result box of the Motors and loads tab."""
+    n, manca = len(c.catena), sum(r[8] != "completa" for r in c.catena)
+    if not n:
+        return stile.esito("a", "motore", "Nessun motore trovato", "I motori non ci sono, ma qui sotto trovi gli altri carichi." if c.carichi else
+                           "Nello schema non c'è nessun simbolo di motore e nessun carico con la potenza scritta.")
+    t = "1 motore trovato" if n == 1 else "%d motori trovati" % n
+    if manca:
+        return stile.esito("a", "motore", t + ", %d da completare" % manca, "Guarda la colonna Manca qui sotto.")
+    return stile.esito("v", "ok", t + (", completo" if n == 1 else ", tutti completi"), "Protezione, comando e potenza ci sono per tutti.")
 
 
 def html_carichi(c):
     """Content of the Motors and loads tab, also used by the static report."""
     h = html.escape
-    o = ["<h2>Catena dei motori</h2><p>Una riga per motore, risalendo i fili fino alla prima protezione.</p><div class=largo><table><tr>" +
+    o = ["<div class=riq><h2>Catena dei motori</h2><p>Una riga per motore, risalendo i fili fino alla prima protezione.</p><div class=largo><table><tr>" +
          "".join("<th>" + t for t in ("Motore", "Dove", "Potenza", "Protezione", "Comando", "Inverter", "Morsetti", "Cavo", "Manca")) + "</tr>"]
     for r in c.catena:
-        o.append("<tr>" + "".join("<td%s>%s" % (" class=attenzione" if i == 8 and x != "completa" else "", h(x)) for i, x in enumerate(r)) + "</tr>")
-    o.append("</table></div>" + ("" if c.catena else "<p>Nessun motore trovato.</p>"))
-    o.append("<h2>Carico sulle fasi</h2>")
+        o.append("<tr>" + "".join("<td%s>%s" % ((" class=fatto" if x == "completa" else " class=attenzione") if i == 8 else "", h(x)) for i, x in enumerate(r)) + "</tr>")
+    o.append("</table></div></div>")
+    if not c.catena:        # an empty table would only hide the message of the result box
+        o = []
     if not c.carichi:
-        return "".join(o) + "<p>Nessun carico con la potenza scritta e l'alimentazione ricostruibile.</p>"
+        return "".join(o) + ("<div class=riq><h2>Carico sulle fasi</h2><p>Nessun carico con la potenza scritta e l'alimentazione ricostruibile.</p></div>" if c.catena else "")
+    o.append("<div class=riq><h2>Carico sulle fasi</h2>")
     m = max(c.fasi.values()) or 1
     o.append("<div class=fasi>" + "".join("<span>%s</span><i><b style='width:%.0f%%'></b></i><span>%.1f A</span>" % (k, v / m * 100, v) for k, v in c.fasi.items()) + "</div>")
     v = ["Potenza dei carichi letti: %.1f kW" % c.kw_totali, "corrente della fase più carica: %.1f A" % m, "squilibrio: %.0f%%" % c.squilibrio]
@@ -3074,41 +3081,55 @@ def html_carichi(c):
     if c.non_stimati:
         o.append("<p><b>Non compresi nel totale, perché manca la potenza:</b> %s.</p>" % h(", ".join("%s (%s, %s)" % x for x in c.non_stimati)))
     o.append("<p>Stesse regole del calcolatore quadri: cos φ %g, %g V trifase e bifase, %g V monofase; i motori trifase sotto %g kW contano il massimo della termica. "
-             "Tutto acceso insieme, senza spunti né contemporaneità. Da %g kW in su il rendimento non è considerato: la corrente reale è un po' più alta.</p>" % (
+             "Tutto acceso insieme, senza spunti né contemporaneità. Da %g kW in su il rendimento non è considerato: la corrente reale è un po' più alta.</p></div>" % (
                  REGOLE["cos_fi"], REGOLE["tensione_trifase"], REGOLE["tensione_monofase"], REGOLE["termica_sotto_kW"], REGOLE["termica_sotto_kW"]))
     return re.sub(r"(?<=\d)\.(?=\d)", ",", "".join(o)) if lingua.lingua() == "it" else "".join(o)
 
 
 CSS += """
 .due{display:grid;grid-template-columns:270px minmax(0,1fr);gap:20px;align-items:start}.due aside{position:sticky;top:8px}.due h2{margin:0 0 4px}#cv{max-height:55vh;overflow-y:auto;margin:8px 0}
-.voce{display:block;width:100%;text-align:left;padding:7px 10px;margin:0 0 5px;cursor:grab;overflow-wrap:anywhere}.voce[aria-pressed=true]{border-color:var(--i);outline:1px solid var(--i)}tr.sopra{outline:2px dashed var(--i);outline-offset:-2px}@media(max-width:800px){.due{grid-template-columns:minmax(0,1fr)}.due aside{position:static}}
-.fasi{display:grid;grid-template-columns:2rem minmax(0,1fr) 5rem;gap:6px 10px;align-items:center;max-width:560px;margin:8px 0 12px}.fasi i{background:color-mix(in srgb,var(--s) 18%,transparent);height:16px}.fasi b{display:block;height:100%;background:var(--i)}.fasi span:nth-child(3n){text-align:right;font-variant-numeric:tabular-nums}"""
+.voce{display:block;width:100%;text-align:left;padding:7px 10px;margin:0 0 5px;cursor:grab;overflow-wrap:anywhere}.voce[aria-pressed=true]{outline:2px solid var(--v)}tr.sopra{outline:2px dashed var(--i);outline-offset:-2px}@media(max-width:800px){.due{grid-template-columns:minmax(0,1fr)}.due aside{position:static}}
+.fasi{display:grid;grid-template-columns:2rem minmax(0,1fr) 5rem;gap:6px 10px;align-items:center;max-width:560px;margin:8px 0 12px}.fasi i{background:var(--c2);height:16px;border-radius:4px;overflow:hidden}.fasi b{display:block;height:100%;background:var(--i)}.fasi span:nth-child(3n){text-align:right;font-variant-numeric:tabular-nums}"""
 
 
-def rapporto(c, nome, gettone=None, mors=None, copia=""):
+def rapporto(c, nome, gettone=None, mors=None, copia=("", "", "")):
     """The whole HTML page. With gettone it is the interactive one (tabs, buttons, script), without it the static report saved next to the diagram."""
     h, conta = html.escape, collections.Counter(e[0] for e in c.esiti)
+    tutto = "%d pagine, %d simboli, %d fili controllati." % (len(c.pagine), len(c.simboli), len(c.fili))
     o = ["<!DOCTYPE html><html lang=it><meta charset=utf-8><meta name=viewport content='width=device-width'>" + lingua.script(bool(gettone)),
-         "<title>%s - %s</title>%s<style>%s</style><p class=marchio>%s%s <small translate=no>%s</small></p><h1 translate=no>%s</h1>" % (h(nome), NOME, "<link rel=icon href='%s'>" % icona() if icona() else "", CSS, "<img src='%s' alt=''>" % icona() if icona() else "", NOME, VERSIONE, h(nome)),
-         "<p>%d pagine, %d simboli, %d fili controllati. Le posizioni sono pagina-riga-colonna, come nei rimandi di QET.</p>" % (len(c.pagine), len(c.simboli), len(c.fili))]
-    o.append(copia)
+         "<title>%s - %s</title>%s<style>%s</style>" % (h(nome), NOME, "<link rel=icon href='%s'>" % stile.icona() if stile.icona() else "", CSS),
+         stile.testata(nome, copia[0] if gettone else tutto, copia[1], True), copia[2]]
+    if not gettone:
+        o.append("<p class=spi>Le posizioni sono pagina-riga-colonna, come nei rimandi di QET.</p>")
     o += ["<p class=attenzione>%s</p>" % h(n) for n in c.note]
+    n = len(c.proposte)
+    pronte = "" if not n or not gettone else "1 correzione è già pronta: se è giusta spuntala e premi Applica." if n == 1 else "%d correzioni sono già pronte: spunta quelle giuste e premi Applica." % n
+    e, a = conta[ERR], conta[ATT]
+    titolo = "1 errore da correggere" if e == 1 else "%d errori da correggere" % e if e else "Nessun errore, 1 punto da verificare" if a == 1 else "Nessun errore, %d punti da verificare" % a if a else "Nessun errore trovato"
+    riassunto = stile.esito("e" if e else "a" if a else "v", "errore" if e or a else "ok", titolo, pronte,
+                            ((e, "errori", "errore"), (a, "da verificare", "attenzione"), (conta[INFO], "informazioni", "info")))
+    if not gettone:
+        o.append(riassunto)
     # interactive page: tabs in a fixed order, Data last and Check just before it
     if gettone:
-        o.append("<div class=schede role=tablist><button role=tab id=tl aria-selected=true>Motori e carichi</button><button role=tab id=tp aria-selected=false>PLC</button><button role=tab id=tb aria-selected=false>Parametri</button><button role=tab id=tm aria-selected=false>Morsettiere</button><button role=tab id=td aria-selected=false>Distinta</button><button role=tab id=tf aria-selected=false>Confronto</button><button role=tab id=tc aria-selected=false>Controllo</button><button role=tab id=tg aria-selected=false>Dati</button></div>")
-        o.append(HTML_MORS.replace("__QUADRO__", html.escape(REGOLE["posizioni_quadro"]) or "niente") + HTML_PLC + HTML_BLOCCO + HTML_DIST + HTML_CONFRONTO + HTML_DATI + "<div id=vl hidden><p>Protezioni, comandi, cavi e correnti dei motori e carico sulle fasi, letti dallo schema. Qui si guarda soltanto.</p>" + html_carichi(c) + "</div><div id=vc>")
-        o.append("<p>Errori e punti da verificare trovati nello schema. Spunta le correzioni giuste, modifica il testo se serve e premi \"Applica\".</p><div class='att azioni' data-ap><button class=p id=ap>Applica</button>")
+        nu = lambda k, n, rosso="": "<span class='nu%s%s' id=n_%s>%d</span>" % (rosso if n else "", "" if n else " zero", k, n)
+        # the numbers of PLC and terminal strips are written by the page, which knows the unsaved changes
+        o.append("<div class=schede role=tablist>" + "".join("<button role=tab id=%s aria-selected=%s>%s%s</button>" % (k, "true" if k == "tl" else "false", t, x) for k, t, x in (
+            ("tl", "Motori e carichi", nu("tl", len(c.catena))), ("tp", "PLC", nu("tp", 0)), ("tb", "Parametri", ""), ("tm", "Morsettiere", nu("tm", 0)), ("td", "Distinta", ""),
+            ("tf", "Confronto", ""), ("tc", "Controllo", nu("tc", conta[ERR], " rosso")), ("tg", "Dati", ""))) + "</div>")
+        o.append(HTML_MORS.replace("__QUADRO__", html.escape(REGOLE["posizioni_quadro"]) or "niente") + HTML_PLC + HTML_BLOCCO + HTML_DIST + HTML_CONFRONTO + HTML_DATI + "<div id=vl hidden><p class=spi>Protezioni, comandi, cavi e correnti dei motori e carico sulle fasi, letti dallo schema. Qui si guarda soltanto.</p>" + esito_carichi(c) + html_carichi(c) + "</div><div id=vc>")
+        o.append("<p class=spi>Errori e punti da verificare trovati nello schema. Spunta le correzioni giuste, modifica il testo se serve e premi \"Applica\".</p>" + riassunto + "<div class='att azioni' data-ap><button class='p i i-ok' id=ap>Applica</button>")
         if REGOLE["sigle_standard"] or REGOLE["standard_ordine_pagine"]:
             o.append("<label><input type=checkbox%s onchange=\"location.href=location.pathname+(this.checked?'?standard=1':'')+'#controllo'\"> Controlla anche lo standard aziendale (sigle e ordine delle pagine)</label>" % (" checked" if c.con_standard else ""))
         o.append("</div>")
     # corrections: one table per group, each row with its own text box
     if gettone and c.proposte:
-        o.append("<section class=c><h2>Correzioni</h2>")
+        o.append("<section class=c><h2 class=tit>Correzioni</h2>")
         per = collections.OrderedDict()
         for p in c.proposte:
             per.setdefault(p["gruppo"], []).append(p)
         for g, v in per.items():
-            o.append("<h2>%s</h2>" % h(g))
+            o.append("<div class=riq><h2>%s</h2>" % h(g))
             if g == "Fusibili e termiche":
                 o.append("<p>Qui la taglia la scrivi tu. Cambia solo la scritta sullo schema: se il fusibile montato è sbagliato, va sostituito anche nel quadro.</p>")
             if sum(1 for p in v if p["dopo"]) > 1:
@@ -3119,10 +3140,10 @@ def rapporto(c, nome, gettone=None, mors=None, copia=""):
                     p["id"], h(g, True), h(p["prima"], True), " checked" if p["scelta"] else "", h(p["dove"]), h(p["cosa"]),
                     "<small>%s</small>" % h(p["nota"][:1].upper() + p["nota"][1:]) if p["nota"] else "",
                     " <button class='m diz'>È giusta</button>" if g == "Ortografia" else "", h(p["prima"].strip()) or "vuoto", h(p["dopo"], True)))
-            o.append("</table></div>")
+            o.append("</table></div></div>")
         o.append("</section>")
     # findings: grouped like the corrections, the most serious first
-    o.append("<h2>Segnalazioni</h2><fieldset>")
+    o.append("<h2 class=tit>Segnalazioni</h2><fieldset>")
     for g, t in ((ERR, "Errori"), (ATT, "Da verificare"), (INFO, "Informazioni")):
         o.append("<label class=%s><input type=checkbox checked onchange=\"document.body.classList.toggle('no-%s',!this.checked)\"> %s: %d</label>" % (g, g, t, conta[g]))
     o.append("</fieldset>")
@@ -3131,20 +3152,23 @@ def rapporto(c, nome, gettone=None, mors=None, copia=""):
         per.setdefault(e[1], []).append(e)
     for g, v in per.items():
         v.sort(key=lambda e: (ERR, ATT, INFO).index(e[0]))
-        o.append("<h2>%s</h2><table><tr><th>Livello<th>Dove<th>Cosa</tr>" % h(g))
+        o.append("<div class=riq><h2>%s</h2><table><tr><th>Livello<th>Dove<th>Cosa</tr>" % h(g))
         for grav, _, dove, cosa in v:
             o.append("<tr class=r-%s><td class='g %s'>%s<td class=d>%s<td>%s</tr>" % (grav, grav, {ERR: "Errore", ATT: "Verifica", INFO: "Info"}[grav], h(dove), h(cosa)))
-        o.append("</table>")
-    o.append("<h2>Riepilogo protezioni</h2><p>Confronto indicativo tra taglia, sezione dei fili (portate per posa B1, 40 °C, senza raggruppamento) e corrente stimata dai kW. "
+        o.append("</table></div>")
+    o.append("<div class=riq><h2>Riepilogo protezioni</h2><p>Confronto indicativo tra taglia, sezione dei fili (portate per posa B1, 40 °C, senza raggruppamento) e corrente stimata dai kW. "
              "Non verifica cortocircuito, spunto, curva, selettività completa né i limiti dati dai costruttori.</p>"
              "<div class=largo><table><tr><th>Sigla<th>Taglia<th>Fili a valle<th>Carico<th>Corrente<th>Esito<th>Dove</tr>")
     for r in getattr(c, "tabella", []):
         o.append("<tr>" + "".join("<td>" + h(x) for x in r) + "</tr>")
-    o.append("</table></div>")
+    o.append("</table></div></div>")
     if not gettone:
-        o.append(html_carichi(c))
+        o.append("<h2 class=tit>Motori e carichi</h2>" + esito_carichi(c) + html_carichi(c))
+    piede = "<p class=piede translate=no>%s %s</p>" % (NOME, VERSIONE)
+    if not gettone:
+        o.append(piede)
     if gettone:
-        o.append("</div><div class=barra><p id=msg role=status></p></div>")
+        o.append("</div>" + piede + "<div class=barra><p id=msg role=status></p></div>")
         o.append("<script>%s</script>" % (JS % json.dumps(gettone) + JS_MORS.replace("__DATI__", json.dumps(mors).replace("<", "\\u003c")) + JS_PLC + JS_BLOCCO + JS_CONFRONTO))
     return "\n".join(o)
 
@@ -3525,18 +3549,20 @@ def resta_campi(c, campi):
 
 
 def striscia(f):
-    """Strip at the top: which file is being worked on and how to go back."""
+    """For the bar at the top: (which file is being worked on, buttons to go back and to open QET, warning to show below)."""
     h = html.escape
     f, copia = coppia(f)
-    bak = copia.with_suffix(".bak").exists()
-    if copia.exists():
-        r = "Stai lavorando sulla copia <b>%s</b>: ogni modifica la aggiorna. L'originale <b>%s</b> resta com'era." % (h(copia.name), h(f.name))
+    c_e, avviso = copia.exists(), ""
+    if c_e:
+        r = "Copia <b translate=no title=\"%s\">%s</b><br>Se è aperta in QET, chiudila prima di modificare qui." % (h(str(copia), True), h(copia.name))
         if f.stat().st_mtime > copia.stat().st_mtime:
-            r += "<br><span class=attenzione>L'originale è stato salvato dopo la copia: per partire da quello nuovo premi \"Riparti dall'originale\".</span>"
-        r += "<br>Se la copia è aperta in QET: salvala e chiudila prima di modificare qui, poi riaprila."
+            avviso = "<p class=attenzione>L'originale è stato salvato dopo la copia: per partire da quello nuovo premi \"Riparti dall'originale\".</p>"
     else:
-        r = "Stai guardando l'originale <b>%s</b>. Alla prima modifica nasce la copia <b>%s</b>, poi si aggiorna sempre quella." % (h(f.name), h(copia.name))
-    return "<div class=copia><p>%s</p><p><button class=m id=cp_qet title='Chiude QET Toolkit e apre %s in QElectroTech'>Chiudi e apri in QET</button> %s%s</p></div>" % (r, h((copia if copia.exists() else f).name, True), "<button class=m id=cp_ann>Annulla ultima modifica</button> " if bak else "", "<button class=m id=cp_rip>Riparti dall'originale</button>" if copia.exists() else "")
+        r = "Originale <b translate=no>%s</b><br>Non viene mai toccato: la prima modifica crea una copia." % h(f.name)
+    b = "<button class='i i-annulla' id=cp_ann>Annulla ultima modifica</button>" if copia.with_suffix(".bak").exists() else ""
+    if c_e:
+        b += "<button class='via i i-riparti' id=cp_rip title='Toglie la copia con tutte le modifiche. Si recupera con Annulla ultima modifica.'>Riparti dall'originale</button>"
+    return r, b + "<button class='fine i i-apri' id=cp_qet title='Chiude QET Toolkit e apre %s in QElectroTech'>Chiudi e apri in QET</button>" % h((copia if c_e else f).name, True), avviso
 
 
 ALTRE = {}      # pages of the other programs started from here: {name: (address, [time of the last request])}
@@ -3566,11 +3592,11 @@ def in_uso(ultimo):
 
 PAGINA_AVVIO = """<!DOCTYPE html><html lang=it><meta charset=utf-8><meta name=viewport content='width=device-width'><title>QET Toolkit</title>__LINGUA__
 <link rel=icon href='__ICONA__'><style>__CSS__
-.avvio{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;margin:24px 0}.avvio button{font-size:1.125rem;padding:14px 20px;width:100%}</style>
-<p class=marchio><img src='__ICONA__' alt=''>QET Toolkit <small translate=no>__VERSIONE__</small></p><h1>Da dove vuoi partire?</h1>
-<div class=avvio><div><button class=p id=s>Apri uno schema</button><p>PLC, morsettiere, parametri, distinta, controllo. L'originale non viene modificato.</p></div>
-<div><button id=n>Nuovo progetto</button><p>Crea uno schema nuovo con la copertina già compilata.</p></div>
-<div><button id=k>Apri il catalogo</button><p>Cerca, modifica e aggiungi i codici dei materiali.</p></div></div><p id=m role=status></p>
+body{max-width:1000px}.avvio{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;margin:18px 0}.avvio .riq{margin:0;padding:22px}.avvio button{font-size:1.125rem;padding:14px 20px;width:100%}#m:not(:empty){background:var(--es);color:var(--t);border-radius:12px;padding:14px 20px}#m.errore{color:var(--e)}</style>
+__TESTATA__<h2 class=tit>Da dove vuoi partire?</h2>
+<div class=avvio><div class=riq><button class="p i i-schema" id=s>Apri uno schema</button><p>PLC, morsettiere, parametri, distinta, controllo. L'originale non viene modificato.</p></div>
+<div class=riq><button class="i i-piu" id=n>Nuovo progetto</button><p>Crea uno schema nuovo con la copertina già compilata.</p></div>
+<div class=riq><button class="i i-distinta" id=k>Apri il catalogo</button><p>Cerca, modifica e aggiungi i codici dei materiali.</p></div></div><p id=m role=status></p>
 <script>const el=i=>document.getElementById(i);el('n').onclick=()=>open('nuovo');el('k').onclick=()=>open('catalogo');
 el('s').onclick=async()=>{el('s').disabled=true;el('m').className='';el('m').textContent='Scegli il file nella finestra che si è aperta. Se non la vedi, è dietro al browser.';
  try{const r=await(await fetch('scegli',{method:'POST'})).json();if(r.url){el('m').textContent='Apro lo schema...';location.href=r.url;return}el('m').className=r.errore?'errore':'';el('m').textContent=r.errore||'Nessuno schema scelto.'}
@@ -3610,7 +3636,7 @@ def avvio(standard=False):
             nome = self.path.rsplit("/", 1)[1]
             if nome in ("nuovo", "catalogo"):
                 return vai_a(self, nome)
-            self._invia(PAGINA_AVVIO.replace("__CSS__", CSS).replace("__VERSIONE__", VERSIONE).replace("__ICONA__", icona()).replace("__LINGUA__", lingua.script(True)), "text/html")
+            self._invia(PAGINA_AVVIO.replace("__CSS__", CSS).replace("__TESTATA__", stile.testata(NOME, VERSIONE)).replace("__ICONA__", stile.icona()).replace("__LINGUA__", lingua.script(True)), "text/html")
 
         def do_POST(self):
             if not self._ok():
@@ -3682,7 +3708,7 @@ def servi(c, f, mostra=webbrowser.open):
         """Everything the script of the page needs, sent as JSON."""
         zero = c.morsettiere_iniziali()
         mors, campi = leggi_mors()
-        return dict(punti=c.punti, pos=c.posizioni(), zero=zero, m=c.morsettiere_iniziali(mors), senza=SENZA_NOME, dist=c.componenti(), dati=dati_pagina(), quadro=REGOLE["posizioni_quadro"], plc=plc_pagina(f), testi=dict(par=blocco.PARAMETRI, ora=blocco.attuali(c), colori=[T(x) for x in blocco.COLORI]), v=versione(c),
+        return dict(punti=c.punti, pos=c.posizioni(), zero=zero, m=c.morsettiere_iniziali(mors), senza=SENZA_NOME, dist=c.componenti(), quanti=[len(c.pagine), len(c.simboli), len(c.fili)], dati=dati_pagina(), quadro=REGOLE["posizioni_quadro"], plc=plc_pagina(f), testi=dict(par=blocco.PARAMETRI, ora=blocco.attuali(c), colori=[T(x) for x in blocco.COLORI]), v=versione(c),
                     campi=resta_campi(c, campi))
     stato = {"c": c}
 
@@ -3882,7 +3908,7 @@ def installa():
     print(T("Fatto: cerca \"QET Toolkit\" tra le applicazioni. Se sposti la cartella, ripeti questo comando."))
 
 
-VERSIONE = "1.0.0"      # also the name of the release on GitHub
+VERSIONE = "1.1.0"      # also the name of the release on GitHub
 AIUTO_IT = """Controllo e correzione di uno schema QElectroTech (.qet). Linux e Windows.
 
 Uso:   python3 controlla_qet.py schema.qet

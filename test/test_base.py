@@ -113,16 +113,16 @@ class Prove(unittest.TestCase):
             casi += [x[:1].upper() + x[1:] for x in casi]
             if " " in s.strip() and len(re.findall(r"[^\W\d_]{3,}", s)) > 1 and all(lingua.t(x) == x for x in casi):
                 manca.append("%s: %s" % (dove, s[:100]))
-        for f in ("controlla_qet.py", "blocco.py", "tabella_excel.py", "nuovo_progetto.py", "catalogo.py", "confronto.py"):
+        for f in ("controlla_qet.py", "blocco.py", "tabella_excel.py", "nuovo_progetto.py", "catalogo.py", "confronto.py", "stile.py"):
             for n in ast.walk(ast.parse((BASE / f).read_text(encoding="utf-8"))):
                 if not isinstance(n, ast.Call):
                     continue
                 nome = getattr(n.func, "attr", getattr(n.func, "id", ""))
-                if nome not in ("segna", "proponi", "ValueError", "T", "errore"):
+                if nome not in ("segna", "proponi", "ValueError", "T", "errore", "esito", "testata"):
                     continue
                 for a in n.args:
                     a = a.left if isinstance(a, ast.BinOp) and isinstance(a.op, ast.Mod) else a
-                    if isinstance(a, ast.Constant) and isinstance(a.value, str):
+                    if isinstance(a, ast.Constant) and isinstance(a.value, str) and not a.value.startswith("<"):
                         prova(a.value, "%s:%d" % (f, n.lineno))
 
         class Testi(html.parser.HTMLParser):
