@@ -36,11 +36,11 @@ The original project is never modified: changes go to a single copy, `<name>_con
 
 ## Usage
 
+There is only one program to start; everything is in its tabs and on the start page.
+
 ```
-python3 controlla_qet.py                                          # start page
-python3 controlla_qet.py esempi/nastro_di_prova.qet
-python3 genera_plc.py esempi/esempio_io.csv output.qet            # QET 0.200
-python3 genera_plc.py esempi/esempio_io.csv output.qet --stabile  # QET 0.100
+python3 controlla_qet.py                               # start page: open, new project, catalogue
+python3 controlla_qet.py esempi/nastro_di_prova.qet    # open a project directly
 ```
 
 On Windows, double-click `avvia_windows.bat` or drop the `.qet` file on it. The full instructions are in [LEGGIMI.txt](LEGGIMI.txt) (Italian).

@@ -100,9 +100,7 @@ PARAMETRI
 PAGINE PLC DA TABELLA
   Si fa dalla scheda PLC della pagina: "Inserisci nello schema" le mette in
   fondo alla copia di lavoro, "Crea file a parte"
-  scrive <nome>_plc.qet. Oppure da terminale, sempre in un file a parte:
-  python3 genera_plc.py esempi/esempio_io.csv uscita.qet            (QET 0.200)
-  python3 genera_plc.py esempi/esempio_io.csv uscita.qet --stabile  (QET 0.100)
+  scrive <nome>_plc.qet, per QET 0.100 o 0.200.
   Codice e Partenza servono solo nella prima riga di ogni modulo e tipo.
   Il Canale parte da 0; i canali non scritti diventano RISERVA.
   Morsettiera vuota = apparecchio interno. Comune vuoto = quello delle

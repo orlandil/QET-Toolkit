@@ -36,11 +36,11 @@ Lo schema originale non viene mai modificato: le modifiche finiscono in una sola
 
 ## Uso
 
+C'è un solo programma da avviare: tutto il resto è nelle sue schede e nella pagina di avvio.
+
 ```
-python3 controlla_qet.py                                          # pagina di avvio
-python3 controlla_qet.py esempi/nastro_di_prova.qet
-python3 genera_plc.py esempi/esempio_io.csv uscita.qet            # QET 0.200
-python3 genera_plc.py esempi/esempio_io.csv uscita.qet --stabile  # QET 0.100
+python3 controlla_qet.py                               # pagina di avvio: apri, nuovo progetto, catalogo
+python3 controlla_qet.py esempi/nastro_di_prova.qet    # apre subito uno schema
 ```
 
 Su Windows fai doppio clic su `avvia_windows.bat` o trascinaci sopra lo schema `.qet`. Le istruzioni complete sono in [LEGGIMI.txt](LEGGIMI.txt).
