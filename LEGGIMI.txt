@@ -13,8 +13,9 @@ WINDOWS
   Poi doppio clic su avvia_windows.bat, o trascinaci sopra lo schema .qet.
 
 COME FUNZIONA
-  1. Scegli lo schema (salvato in QET).
-  2. Nel browser si apre la pagina con correzioni e segnalazioni.
+  1. Nel browser si apre la pagina di avvio: "Apri uno schema" (salvato in
+     QET), "Nuovo progetto" con la copertina compilata, "Apri il catalogo".
+  2. Scelto lo schema, la pagina mostra le schede con strumenti e controlli.
   3. Nella scheda Controllo spunta le correzioni giuste e premi "Applica".
   4. Apri in QET la copia "<nome>_controllo.qet" e controllala.
   La copia e' una sola: ogni modifica la aggiorna. In alto nella pagina ci sono
@@ -31,6 +32,8 @@ MORSETTIERE
   morsetto nello schema. L'ordine invece vale solo per il disegno.
   Le pagine generate finiscono in fondo allo schema; quelle fatte a mano non
   vengono toccate. Rigenerandole, le vecchie pagine generate vengono sostituite.
+  "Tieni sopra la posizione" sceglie cosa sta sopra; "Usa sempre per tutti gli
+  schemi" compare se la scelta e' diversa da posizioni_quadro e la salva li'.
   Il lavoro resta salvato nel file "<nome>_lavoro.json".
 
 DISTINTA
@@ -40,6 +43,8 @@ DISTINTA
 
   Catalogo: file personale/catalogo.csv, con le colonne
   Codice;Descrizione;Produttore;Fornitore;Simbolo
+  Si modifica con "Apri il catalogo". Se non c'e' ancora, si vede quello di
+  esempio (esempi/catalogo_esempio.csv).
   Trascina una voce sul componente. "Simbolo" contiene parole separate da
   virgola (es. salvamotore): se non compaiono nel simbolo dello schema, il
   programma avvisa. Il catalogo si riempie anche con il pulsante "Aggiungi
@@ -70,6 +75,8 @@ DATI (scheda "Dati" della pagina)
   pagine             pagine escluse, ordine, campi richiesti in copertina
   sigle_standard     regole sulle sigle
   moduli_plc         pin e alimentazioni dei moduli PLC
+  In cima a ogni file le righe che iniziano con # spiegano a cosa serve e come
+  si compila ogni colonna; il programma le salta. Le vedi anche nella scheda.
   La scheda salva sempre in personale/, controlla i valori prima di scrivere e
   tiene la versione precedente come .bak.
   Le righe stella-triangolo dei motori sono solo un promemoria: dallo schema

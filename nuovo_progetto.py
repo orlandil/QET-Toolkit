@@ -87,7 +87,7 @@ def valori_iniziali():
     for f in (QUI / "dati" / "copertina.csv", QUI / "personale" / "copertina.csv"):
         if f.exists():
             with open(f, encoding="utf-8-sig", newline="") as h:
-                for r in csv.DictReader(h, delimiter=";"):
+                for r in csv.DictReader([x for x in h if not x.lstrip('" ').startswith("#")], delimiter=";"):
                     if r.get("Campo") in NOMI:
                         v[r["Campo"]] = r.get("Valore") or ""
     v.setdefault("data", time.strftime("%d/%m/%Y"))
@@ -278,7 +278,13 @@ setInterval(()=>fetch('/%s/vivo').catch(()=>{}),30000);
     return "".join(o)
 
 
-def servi(cartella):
+def cartella_documenti():
+    d = Path.home() / "Documenti"
+    return d if d.is_dir() else Path.home()
+
+
+def avvia(cartella):
+    """Accende il modulo. Restituisce (indirizzo, [ora dell'ultima richiesta])."""
     gettone, ultimo = secrets.token_urlsafe(16), [time.time()]
 
     class Pagina(http.server.BaseHTTPRequestHandler):
@@ -325,6 +331,11 @@ def servi(cartella):
     s = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Pagina)
     threading.Thread(target=s.serve_forever, daemon=True).start()
     url = "http://127.0.0.1:%d/%s/" % (s.server_port, gettone)
+    return url, ultimo
+
+
+def servi(cartella):
+    url, ultimo = avvia(cartella)
     print("Modulo del nuovo progetto:", url)
     print("Il programma si chiude da solo qualche minuto dopo che chiudi la pagina (oppure Ctrl+C).", flush=True)
     webbrowser.open(url)
@@ -348,8 +359,7 @@ def main(a):
             d[k] = v.replace("\\n", "\n")
         print("Creato:", crea(a[0], d))
         return
-    doc = Path.home() / "Documenti"
-    servi(doc if doc.is_dir() else Path.home())
+    servi(cartella_documenti())
 
 
 if __name__ == "__main__":

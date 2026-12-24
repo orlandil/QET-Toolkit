@@ -1,20 +1,25 @@
-﻿Voce;Valore;Spiegazione
-tensione_trifase;400;Volt tra le fasi, usati nel calcolo delle correnti
-tensione_monofase;230;Volt tra fase e neutro
-cos_fi;0,85;Fattore di potenza per stimare le correnti
-rendimento_alimentatori;0,9;Rendimento degli alimentatori 24 V
-termica_sotto_kW;1,5;I motori trifase sotto questa potenza contano il massimo della termica
-ampere_per_kW_trifase;2;Stima veloce della corrente di un motore trifase (regola pratica: circa 2 A per kW a 400 V)
-ampere_per_kW_monofase;6;Stima veloce della corrente di un motore monofase
-riserva_generale_percento;25;Riserva sul generale
-squilibrio_massimo_percento;10;Oltre questo squilibrio tra le fasi avvisa
-salto_massimo_tabella_motori;1,6;Se la potenza in tabella supera di tanto quella del motore, la riga non viene usata
-inverter_troppo_grande_rapporto;1,5;Avvisa se kW inverter / kW motore arriva a questo valore
-contatti_ausiliari_max;4;Contatti ausiliari per teleruttore oltre i quali avvisa
-taglie_commerciali;0,5 1 2 4 6 8 10 12 16 20 25 32 40 50 63 80 100 125 160 200 250 315 400 500 630;Taglie proposte, separate da spazio
-potenziali_comuni;+* -* PE GND 0V 24V*;"Fili che possono ripetersi ovunque senza rimando; * = qualunque seguito"
-plc_positivo;+24V;Potenziale scritto dove la tabella moduli PLC ha +
-plc_negativo;0V;Potenziale scritto dove la tabella moduli PLC ha -
-plc_comune_ingressi;+24V;Comune dei contatti in ingresso, se non indicato nella tabella I/O
-plc_comune_uscite;0V;Comune degli utilizzatori in uscita, se non indicato
-posizioni_quadro;Q*;"Posizioni dentro il quadro, senza il + e separate da spazio; tutte le altre sono campo. Q1 = solo Q1; Q* = tutte quelle che iniziano per Q"
+﻿# A cosa serve: i numeri e le abitudini usati nei calcoli, nei controlli e nelle pagine PLC. Si cambia solo la colonna Valore.
+# Voce: il nome dell'impostazione, fisso
+# Valore: il valore da usare. I decimali si scrivono con la virgola. Quando servono più valori si separano con uno spazio
+# Spiegazione: a cosa serve la voce, fissa
+# Nella cartella personale bastano le righe che cambi: le altre valgono come nel file di partenza.
+Voce;Valore;Spiegazione
+tensione_trifase;400;Volt tra le fasi, es. 400. Serve a calcolare le correnti nella scheda Motori e carichi
+tensione_monofase;230;Volt tra fase e neutro, es. 230. Serve per i carichi monofase
+cos_fi;0,85;Fattore di potenza, da 0 a 1, es. 0,85. Serve a passare dai kW agli ampere
+rendimento_alimentatori;0,9;Rendimento degli alimentatori 24 V, da 0 a 1, es. 0,9. Serve a stimare quanto assorbono dalla rete
+termica_sotto_kW;1,5;I motori trifase sotto questi kW contano nel carico il Max A della tabella Termiche, gli altri la corrente calcolata
+ampere_per_kW_trifase;2;Ampere per ogni kW di un motore trifase, stima veloce (circa 2 a 400 V). Usata per le protezioni quando manca la riga in tabella
+ampere_per_kW_monofase;6;Come sopra, per i carichi monofase
+riserva_generale_percento;25;Riserva in percento aggiunta alla corrente totale per proporre la taglia del generale, es. 25
+squilibrio_massimo_percento;10;Avvisa se una fase si scosta dalla media delle tre più di questo percento, es. 10
+salto_massimo_tabella_motori;1,6;Quanto può essere più grande la riga della tabella Termiche rispetto al motore, es. 1,6 = fino al 60% in più. Oltre, la riga non viene proposta
+inverter_troppo_grande_rapporto;1,5;Avvisa se i kW dell'inverter diviso i kW del motore arrivano a questo valore, es. 1,5
+contatti_ausiliari_max;4;Quanti contatti ausiliari può avere un teleruttore: oltre avvisa, es. 4
+taglie_commerciali;0,5 1 2 4 6 8 10 12 16 20 25 32 40 50 63 80 100 125 160 200 250 315 400 500 630;Le taglie di fusibili e interruttori che si possono proporre, in ampere, separate da uno spazio
+potenziali_comuni;+* -* PE GND 0V 24V*;I numeri di filo che si ripetono in tutto lo schema senza frecce di rimando, separati da uno spazio. * = qualunque seguito, es. +* vale per +1 e +24V
+plc_positivo;+24V;Pagine PLC: il numero di filo del positivo di alimentazione, dove la tabella Moduli PLC ha il segno +
+plc_negativo;0V;Pagine PLC: il numero di filo del negativo di alimentazione, dove la tabella Moduli PLC ha il segno -
+plc_comune_ingressi;+24V;Pagine PLC: il numero di filo che alimenta i contatti in ingresso, se lasci vuoto il Comune del canale
+plc_comune_uscite;0V;Pagine PLC: il numero di filo di ritorno degli utilizzatori in uscita, se lasci vuoto il Comune del canale
+posizioni_quadro;Q*;Morsettiere: le posizioni dentro il quadro, che stanno sopra quando la scelta è automatica e la morsettiera non ha una posizione. Senza il +, separate da uno spazio. Q1 = solo Q1, Q* = tutte quelle che iniziano per Q

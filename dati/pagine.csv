@@ -1,4 +1,9 @@
-﻿Tipo;Testo;Unita
+﻿# A cosa serve: spiega al programma che pagine sono, guardando il titolo della pagina nel cartiglio.
+# Tipo: esclusa = i simboli di quella pagina non vengono controllati (sigle, morsetti, protezioni, distinta). morsettiere = la pagina è il disegno di una morsettiera. copertina = campo che deve essere compilato sulla prima pagina. ordine = ordine delle pagine nel tuo standard: conta la posizione delle righe, dall'alto in basso, e si controlla solo con la casella "standard aziendale"
+# Testo: un pezzo del titolo della pagina, es. MORSETTIER trova sia morsettiera sia morsettiere. Più possibilità si separano con |, es. INPUT|INGRESSI. Con ^ davanti il titolo deve iniziare così, es. ^NOTE. Per copertina è la scritta sul foglio, es. Potenza installata
+# Unita: solo per copertina: l'unità scritta accanto al valore, es. kW. Per gli altri tipi resta vuota
+# La tua versione (cartella personale) sostituisce tutta la tabella: contiene anche le righe che non hai cambiato. Per riavere quella del programma usa "Torna ai valori di partenza".
+Tipo;Testo;Unita
 esclusa;MORSETTIER;
 esclusa;COPERTINA;
 esclusa;FOTO;

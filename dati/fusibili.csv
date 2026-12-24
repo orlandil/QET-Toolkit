@@ -1,4 +1,13 @@
-﻿Apparecchio;Tensione V;Valore;Unita;Fusibile A;Nota
+﻿# A cosa serve: dice quale fusibile mettere davanti a inverter, alimentatori e altri apparecchi. Il controllo confronta il valore con quello sullo schema quando la protezione alimenta un solo apparecchio.
+# Quale riga viene usata: quella con il Valore uguale o subito sopra quello scritto sull'apparecchio.
+# Apparecchio: inverter, alimentatore, oppure una parola che si trova nel nome o nelle scritte del simbolo, es. condizionatore
+# Tensione V: solo per gli alimentatori, la tensione di ingresso, es. 400. Per tutti gli altri lasciala vuota, altrimenti la riga non viene usata
+# Valore: la taglia dell'apparecchio, es. 1,5. Per gli alimentatori sono gli ampere in uscita a 24 V
+# Unita: l'unità del Valore: kW, W, VA oppure A. Inverter in kW, alimentatori in A
+# Fusibile A: il fusibile da montare, in ampere
+# Nota: per te, es. manuale e pagina da cui viene il valore
+# La tua versione (cartella personale) sostituisce tutta la tabella: contiene anche le righe che non hai cambiato. Per riavere quella del programma usa "Torna ai valori di partenza".
+Apparecchio;Tensione V;Valore;Unita;Fusibile A;Nota
 inverter;;0,37;kW;10;Danfoss VLT FC 302 Operating Guide, tab. 43 (380-500 V), fusibile gG consigliato
 inverter;;0,55;kW;10;
 inverter;;0,75;kW;10;

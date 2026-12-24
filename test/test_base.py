@@ -1,10 +1,13 @@
 """python3 -m unittest discover test   (nessuna libreria da installare)"""
 import csv
 import json
+import queue
 import re
 import sys
 import tempfile
+import threading
 import unittest
+import urllib.request
 import io
 import zipfile
 import xml.etree.ElementTree as ET
@@ -55,6 +58,77 @@ class Prove(unittest.TestCase):
         c = q.Controllo(BASE / "esempi/nastro_di_prova.qet")
         c.esegui()
         self.assertNotIn("Ortografia", {e[1] for e in c.esiti})
+
+    def test_spiegazioni_dati(self):
+        """Le righe # dei file dati: descrivono ogni colonna, si saltano leggendo (anche se riscritte da Excel) e restano salvando."""
+        for n, (_, col, *_r) in q.SCHEMI.items():
+            s = q.spiegazioni(n)
+            self.assertTrue(s["testo"], n)
+            self.assertEqual(set(col.split(";")), set(s["colonne"]), n)
+        prima = q.tabella("fusibili")
+        q.salva_tabella("fusibili", prima)
+        f = Path(self.tmp.name) / "fusibili.csv"
+        t = f.read_text(encoding="utf-8-sig")
+        self.assertTrue(t.startswith("# A cosa serve"))
+        self.assertEqual(q.tabella("fusibili"), prima)
+        f.write_text("\n".join('"%s";;;' % x.replace('"', '""') if x.startswith("#") else x for x in t.splitlines()), encoding="utf-8-sig")
+        self.assertEqual(q.leggi_tabella(f, "fusibili"), prima)
+
+    def test_posizione_quadro(self):
+        q.salva_tabella("impostazioni", [dict(x, Valore="7") for x in q.tabella("impostazioni") if x["Voce"] == "contatti_ausiliari_max"])
+        q.posizione_quadro("+Q5")
+        self.assertEqual(q.REGOLE["posizioni_quadro"], "Q5")
+        self.assertEqual({x["Voce"]: x["Valore"] for x in q.leggi_tabella(Path(self.tmp.name) / "impostazioni.csv", "impostazioni")},
+                         {"contatti_ausiliari_max": "7", "posizioni_quadro": "Q5"})
+        for p in ("", "+", "Q *", "Q;1"):
+            with self.assertRaises(ValueError):
+                q.posizione_quadro(p)
+
+    def test_catalogo_esempio(self):
+        """Senza un catalogo proprio la scheda Distinta e la pagina del catalogo mostrano quello di esempio; il controllo non lo usa."""
+        prima = q.archivio.FILE
+        q.archivio.FILE = Path(self.tmp.name) / "catalogo.csv"
+        try:
+            col, righe, data = q.archivio.leggi()
+            self.assertIsNone(data)
+            self.assertEqual(q.cerca_catalogo("")[1], len(righe))
+            self.assertGreater(len(righe), 5)
+            self.assertFalse(any(x[col.index("Fornitore")] for x in righe))
+            self.assertEqual(q.catalogo(), [])
+            q.aggiungi_catalogo([{"designation": "ABC1"}])
+            self.assertEqual([v["designation"] for v in q.catalogo(True)], ["ABC1"])
+            self.assertEqual(len(q.archivio.leggi()[1]), 1)
+        finally:
+            q.archivio.FILE = prima
+
+    def test_pagina_di_avvio(self):
+        """Senza schema: pagina con i tre pulsanti; scelto il file, la stessa pagina riceve l'indirizzo dello schema."""
+        f = Path(self.tmp.name) / "s.qet"
+        f.write_bytes((BASE / "esempi/nastro_di_prova.qet").read_bytes())
+        aperti, scelte = queue.Queue(), ["", str(Path(self.tmp.name) / "manca.qet"), str(f)]
+        vere = q.webbrowser.open, q.scegli, q.in_uso
+        q.webbrowser.open, q.scegli = aperti.put, lambda: scelte.pop(0)
+        fine = threading.Event()
+        q.in_uso = lambda u: not fine.is_set()
+        t = threading.Thread(target=q.avvio, daemon=True)
+        try:
+            t.start()
+            url = aperti.get(timeout=10)
+            leggi = lambda u, d=None: urllib.request.urlopen(u, d, timeout=30).read().decode("utf-8")
+            self.assertIn("Nuovo progetto", leggi(url))
+            self.assertIn("Crea il progetto", leggi(url + "nuovo"))
+            self.assertIn("Archivio materiali", leggi(url + "catalogo"))
+            self.assertEqual(json.loads(leggi(url + "scegli", b"")), {})
+            self.assertIn("errore", json.loads(leggi(url + "scegli", b"")))
+            schema = json.loads(leggi(url + "scegli", b""))["url"]
+            self.assertIn("Morsettiere", leggi(schema))
+            self.assertIn("Archivio materiali", leggi(schema + "catalogo"))
+            self.assertIn("errore", json.loads(leggi(url + "scegli", b"")))
+        finally:
+            fine.set()
+            t.join(10)
+            q.webbrowser.open, q.scegli, q.in_uso = vere
+            q.ALTRE.clear()
 
     def test_valore_sbagliato_non_salvato(self):
         v = q.tabella("fusibili")

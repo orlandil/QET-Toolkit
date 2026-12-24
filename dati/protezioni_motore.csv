@@ -1,4 +1,13 @@
-﻿kW;Min A;Max A;Avviamento;Scritta vicina;Nota
+﻿# A cosa serve: dice quale campo di taratura deve avere il salvamotore o la termica di ogni motore. Il controllo legge i kW scritti vicino al motore, cerca la riga giusta e segnala se la taratura sullo schema è diversa di oltre il 10%.
+# Quale riga viene usata: quella con i kW uguali o subito sopra quelli del motore. Se la riga più vicina è troppo più grande non propone niente (vedi salto_massimo_tabella_motori nelle Impostazioni).
+# kW: potenza del motore. Una riga per ogni potenza, es. 0,75
+# Min A: inizio del campo di taratura, es. 1,8
+# Max A: fine del campo di taratura, es. 2,5. Per i motori piccoli è anche la corrente contata nel carico sulle fasi
+# Avviamento: diretto oppure stella-triangolo. Le righe stella-triangolo sono solo un promemoria: dallo schema non si riconosce l'avviamento, quindi non vengono proposte
+# Scritta vicina: di solito vuota. Se la compili, es. VIBRATOR, la riga vale solo per i motori che hanno quella scritta accanto sullo schema
+# Nota: per te, es. da quale catalogo viene il valore
+# La tua versione (cartella personale) sostituisce tutta la tabella: contiene anche le righe che non hai cambiato. Per riavere quella del programma usa "Torna ai valori di partenza".
+kW;Min A;Max A;Avviamento;Scritta vicina;Nota
 0,06;0,16;0,25;diretto;;Catalogo Schneider TeSys (avviatori LG7/GV2ME, 400 V AC-3): verificare
 0,09;0,25;0,4;diretto;;
 0,18;0,4;0,63;diretto;;

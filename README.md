@@ -1,66 +1,68 @@
-<img src="immagini/icona.svg" width="96" alt="">
+<p align="center"><img src="immagini/icona.svg" width="96" alt="QET Toolkit"></p>
 
 # QET Toolkit
 
-*Tools for QElectroTech. Unofficial project, not affiliated with the QElectroTech team.*  
-Strumenti per QElectroTech. Progetto non ufficiale. Prima si chiamava ControllaQET.
+🇬🇧 English · 🇮🇹 [Italiano](README.it.md)
 
-Strumenti per gli schemi [QElectroTech](https://qelectrotech.org) (`.qet`): pagine PLC, morsettiere, parametri anche con Excel, distinta, motori e carichi, controllo e correzione. Funziona su Linux e Windows, in locale, senza connessione. Serve solo Python 3.8 o successivo.
+Local tools for [QElectroTech](https://qelectrotech.org) projects (`.qet`): PLC pages, terminal strips, bulk editing (also through Excel), BOM data, motors and loads, checks and fixes. It runs on Linux and Windows, on your own computer, without a connection. All it needs is Python 3.8 or later.
 
-*Local tools for QElectroTech projects: PLC pages from an I/O table, terminal strips, bulk editing (also through Excel), BOM data, motors and loads, checks and fixes. The interface is in Italian for now.*
+The interface, the full instructions and the data tables are in Italian for now. The project was previously called ControllaQET.
 
-> **In sviluppo.** I controlli sono indicativi e non sostituiscono il progettista, i manuali e le norme. Progetto indipendente, non fa parte di QElectroTech.
+> **Work in progress.** The checks are indicative and do not replace the designer, the manuals or the standards. This is an independent, unofficial project, not affiliated with the QElectroTech team.
 
-## Progetto aperto, cerca chi lo segua
+## Open project, looking for maintainers
 
-Chi lo ha creato non ha tempo di gestirlo da solo. Correzioni e miglioramenti sono benvenuti con una *pull request*; per un errore basta una *issue*. Se vuoi occuparti del progetto con continuità, scrivilo in una *issue*: si può diventare collaboratori.
+The author does not have time to manage it alone. Fixes and improvements are welcome as pull requests; for a bug, an issue is enough. English and Italian are both fine. If you would like to look after the project over time, say so in an issue: you can become a collaborator.
 
-*This project is open and looking for maintainers. The author does not have time to manage it alone. Pull requests and issues are welcome, in English or Italian. If you would like to help maintain it, open an issue.*
+Before proposing a change, run the tests: `python3 -m unittest discover -s test`. For PLC module pins, give the manual and the page.
 
-Prima di proporre una modifica lancia le prove: `python3 -m unittest discover -s test`. Per i pin dei moduli PLC indica manuale e pagina.
+## What it does
 
-## Cosa fa
+The page opens in your browser, with one tab per job:
 
-- Sigle, rimandi, fili, morsettiere e indirizzi PLC.
-- Fusibili e termiche rispetto a fili, carico e tabelle.
-- Catena dei motori e carico sulle fasi.
-- Ordine e disegno delle morsettiere, singole e doppie.
-- Dati per la distinta, con un catalogo proprio.
-- Ortografia e termini non uniformi.
-- Modifica in blocco di fili, dati dei componenti, cartiglio e testi, su tutto lo schema o su una parte; oppure uno per uno, esportando una tabella Excel e rileggendola.
-- Pagine PLC da una tabella I/O, compilata nella scheda PLC, con una tabella Excel o da file CSV (`genera_plc.py`): in una copia dello schema o in un file a parte.
-- Nuovo progetto con la copertina compilata da un modulo (`nuovo_progetto.py`); la potenza e la corrente le completa il controllo.
+| Tab | What it is for |
+|---|---|
+| **Motori e carichi** (motors and loads) | The chain of each motor (protection, control, inverter, terminals, cable) and the load on each phase |
+| **PLC** | PLC pages from an I/O table, filled in on the page or in Excel, added to a copy of the project or written to a separate file |
+| **Parametri** (parameters) | Bulk changes to wires, component data, title blocks and texts, on the whole project or part of it; or one by one, by exporting an Excel table and importing it back |
+| **Morsettiere** (terminal strips) | Order and drawing of terminal strips, single and double |
+| **Distinta** (BOM) | Data for the QElectroTech bill of materials, with your own catalogue |
+| **Controllo** (checks) | Labels, cross-references, wires, terminals and PLC addresses; fuses and overload relays against wires, load and tables; spelling and inconsistent terms |
+| **Dati** (data) | The tables and rules used by the program |
 
-Lo schema originale non viene mai modificato: le modifiche finiscono in una sola copia, `<nome>_controllo.qet`, con annullamento dell'ultima.
+Started without a file, the program shows three buttons: open a project, create a new one with the cover page already filled in, or open the materials catalogue. Until you have your own catalogue you see a small sample one.
 
-## Uso
+The original project is never modified: changes go to a single copy, `<name>_controllo.qet`, and the last one can be undone.
+
+## Usage
 
 ```
+python3 controlla_qet.py                                          # start page
 python3 controlla_qet.py esempi/nastro_di_prova.qet
-python3 genera_plc.py esempi/esempio_io.csv uscita.qet            # QET 0.200
-python3 genera_plc.py esempi/esempio_io.csv uscita.qet --stabile  # QET 0.100
+python3 genera_plc.py esempi/esempio_io.csv output.qet            # QET 0.200
+python3 genera_plc.py esempi/esempio_io.csv output.qet --stabile  # QET 0.100
 ```
 
-Le istruzioni complete sono in [LEGGIMI.txt](LEGGIMI.txt).
+On Windows, double-click `avvia_windows.bat` or drop the `.qet` file on it. The full instructions are in [LEGGIMI.txt](LEGGIMI.txt) (Italian).
 
-## Dati modificabili
+## Editable data
 
-Tabelle e regole sono file CSV nella cartella `dati/`. Si cambiano dalla scheda "Dati" della pagina: le modifiche vanno in `personale/`, che ha la precedenza e resta fuori da git.
+Tables and rules are CSV files in the `dati/` folder. The lines starting with `#` at the top of each file explain what it is for and how to fill in each column. You can edit them from the "Dati" tab: your changes go to `personale/`, which takes precedence and stays out of git.
 
-I valori in `dati/` sono punti di partenza da verificare. Nei moduli PLC la colonna "Fonte pin" dice da dove arrivano i pin e quali sono da controllare.
+The values in `dati/` are starting points to be verified. For PLC modules, the "Fonte pin" column says where the pins come from and which ones still need checking.
 
-## Stato delle prove
+## Test status
 
-- Provato su Linux con QET 0.9, con la stabile 0.100 e con la versione di sviluppo 0.200.1.
-- Non ancora provato su Windows.
+- Tested on Linux with QET 0.9, with the stable 0.100 and with the development version 0.200.1.
+- Not yet tested on Windows.
 
-## Sviluppo con IA
+## Developed with AI
 
-Il codice è stato scritto con l'aiuto di Claude (Anthropic), su indicazioni e prove di chi mantiene il progetto. Nelle segnalazioni usa schemi inventati, mai quelli di clienti.
+The code was written with the help of Claude (Anthropic), following the directions and tests of the project's maintainer. When reporting a problem, use made-up projects, never your customers'.
 
-## Licenze
+## Licences
 
-- Codice e tabelle: GNU GPL versione 2 o successive ([LICENSE](LICENSE)).
-- `dizionario_it_en.txt.gz`: derivato da Italian Writing Aids (GNU GPL 3, A. Pescetti e altri), SCOWL/Hunspell e pyspellchecker (MIT). Vale la GPL 3 ([testo](licenze/GPL-3.0.txt)), quindi il pacchetto completo di dizionario si distribuisce con la GPL 3. Il programma funziona anche senza.
-- Frecce di rimando nelle pagine PLC: simboli della raccolta di QElectroTech ([licenza dei simboli](https://qelectrotech.org/wiki/doc/elements_license)).
-- Pin dei moduli Omron NX: presi da [qet-io-builder](https://github.com/fa-yoshinobu/qet-io-builder) (MIT, [testo](licenze/qet-io-builder-MIT.txt)).
+- Code and tables: GNU GPL version 2 or later ([LICENSE](LICENSE)).
+- `dizionario_it_en.txt.gz`: derived from Italian Writing Aids (GNU GPL 3, A. Pescetti and others), SCOWL/Hunspell and pyspellchecker (MIT). The GPL 3 applies ([text](licenze/GPL-3.0.txt)), so the full package including the dictionary is distributed under the GPL 3. The program also works without it.
+- Cross-reference arrows in the PLC pages: symbols from the QElectroTech collection ([symbol licence](https://qelectrotech.org/wiki/doc/elements_license)).
+- Omron NX module pins: taken from [qet-io-builder](https://github.com/fa-yoshinobu/qet-io-builder) (MIT, [text](licenze/qet-io-builder-MIT.txt)).

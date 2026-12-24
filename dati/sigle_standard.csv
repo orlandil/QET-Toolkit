@@ -1,1 +1,8 @@
-﻿Simbolo contiene;Morsetti minimi;Regola;Sigla;Descrizione
+﻿# A cosa serve: le regole del tuo standard per le sigle, es. le sonde di temperatura si siglano BT. Si controllano solo con la casella "standard aziendale" nella scheda Controllo. Se la tabella è vuota non si controlla niente.
+# Simbolo contiene: un pezzo del nome del simbolo nella libreria di QET, cartella compresa, es. temperature. Più possibilità si separano con |
+# Morsetti minimi: vale solo per i simboli con almeno questi morsetti, es. 8. Vuoto = tutti
+# Regola: inizia con oppure contiene: come deve essere la sigla
+# Sigla: le lettere richieste, es. BT
+# Descrizione: la frase che leggi nella segnalazione, es. le sonde di temperatura si siglano BT
+# La tua versione (cartella personale) sostituisce tutta la tabella: contiene anche le righe che non hai cambiato. Per riavere quella del programma usa "Torna ai valori di partenza".
+Simbolo contiene;Morsetti minimi;Regola;Sigla;Descrizione

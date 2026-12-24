@@ -23,16 +23,18 @@ from pathlib import Path
 QUI = Path(__file__).resolve().parent
 PERSONALE = QUI / "personale"
 FILE = PERSONALE / "catalogo.csv"
+ESEMPIO = QUI / "esempi" / "catalogo_esempio.csv"
 BACKUP = PERSONALE / "backup_catalogo"
 COLONNE_BASE = ["Codice", "Descrizione", "Produttore", "Fornitore", "Simbolo"]
 TIENI_BACKUP = 30
 
 
 def leggi():
-    """(colonne, righe, data del file). Se il catalogo non c'è ancora, parte vuoto con le colonne di base."""
-    if not FILE.exists():
+    """(colonne, righe, data del file). Se il catalogo non c'è ancora, mostra quello di esempio: salvando nasce il tuo."""
+    f = FILE if FILE.exists() else ESEMPIO
+    if not f.exists():
         return list(COLONNE_BASE), [], None
-    dati = FILE.read_bytes()
+    dati, data = f.read_bytes(), str(f.stat().st_mtime_ns) if f == FILE else None     # testo: per il JavaScript il numero sarebbe troppo grande
     try:
         t = dati.decode("utf-8-sig")
     except UnicodeDecodeError:
@@ -40,10 +42,10 @@ def leggi():
     prima = t.split("\n", 1)[0]
     r = list(csv.reader(t.splitlines(), delimiter=max(";,\t", key=prima.count)))
     if not r:
-        return list(COLONNE_BASE), [], str(FILE.stat().st_mtime_ns)
+        return list(COLONNE_BASE), [], data
     col = [c.strip() for c in r[0]]
     righe = [(x + [""] * len(col))[:len(col)] for x in r[1:] if any(c.strip() for c in x)]
-    return col, righe, str(FILE.stat().st_mtime_ns)     # testo: per il JavaScript il numero sarebbe troppo grande
+    return col, righe, data
 
 
 def scrivi(col, righe, data_letta):
@@ -305,7 +307,8 @@ carica().catch(e => stato("Non riesco a leggere il catalogo: " + e.message, true
 """
 
 
-def servi():
+def avvia():
+    """Accende la pagina. Restituisce (indirizzo, [ora dell'ultima richiesta])."""
     gettone, ultimo = secrets.token_urlsafe(16), [time.time()]
 
     class Pagina(http.server.BaseHTTPRequestHandler):
@@ -356,6 +359,11 @@ def servi():
     s = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Pagina)
     threading.Thread(target=s.serve_forever, daemon=True).start()
     url = "http://127.0.0.1:%d/%s/" % (s.server_port, gettone)
+    return url, ultimo
+
+
+def servi():
+    url, ultimo = avvia()
     print("Archivio materiali:", url)
     print("Il programma si chiude da solo qualche minuto dopo che chiudi la pagina (oppure Ctrl+C).", flush=True)
     webbrowser.open(url)

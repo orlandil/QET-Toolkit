@@ -4,7 +4,7 @@
 """Controllo e correzione di uno schema QElectroTech (.qet). Linux e Windows.
 
 Uso:   python3 controlla_qet.py schema.qet
-       python3 controlla_qet.py                      (apre la finestra per scegliere il file)
+       python3 controlla_qet.py                      (pagina di avvio: apri uno schema, nuovo progetto, catalogo)
        python3 controlla_qet.py schema.qet --rapporto (solo rapporto, senza correzioni)
 
 Lo schema originale non viene MAI modificato: le correzioni scelte finiscono in una
@@ -25,6 +25,7 @@ import io
 import json
 import math
 import os
+import queue
 import re
 import secrets
 import shutil
@@ -38,7 +39,9 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import blocco
+import catalogo as archivio
 import genera_plc
+import nuovo_progetto
 import tabella_excel
 
 # ---------------- DATI MODIFICABILI ----------------
@@ -60,6 +63,7 @@ SCHEMI = {
     "sigle_standard": ("Sigle standard", "Simbolo contiene;Morsetti minimi;Regola;Sigla;Descrizione", {"Simbolo contiene": "t", "Morsetti minimi": "n?", "Regola": ["inizia con", "contiene"], "Sigla": "t"}),
     "moduli_plc": ("Moduli PLC", "Codice;Marca;Descrizione;Tipo;Canali;Pin;Passo;Alimentazioni;Fonte pin", {"Codice": "t", "Tipo": ["DI", "DO", "AI", "AO"], "Canali": "n", "Pin": "t", "Passo": "n?"}),
 }
+NOTA_CSV = re.compile(r'\s*"?#')          # righe di spiegazione nei file CSV: il programma le salta
 A_RIGHE = ("impostazioni", "controlli")     # qui il file personale può contenere solo le righe cambiate
 REGOLE = {}
 POTENZIALI_COMUNI = TITOLO_MORSETTIERE = TITOLI_ESCLUSI = None      # calcolati da carica_regole
@@ -103,10 +107,10 @@ def numero(t):
     return float(str(t).strip().replace(",", "."))
 
 
-def controlla_righe(nome, righe):
-    """Lista degli errori trovati nelle righe di una tabella."""
+def controlla_righe(nome, righe, inizio=2):
+    """Lista degli errori trovati nelle righe di una tabella. inizio: numero della prima riga di dati nel file."""
     err, chiavi = [], set()
-    for n, x in enumerate(righe, 2):
+    for n, x in enumerate(righe, inizio):
         for col, tipo in SCHEMI[nome][2].items():
             v = x.get(col, "")
             if isinstance(tipo, list):
@@ -138,19 +142,36 @@ def controlla_righe(nome, righe):
     return err
 
 
+def spiegazioni(nome):
+    """Righe # in testa a dati/<nome>.csv: {"testo": [frasi], "colonne": {colonna: come si compila}}. Le mostra anche la scheda Dati."""
+    r = {"testo": [], "colonne": {}}
+    for x in (DATI / (nome + ".csv")).read_text(encoding="utf-8-sig").splitlines():
+        if NOTA_CSV.match(x):
+            x = x.strip().strip('";,').lstrip("# ").strip()
+            k, _, v = x.partition(": ")
+            if k in SCHEMI[nome][1].split(";"):
+                r["colonne"][k] = v
+            elif x:
+                r["testo"].append(x)
+    return r
+
+
 def leggi_tabella(f, nome):
     dati = f.read_bytes()
     try:
         t = dati.decode("utf-8-sig")
     except UnicodeDecodeError:
         t = dati.decode("cp1252", "replace")
-    prima = t.split("\n", 1)[0]
-    righe = [r for r in csv.reader(t.splitlines(), delimiter=max(";,\t", key=prima.count)) if any(x.strip() for x in r)]
+    linee = t.splitlines()
+    note = sum(1 for x in linee if NOTA_CSV.match(x))
+    linee = [x for x in linee if not NOTA_CSV.match(x)] or [""]
+    prima = linee[0]
+    righe = [r for r in csv.reader(linee, delimiter=max(";,\t", key=prima.count)) if any(x.strip() for x in r)]
     testa, voluta = [x.strip() for x in righe[0]] if righe else [], SCHEMI[nome][1].split(";")
     if testa[:len(voluta)] != voluta:
         raise ValueError("la prima riga deve essere %s" % ";".join(voluta))
     v = [dict(zip(voluta, [x.strip() for x in r] + [""] * len(voluta))) for r in righe[1:]]
-    err = controlla_righe(nome, v)
+    err = controlla_righe(nome, v, 2 + note)
     if err:
         raise ValueError("; ".join(err[:5]))
     return v
@@ -173,7 +194,7 @@ def tabella(nome, solo_generica=False):
     strane = set(mie) - {x[k] for x in g}
     if strane:
         raise ValueError("%s/%s: voce sconosciuta: %s" % (f.parent.name, f.name, ", ".join(sorted(strane))))
-    return [dict(x, **{c: v for c, v in mie.get(x[k], {}).items() if v}) for x in g]
+    return [dict(x, **{c: v for c, v in mie.get(x[k], {}).items() if v and c != "Spiegazione"}) for x in g]
 
 
 def salva_tabella(nome, righe):
@@ -192,6 +213,7 @@ def salva_tabella(nome, righe):
         vecchio = f.read_bytes()
         f.with_suffix(".bak").write_bytes(vecchio)
     with open(f, "w", encoding="utf-8-sig", newline="") as d:
+        d.writelines(x + "\r\n" for x in (DATI / (nome + ".csv")).read_text(encoding="utf-8-sig").splitlines() if NOTA_CSV.match(x))
         w = csv.writer(d, delimiter=";")
         w.writerow(col)
         w.writerows([x[c] for c in col] for x in righe)
@@ -204,6 +226,17 @@ def salva_tabella(nome, righe):
             f.write_bytes(vecchio)
         carica_regole()
         raise
+
+
+def posizione_quadro(p):
+    """Dalla scheda Morsettiere: la posizione scelta diventa quella del quadro per tutti gli schemi. Cambia solo quella voce."""
+    p = str(p).strip().lstrip("+")
+    if not p or re.search(r"[\s*;]", p):
+        raise ValueError("posizione non valida")
+    f = PERSONALE / "impostazioni.csv"
+    v = [x for x in (leggi_tabella(f, "impostazioni") if f.exists() else []) if x["Voce"] != "posizioni_quadro"]
+    salva_tabella("impostazioni", v + [dict(next(x for x in tabella("impostazioni", True) if x["Voce"] == "posizioni_quadro"), Valore=p)])
+    return "D'ora in poi +%s sta sopra in tutti gli schemi, quando la scelta è automatica e la morsettiera non ha una sua posizione." % p
 
 
 def ripristina_tabella(nome):
@@ -265,11 +298,13 @@ def file_personale(nome):
 CATALOGO = {"quando": None, "voci": []}
 
 
-def catalogo():
-    """Voci di personale/catalogo.csv: codice, descrizione, produttore, fornitore, simbolo."""
+def catalogo(esempio=False):
+    """Voci di personale/catalogo.csv: codice, descrizione, produttore, fornitore, simbolo. esempio: se non c'è, usa il catalogo di esempio."""
     f = file_personale("catalogo.csv")
+    if esempio and not f.exists():
+        f = archivio.ESEMPIO
     try:
-        quando = f.stat().st_mtime_ns
+        quando = (str(f), f.stat().st_mtime_ns)
     except OSError:
         CATALOGO.update(quando=None, voci=[])
         return []
@@ -298,7 +333,7 @@ def catalogo():
 def cerca_catalogo(t, quanti=40):
     parole = t.lower().split()
     r, n = [], 0
-    for v in catalogo():
+    for v in catalogo(True):
         testo = " ".join(v.values()).lower()
         if all(p in testo for p in parole):
             n += 1
@@ -2425,13 +2460,14 @@ CSS += """
 .nomi{align-items:center;border-top:1px solid var(--b);padding-top:12px;margin:8px 0 12px}.nomi::before{content:attr(aria-label)":";color:var(--s);font-size:.9rem;margin-right:4px}
 .nomi button.m{border-color:transparent;border-radius:999px;padding:6px 13px;font-size:.9rem;background:color-mix(in srgb,var(--s) 13%,transparent)}
 .nomi button.m[aria-pressed=true]{border-color:var(--i);background:color-mix(in srgb,var(--i) 14%,transparent)}
-.barra:has(#msg:empty){display:none}"""
+.barra:has(#msg:empty){display:none}
+#gde dl{display:grid;grid-template-columns:max-content 1fr;gap:5px 16px;margin:10px 0}#gde dt{font-weight:600}#gde dd{margin:0;color:var(--s)}#gt th[title]:not([title=""]){cursor:help}"""
 
 HTML_MORS = """<div id=vm hidden>
 <p>Metti in ordine i morsetti, poi inserisci il disegno in fondo alla copia dello schema. Se l'avevi già inserito da qui viene sostituito; le morsettiere disegnate a mano restano.</p>
 <div class="att azioni"><button class=p id=mi1>Inserisci</button><button class=p id=mit>Inserisci tutte le morsettiere</button><button id=mis hidden>Applica solo i fili spostati</button><button id=ved aria-expanded=false>Vedi disegno</button></div>
 <div class=nomi id=nomi role=group aria-label="Morsettiere"></div><p id=rie></p><p id=mpo></p>
-<div class=att><label>Tieni sopra la posizione <select id=sop></select></label><button class=m id=sopt>Usa per tutte le morsettiere</button></div>
+<div class=att><label>Tieni sopra la posizione <select id=sop></select></label><button class=m id=sopt>Usa per tutte le morsettiere</button><button class=m id=sopq hidden>Usa sempre per tutti gli schemi</button></div>
 <div class=att><label>Ordina <select id=ord><option value="">scegli...</option><option value=n>per numero di filo</option><option value=p>per pagina dello schema</option><option value=u>per posizione e utenza</option></select></label>
 <label>Tipo di morsetti <select id=dop><option value="">scegli...</option><option value=1>tutti singoli</option><option value=2>tutti doppi (due piani)</option></select></label><button class=m id=ann>Annulla</button><label><input type=checkbox id=rif> Riferimento di pagina</label></div>
 <details><summary>Come si sposta a mano, scorte, stampa</summary>
@@ -2446,7 +2482,7 @@ HTML_MORS = """<div id=vm hidden>
 
 HTML_DIST = """<div id=vd hidden>
 <p>Compila i dati dei componenti, poi premi "Applica": finiscono nella copia dello schema. In QET la tabella si crea dal menu Progetto, "Aggiungi una nomenclatura".</p>
-<div class="att azioni" data-ap><button id=c1>Scarica elenco CSV</button><button id=c2>Scarica distinta raggruppata CSV</button></div>
+<div class="att azioni" data-ap><button id=c1>Scarica elenco CSV</button><button id=c2>Scarica distinta raggruppata CSV</button><button id=c3>Apri il catalogo</button></div>
 <div class=att><label>Cerca <input type=text id=ce style="width:12rem"></label><label><input type=checkbox id=sm> Solo quelli senza codice</label></div>
 <p id=rd></p><div class=due><aside><h2>Catalogo</h2><p id=cn></p><input type=text id=cq placeholder="Cerca codice, marca, descrizione" aria-label="Cerca nel catalogo"><div id=cv></div>
 <p><button class=m id=ca>Aggiungi al catalogo i codici compilati</button></p></aside><div class=largo><table id=tdi></table></div></div></div>"""
@@ -2458,6 +2494,7 @@ HTML_DATI = """<div id=vg hidden>
 <p>Tabelle e regole usate dal programma. Le modifiche finiscono nella cartella <b>personale</b> e valgono per tutti gli schemi; i valori di partenza nella cartella <b>dati</b> non cambiano.</p>
 <div class="att azioni"><button class=p id=gs>Salva</button><button class=p id=gp>+ Riga</button><button id=gr>Torna ai valori di partenza</button><button id=ga>Apri la cartella</button></div>
 <p id=gm role=status></p><div class=nomi id=gn role=group aria-label="Tabelle"></div>
+<details id=gd open><summary>A cosa serve e come si compila</summary><div id=gde></div></details>
 <div class=att><label>Cerca <input type=text id=gc style="width:12rem"></label></div>
 <div class=largo><table id=gt></table></div></div>"""
 
@@ -2592,6 +2629,7 @@ function disegna(){const m=M[cur];if(!m)return;
  el('mpo').textContent=D.pos.length?`Sopra: ${el_(dq)}. Sotto: ${el_(dc)}.`:'Nessun componente ha il campo Posizione compilato: i lati restano come nello schema, tranne i motori che vanno in campo.';
  const au=sua?[sua]:D.pos.filter(x=>x[2]).map(x=>x[0]),pp=[...new Set(D.pos.map(x=>x[0]).concat(m.sopra||[]))];
  el('sop').innerHTML=`<option value="">automatica${au.length?': '+esc(au.join(', ')):''}</option>`+pp.map(x=>`<option${x===m.sopra?' selected':''}>${esc(x)}</option>`).join('');
+ const pq=(m.sopra||'').replace(/^\+/,'');el('sopq').hidden=!pq||/[\s*]/.test(pq)||pq.toUpperCase()===D.quadro.toUpperCase();el('sopq').title='Scrive '+pq+' in Dati, Impostazioni, voce posizioni_quadro. Adesso: '+(D.quadro||'niente');
  el('mi1').textContent='Inserisci '+m.nome+' nello schema';el('mi1').disabled=m.nome===D.senza;el('mit').hidden=M.filter(x=>x.nome!==D.senza).length<2;
  el('mis').hidden=!s;el('mis').textContent=s===1?'Applica solo il filo spostato':`Applica solo i ${s} fili spostati`;
  if(!el('dis').hidden)anteprima()}
@@ -2629,6 +2667,7 @@ el('ann').onclick=()=>{if(storia.length){M=JSON.parse(storia.pop());dopo();ripun
 const ripunta=async()=>{try{const r=await invia('punti',{m:M});if(r.ok){Object.assign(P,r.punti);disegna()}}catch(_){}};
 el('sop').onchange=e=>{prima();M[cur].sopra=e.target.value;dopo();ripunta()};
 el('sopt').onclick=()=>{prima();M.forEach(m=>m.sopra=M[cur].sopra||'');dopo();ripunta()};
+el('sopq').onclick=async()=>{await invia('stato',{m:M,campi:CM});const r=await invia('posizione_quadro',{p:M[cur].sopra});if(r.ok)rifatto(r);else dimmi('Non ho scritto nulla: '+r.errore)};
 el('rif').onchange=e=>{prima();M.forEach(m=>m.rif=e.target.checked);dopo()};
 el('rip').onclick=()=>{prima();M=JSON.parse(JSON.stringify(D.zero));cur=Math.min(cur,M.length-1);sel=null;dopo();ripunta()};
 async function svg(){return (await invia('disegno',{m:M[cur]})).svg}
@@ -2647,8 +2686,9 @@ const GD=D.dati;let gi=Object.keys(GD)[0],gx=false;
 const gmsg=t=>{el('gm').textContent=t};
 function gtab(){const g=GD[gi];
  el('gn').innerHTML=Object.keys(GD).map(k=>`<button class=m data-k="${k}" aria-pressed=${k===gi}>${esc(GD[k].titolo)}${GD[k].mio?' *':''}</button>`).join('');
- el('gt').innerHTML='<tr>'+g.colonne.map(c=>'<th>'+esc(c)).join('')+'<th></tr>'+g.righe.map((x,i)=>`<tr data-i=${i}>`+g.colonne.map(c=>{const o=g.scelte[c],a=`data-c="${esc(c)}" aria-label="${esc(c)}"`;
+ el('gt').innerHTML='<tr>'+g.colonne.map(c=>`<th title="${esc(g.spiega.colonne[c]||'')}">${esc(c)}`).join('')+'<th></tr>'+g.righe.map((x,i)=>`<tr data-i=${i}>`+g.colonne.map(c=>{const o=g.scelte[c],a=`data-c="${esc(c)}" aria-label="${esc(c)}"`;
   return '<td>'+(o?`<select ${a}>${(o.includes(x[c])?o:[x[c],...o]).map(v=>`<option${v===x[c]?' selected':''}>${esc(v)}</option>`).join('')}</select>`:g.fisse.includes(c)?esc(x[c]):`<input type=text ${a} value="${esc(x[c])}">`)}).join('')+(g.fisse.length?'<td>':'<td><button class="m gd" aria-label="Elimina riga">×</button>')+'</tr>').join('');
+ el('gde').innerHTML=g.spiega.testo.slice(0,1).map(x=>`<p>${esc(x)}</p>`).join('')+'<dl>'+g.colonne.filter(c=>g.spiega.colonne[c]).map(c=>`<dt>${esc(c)}<dd>${esc(g.spiega.colonne[c])}`).join('')+'</dl>'+g.spiega.testo.slice(1).map(x=>`<p>${esc(x)}</p>`).join('');
  el('gp').hidden=g.fisse.length>0;el('gr').disabled=!g.mio;gmsg(g.mio?'Stai usando la tua versione (*).':'Stai usando i valori di partenza.');el('gc').value=''}
 function gfil(){const t=el('gc').value.toLowerCase();q('tr[data-i]',el('gt')).forEach(r=>r.hidden=t&&!Object.values(GD[gi].righe[r.dataset.i]).join(' ').toLowerCase().includes(t))}
 el('gc').oninput=gfil;
@@ -2666,10 +2706,11 @@ gtab();
 // distinta
 let VO=[],vs=null,vt=null;const adatto=(v,c)=>{const p=(v.simbolo||'').toLowerCase().split(',').map(x=>x.trim()).filter(Boolean);return!p.length||p.some(x=>(c.nome+' '+c.tipo).toLowerCase().includes(x))};
 async function cerca(){const t=el('cq').value,r=await invia('cerca',{t});if(t!==el('cq').value)return;VO=r.voci||[];vs=null;
- el('cn').textContent=r.totale?(r.trovate>VO.length?`Prime ${VO.length} voci su ${r.trovate}: restringi la ricerca.`:`${r.trovate} ${r.trovate===1?'voce':'voci'}.`)+' Trascina una voce sul componente, oppure cliccala e poi premi "Metti qui".':'Il catalogo è vuoto. Compila i codici e aggiungili con il pulsante qui sotto, oppure metti un file catalogo.csv nella cartella personale.';mostraV()}
+ el('cn').textContent=r.totale?(r.trovate>VO.length?`Prime ${VO.length} voci su ${r.trovate}: restringi la ricerca.`:`${r.trovate} ${r.trovate===1?'voce':'voci'}.`)+' Trascina una voce sul componente, oppure cliccala e poi premi "Metti qui".'+(r.esempio?' Questo è il catalogo di esempio: il tuo nasce quando aggiungi i codici o salvi dalla pagina del catalogo.':''):'Il catalogo è vuoto. Compila i codici e aggiungili con il pulsante qui sotto, oppure metti un file catalogo.csv nella cartella personale.';mostraV()}
 function mostraV(){el('cv').innerHTML=VO.map((v,i)=>`<button class=voce draggable=true data-v=${i} aria-pressed=${vs===i}><b>${esc(v.designation)}</b> ${esc(v.manufacturer)}<small>${esc(v.description)}${v.simbolo?' ['+esc(v.simbolo)+']':''}</small></button>`).join('')}
 function assegna(v,c){for(const k of ['designation','description','manufacturer','supplier'])if(v[k])setta(c,k,v[k]);
  el('msg').textContent=adatto(v,c)?`${v.designation} messo su ${c.sigla||c.nome}.`:`Attenzione: ${v.designation} nel catalogo è "${v.simbolo}", ma ${c.sigla||c.nome} è "${c.nome}".`;vs=null;mostraV();tabella();salva()}
+el('c3').onclick=()=>open('catalogo');addEventListener('focus',()=>{if(!el('vd').hidden&&vs===null)cerca()});
 el('cq').oninput=()=>{clearTimeout(vt);vt=setTimeout(cerca,200)};
 el('cv').onclick=e=>{const b=e.target.closest('.voce');if(b){vs=vs===+b.dataset.v?null:+b.dataset.v;mostraV();tabella()}};
 let vd_=null;el('cv').addEventListener('dragstart',e=>{const b=e.target.closest('.voce');if(b){vd_=+b.dataset.v;e.dataTransfer.setData('text/plain','x')}});
@@ -2815,7 +2856,7 @@ def dati_pagina():
     r = {}
     for n, (titolo, col, tipi) in SCHEMI.items():
         k = col.split(";")
-        r[n] = dict(titolo=titolo, colonne=k, righe=tabella(n), mio=(PERSONALE / (n + ".csv")).exists(),
+        r[n] = dict(titolo=titolo, colonne=k, righe=tabella(n), spiega=spiegazioni(n), mio=(PERSONALE / (n + ".csv")).exists(),
                     scelte={c: v for c, v in tipi.items() if isinstance(v, list)}, fisse=[k[0], k[2]] if n in A_RIGHE else [])
     return r
 
@@ -3148,7 +3189,120 @@ def striscia(f):
     return "<div class=copia><p>%s</p><p>%s%s</p></div>" % (r, "<button class=m id=cp_ann>Annulla ultima modifica</button> " if bak else "", "<button class=m id=cp_rip>Riparti dall'originale</button>" if copia.exists() else "")
 
 
-def servi(c, f):
+ALTRE = {}      # pagine degli altri programmi accese da qui: {nome: (indirizzo, [ora dell'ultima richiesta])}
+
+
+def vai_a(risposta, nome):
+    """Accende, la prima volta, la pagina "catalogo" o "nuovo" e ci manda il browser."""
+    if nome not in ALTRE:
+        ALTRE[nome] = archivio.avvia() if nome == "catalogo" else nuovo_progetto.avvia(nuovo_progetto.cartella_documenti())
+    risposta.send_response(302)
+    risposta.send_header("Location", ALTRE[nome][0])
+    risposta.send_header("Cache-Control", "no-store")
+    risposta.send_header("Content-Length", "0")
+    risposta.end_headers()
+
+
+def in_uso(ultimo):
+    """Qualche pagina è ancora aperta? Ognuna si fa viva ogni 30 secondi."""
+    return time.time() - max([ultimo[0]] + [u[0] for _, u in ALTRE.values()]) < 180
+
+
+PAGINA_AVVIO = """<!DOCTYPE html><html lang=it><meta charset=utf-8><meta name=viewport content='width=device-width'><title>QET Toolkit</title>
+<link rel=icon href='__ICONA__'><style>__CSS__
+.avvio{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;margin:24px 0}.avvio button{font-size:1.125rem;padding:14px 20px;width:100%}</style>
+<p class=marchio><img src='__ICONA__' alt=''>QET Toolkit</p><h1>Da dove vuoi partire?</h1>
+<div class=avvio><div><button class=p id=s>Apri uno schema</button><p>PLC, morsettiere, parametri, distinta, controllo. L'originale non viene modificato.</p></div>
+<div><button id=n>Nuovo progetto</button><p>Crea uno schema nuovo con la copertina già compilata.</p></div>
+<div><button id=k>Apri il catalogo</button><p>Cerca, modifica e aggiungi i codici dei materiali.</p></div></div><p id=m role=status></p>
+<script>const el=i=>document.getElementById(i);el('n').onclick=()=>open('nuovo');el('k').onclick=()=>open('catalogo');
+el('s').onclick=async()=>{el('s').disabled=true;el('m').className='';el('m').textContent='Scegli il file nella finestra che si è aperta. Se non la vedi, è dietro al browser.';
+ try{const r=await(await fetch('scegli',{method:'POST'})).json();if(r.url){el('m').textContent='Apro lo schema...';location.href=r.url;return}el('m').className=r.errore?'errore':'';el('m').textContent=r.errore||'Nessuno schema scelto.'}
+ catch(e){el('m').className='errore';el('m').textContent='Il programma non risponde: riavvialo.'}el('s').disabled=false};
+addEventListener('pageshow',()=>{el('s').disabled=false;el('m').textContent=''});setInterval(()=>fetch('vivo',{method:'POST'}).catch(()=>{}),30000)</script></html>"""
+
+
+def avvio(standard=False):
+    """Programma aperto senza uno schema: pagina con schema, nuovo progetto e catalogo.
+    La finestra di scelta del file si apre dal filo principale, come vuole tkinter su Windows."""
+    gettone, ultimo, chiede, risposta = secrets.token_urlsafe(16), [time.time()], threading.Event(), queue.Queue()
+    occupato = threading.Lock()
+
+    class Pagina_avvio(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def _ok(self):
+            return self.headers.get("Host") == "127.0.0.1:%d" % self.server.server_port and self.path.startswith("/" + gettone + "/")
+
+        def _invia(self, corpo, tipo, stato=200):
+            corpo = corpo.encode("utf-8")
+            self.send_response(stato)
+            self.send_header("Content-Type", tipo + "; charset=utf-8")
+            self.send_header("Content-Length", str(len(corpo)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(corpo)
+
+        def do_GET(self):
+            if not self._ok():
+                return self._invia("Non trovato", "text/plain", 404)
+            ultimo[0] = time.time()
+            nome = self.path.rsplit("/", 1)[1]
+            if nome in ("nuovo", "catalogo"):
+                return vai_a(self, nome)
+            self._invia(PAGINA_AVVIO.replace("__CSS__", CSS).replace("__ICONA__", icona()), "text/html")
+
+        def do_POST(self):
+            if not self._ok():
+                return self._invia("Non trovato", "text/plain", 404)
+            ultimo[0] = time.time()
+            r = {}
+            if self.path.endswith("/scegli"):
+                if occupato.acquire(blocking=False):
+                    chiede.set()
+                    r = risposta.get()
+                    if "url" not in r:
+                        occupato.release()
+                else:
+                    r = {"errore": "Uno schema è già aperto o lo stai scegliendo. Per aprirne un altro avvia di nuovo il programma."}
+            self._invia(json.dumps(r), "application/json")
+
+    s = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Pagina_avvio)
+    threading.Thread(target=s.serve_forever, daemon=True).start()
+    url = "http://127.0.0.1:%d/%s/" % (s.server_port, gettone)
+    print("Pagina di avvio:", url, flush=True)
+    webbrowser.open(url)
+    try:
+        while in_uso(ultimo):
+            if not chiede.wait(1):
+                continue
+            chiede.clear()
+            try:
+                f = scegli()
+                ultimo[0] = time.time()
+                if not f:
+                    risposta.put({})
+                    continue
+                f = attivo(Path(f))
+                c = Controllo(f, standard)
+                c.esegui()
+                scrivi_rapporto(c, f)
+            except Exception as e:
+                risposta.put({"errore": "Non riesco a leggere lo schema: %s" % e})
+                continue
+            return servi(c, f, lambda u: risposta.put({"url": u}))
+    except KeyboardInterrupt:
+        pass
+
+
+def scrivi_rapporto(c, f):
+    out = f.with_name(coppia(f)[0].stem + "_controllo.html")
+    out.write_text(rapporto(c, f.stem), encoding="utf-8")
+    return out
+
+
+def servi(c, f, mostra=webbrowser.open):
     """Pagina locale, visibile solo da questo computer, con i pulsanti per applicare le correzioni."""
     gettone, ultimo = secrets.token_urlsafe(16), [time.time()]
     f, copia = coppia(f)
@@ -3164,7 +3318,7 @@ def servi(c, f):
     def dati_mors(c):
         zero = c.morsettiere_iniziali()
         mors, campi = leggi_mors()
-        return dict(punti=c.punti, pos=c.posizioni(), zero=zero, m=c.morsettiere_iniziali(mors), senza=SENZA_NOME, dist=c.componenti(), dati=dati_pagina(), plc=plc_pagina(f), testi=dict(par=blocco.PARAMETRI, ora=blocco.attuali(c), colori=list(blocco.COLORI)), v=versione(c),
+        return dict(punti=c.punti, pos=c.posizioni(), zero=zero, m=c.morsettiere_iniziali(mors), senza=SENZA_NOME, dist=c.componenti(), dati=dati_pagina(), quadro=REGOLE["posizioni_quadro"], plc=plc_pagina(f), testi=dict(par=blocco.PARAMETRI, ora=blocco.attuali(c), colori=list(blocco.COLORI)), v=versione(c),
                     campi=resta_campi(c, campi))
     stato = {"c": c}
 
@@ -3188,6 +3342,8 @@ def servi(c, f):
             if not self._ok():
                 return self._invia("Non trovato", "text/plain", 404)
             ultimo[0] = time.time()
+            if self.path.endswith("/catalogo"):
+                return vai_a(self, "catalogo")
             vuole = self.path.endswith("?standard=1")
             try:
                 cambiato = stato["c"].file != attivo(f) or attivo(f).read_bytes() != stato["c"].dati
@@ -3231,7 +3387,7 @@ def servi(c, f):
                     r = {"ok": True}
                 elif cosa == "cerca":
                     v, n = cerca_catalogo(str(json.loads(corpo).get("t", "")))
-                    r = {"ok": True, "voci": v, "trovate": n, "totale": len(catalogo())}
+                    r = {"ok": True, "voci": v, "trovate": n, "totale": len(catalogo(True)), "esempio": not file_personale("catalogo.csv").exists()}
                 elif cosa == "cataloga":
                     r = {"ok": True, "aggiunte": aggiungi_catalogo(json.loads(corpo)["righe"])}
                 elif cosa in ("salva_dati", "ripristina_dati"):
@@ -3242,6 +3398,9 @@ def servi(c, f):
                         ripristina_tabella(x["nome"])
                     stato["rifai"] = True
                     r = {"ok": True}
+                elif cosa == "posizione_quadro":
+                    r = {"ok": True, "messaggio": posizione_quadro(json.loads(corpo)["p"])}
+                    stato["rifai"] = True
                 elif cosa == "apri_dati":
                     apri_cartella(PERSONALE)
                     r = {"ok": True, "cartella": str(PERSONALE)}
@@ -3268,9 +3427,9 @@ def servi(c, f):
     url = "http://127.0.0.1:%d/%s/" % (s.server_port, gettone)
     print("Pagina delle correzioni:", url)
     print("Il programma si chiude da solo dopo che chiudi la pagina (oppure Ctrl+C).", flush=True)
-    webbrowser.open(url)
+    mostra(url)
     try:
-        while time.time() - ultimo[0] < 180:
+        while in_uso(ultimo):
             time.sleep(1)
     except KeyboardInterrupt:
         pass
@@ -3349,12 +3508,14 @@ def main():
     if (QUI / "regole.json").exists():
         print("Nota: regole.json non è più usato, i valori ora stanno nelle cartelle dati e personale.")
     nomi = [a for a in sys.argv[1:] if not a.startswith("--")]
+    solo_rapporto = "--stampa" in sys.argv or "--rapporto" in sys.argv
+    if not nomi and not solo_rapporto:
+        return avvio("--standard" in sys.argv)
     f = nomi[0] if nomi else scegli()
     if not f:
         sys.exit("Nessuno schema scelto.\n" + __doc__)
     f = Path(f)
     print("Controllo %s..." % f.name, flush=True)
-    solo_rapporto = "--stampa" in sys.argv or "--rapporto" in sys.argv
     if not solo_rapporto:
         f = attivo(f)
         print("Lavoro su %s" % f.name, flush=True)
@@ -3363,8 +3524,7 @@ def main():
     except (OSError, ET.ParseError, ValueError) as e:
         errore("Non riesco a leggere %s: %s" % (f, e))
     c.esegui()
-    out = f.with_name(coppia(f)[0].stem + "_controllo.html")
-    out.write_text(rapporto(c, f.stem), encoding="utf-8")
+    out = scrivi_rapporto(c, f)
     n = collections.Counter(e[0] for e in c.esiti)
     print("Errori: %d   Da verificare: %d   Informazioni: %d" % (n[ERR], n[ATT], n[INFO]))
     print("Rapporto:", out)

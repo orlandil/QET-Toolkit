@@ -1,20 +1,25 @@
-﻿Controllo;Attivo;Spiegazione
-sigle;si;Sigle doppie o mancanti
-rimandi;si;Frecce di rimando tra le pagine
-scollegati;si;Morsetti dei simboli senza filo
-numeri;si;Numeri dei fili
-morsettiere;si;Confronto tra morsetti nello schema e disegno delle morsettiere
-plc;si;Indirizzi PLC doppi, schede DI/DQ scambiate
-taglie;si;Fusibili e termiche rispetto a fili, carico e tabelle
-selettivita;no;Avvisa se due protezioni uguali sono in serie
-motori_e_carichi;si;Catena dei motori e carico sulle fasi
-inverter;si;Potenza inverter rispetto al motore
-contattori;si;Interblocchi, contatti ausiliari, retroazione sicurezze
-ausiliario_salvamotore;no;Salvamotore senza contatto ausiliario collegato
+﻿# A cosa serve: accende e spegne le segnalazioni della scheda Controllo. Con no quelle segnalazioni spariscono, ma i dati letti dallo schema restano nelle altre schede.
+# Controllo: il nome del controllo, fisso
+# Attivo: si oppure no
+# Spiegazione: cosa controlla, fissa
+# Nella cartella personale bastano le righe che cambi: le altre valgono come nel file di partenza.
+Controllo;Attivo;Spiegazione
+sigle;si;Sigle usate due volte o mancanti
+rimandi;si;Frecce di rimando, contatti e bobine non collegati
+scollegati;si;Morsetti dei simboli rimasti senza filo
+numeri;si;Fili senza numero o con numeri diversi sullo stesso collegamento
+morsettiere;si;Differenze tra i morsetti nello schema e il disegno delle morsettiere
+plc;si;Indirizzi PLC usati due volte, ingressi e uscite scambiati
+taglie;si;Fusibili e termiche confrontati con fili, carico e tabelle
+selettivita;no;Due protezioni della stessa taglia una dopo l'altra
+motori_e_carichi;si;Motori con protezione, comando o cavo mancanti e fasi squilibrate
+inverter;si;Inverter più piccoli del motore o troppo grandi
+contattori;si;Interblocchi, troppi contatti ausiliari, retroazione delle sicurezze
+ausiliario_salvamotore;no;Salvamotori senza il contatto ausiliario collegato
 fusibile_neutro;no;Fusibile sul conduttore di neutro
 potenziali_pulsantiere;no;Positivi diversi sulla stessa pulsantiera
-distinta;si;Codici, marche e quantita nella distinta
-ortografia;si;Errori di battitura
-stile;si;Unita, accenti, termini diversi, testi doppi
-pagine_e_copertina;si;Pagine vuote, titoli, simboli sovrapposti, copertina
-dati_progetto;si;Cartiglio e numeri di pagina
+distinta;si;Codici, marche e quantità mancanti o in contrasto
+ortografia;si;Errori di battitura nei testi
+stile;si;Unità, accenti, frasi sbagliate, termini diversi per la stessa cosa, testi doppi
+pagine_e_copertina;si;Pagine vuote, titoli, simboli sovrapposti, campi della copertina non compilati
+dati_progetto;si;Dati del cartiglio e numeri di pagina

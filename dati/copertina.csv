@@ -1,4 +1,8 @@
-﻿Campo;Valore
+﻿# A cosa serve: i valori già scritti quando crei un progetto nuovo con nuovo_progetto.py. Nel modulo li puoi sempre cambiare.
+# Campo: il nome del campo, da scegliere tra: cliente, commessa, impianto, matricola, quadro, riferimento, schema, anno, temperatura, umidita, altitudine, ip_esterno, ip_interno, dimensioni, dimensioni2, peso, tensione, fasi, frequenza, ausiliari, potenza, corrente, corrente_max, icc, data, modificato, autore, revisione
+# Valore: cosa trovi già scritto, es. IP54. data e anno, se mancano, sono quelli di oggi. potenza e corrente conviene lasciarle vuote: le propone il controllo quando lo schema è finito
+# Nella cartella personale bastano i campi che cambi: gli altri valgono come nel file di partenza.
+Campo;Valore
 temperatura;min +5 ... max +40 (EN 60204-1, 4.4.3)
 umidita;max 50% a +40 °C, max 90% a +20 °C (EN 60204-1, 4.4.4)
 altitudine;max 1000 (EN 60204-1, 4.4.5)

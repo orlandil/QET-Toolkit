@@ -1,4 +1,16 @@
-﻿Codice;Marca;Descrizione;Tipo;Canali;Pin;Passo;Alimentazioni;Fonte pin
+﻿# A cosa serve: i moduli che puoi aggiungere nella scheda PLC, con i loro morsetti. Da qui vengono indirizzi, pin e alimentazioni delle pagine PLC.
+# Una riga per ogni tipo di canale: una CPU con ingressi e uscite ha due righe con lo stesso codice. I pin vanno copiati dal manuale, non a memoria.
+# Codice: il codice del costruttore. Con * in fondo vale per tutta la serie, es. CP2E-N40*
+# Marca: il costruttore, es. OMRON
+# Descrizione: cosa si legge nel riepilogo, es. CPU 24 ingressi / 16 uscite
+# Tipo: DI = ingressi digitali, DO = uscite digitali, AI = ingressi analogici, AO = uscite analogiche
+# Canali: quanti canali di quel tipo. Deve essere uguale al numero dei pin
+# Pin: i morsetti dei canali in ordine, separati da uno spazio. Per gli analogici la coppia più/meno con la barra, es. X11.2/X11.1
+# Passo: solo per gli indirizzi Omron tipo 0.00: dopo quanti canali cambia il numero prima del punto. Vuoto o 0 = 16
+# Alimentazioni: i morsetti di alimentazione e i comuni, separati da uno spazio. Ognuno è morsetto:nome:potenziale, es. X10.1:L+:+ oppure X10.3:PE:PE. Il + e il - diventano plc_positivo e plc_negativo delle Impostazioni
+# Fonte pin: manuale e pagina da cui vengono i pin. Se contiene VERIF il programma avvisa che sono da verificare
+# La tua versione (cartella personale) sostituisce tutta la tabella: contiene anche le righe che non hai cambiato. Per riavere quella del programma usa "Torna ai valori di partenza".
+Codice;Marca;Descrizione;Tipo;Canali;Pin;Passo;Alimentazioni;Fonte pin
 6ES7214-1AG40-0XB0;SIEMENS;CPU 1214C DC/DC/DC;DI;14;X10.7 X10.8 X10.9 X10.10 X10.11 X10.12 X10.13 X10.14 X10.15 X10.16 X10.17 X10.18 X10.19 X10.20;8;X10.1:L+:+ X10.2:M:- X10.6:1M:- X10.3:PE:PE;Manuale Siemens S7-1200, tabella pin
 6ES7214-1AG40-0XB0;SIEMENS;CPU 1214C DC/DC/DC;DO;10;X12.3 X12.4 X12.5 X12.6 X12.7 X12.8 X12.9 X12.10 X12.11 X12.12;8;X12.1:3L+:+ X12.2:3M:-;Manuale Siemens S7-1200, tabella pin
 6ES7214-1AG40-0XB0;SIEMENS;CPU 1214C DC/DC/DC;AI;2;X11.2/X11.1 X11.3/X11.1;0;;Manuale Siemens S7-1200, tabella pin: ingressi 0-10 V, X11.1 = 2M

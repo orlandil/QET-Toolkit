@@ -43,7 +43,7 @@ def impostazioni():
         if os.path.exists(f):v.update({x['Voce']:x['Valore'] for x in leggi(f) if x['Valore']})
     return v
 def leggi(f):
-    with open(f,encoding='utf-8-sig',newline='') as h:return [{(k or '').strip():(v or '').strip() for k,v in r.items() if isinstance(v,(str,type(None)))} for r in csv.DictReader(h,delimiter=';')]
+    with open(f,encoding='utf-8-sig',newline='') as h:return [{(k or '').strip():(v or '').strip() for k,v in r.items() if isinstance(v,(str,type(None)))} for r in csv.DictReader([x for x in h if not re.match(r'\s*"?#',x)],delimiter=';')]
 def indirizzo(p,k,passo):
     m=re.match(r'^(%?[IQEA])(\d+)\.([0-7])$',p)
     if m:n=int(m[2])*8+int(m[3])+k;return f'{m[1]}{n//8}.{n%8}'

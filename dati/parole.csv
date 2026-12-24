@@ -1,4 +1,10 @@
-﻿Tipo;Parola;Diventa
+﻿# A cosa serve: insegna al programma le parole giuste, quelle sbagliate e le marche. La usano i controlli di ortografia, stile e distinta. Maiuscole e minuscole non contano.
+# Tipo: marca = nome di un costruttore: è una parola giusta, e la distinta segnala se sul simbolo c'è una marca e nel campo Costruttore un'altra. corretta = parola giusta, da non segnalare mai. preferita = quando ci sono più correzioni possibili viene proposta questa. frase = scritta sbagliata da correggere. sinonimi = parole diverse per la stessa cosa: avvisa se nello schema ne usi più di una
+# Parola: la parola, una per riga. Per frase, la scritta sbagliata. Per sinonimi, tutte le parole separate da |, es. LIBERO | RISERVA | SCORTA
+# Diventa: solo per il tipo frase: la scritta giusta, es. INTERFACCIE diventa INTERFACCE. Per gli altri tipi resta vuota
+# Le parole accettate con il pulsante "È giusta" non vanno qui: finiscono da sole in parole_personali.txt.
+# La tua versione (cartella personale) sostituisce tutta la tabella: contiene anche le righe che non hai cambiato. Per riavere quella del programma usa "Torna ai valori di partenza".
+Tipo;Parola;Diventa
 marca;ABB;
 marca;SIEMENS;
 marca;SCHNEIDER;

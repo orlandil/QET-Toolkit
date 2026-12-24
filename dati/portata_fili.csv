@@ -1,4 +1,10 @@
-﻿Sezione mm2;Portata A;Nota
+﻿# A cosa serve: dice quanta corrente porta ogni sezione di filo. Il controllo segnala le protezioni più grandi della portata del filo che proteggono e non propone taglie superiori.
+# Valori indicativi: dipendono da posa, temperatura e raggruppamento. Verificali con la norma.
+# Sezione mm2: sezione del filo, una riga per ogni sezione, es. 2,5. Le sezioni che non ci sono non vengono controllate
+# Portata A: corrente massima del filo in ampere, es. 18,3
+# Nota: per te, es. norma, tipo di posa e temperatura
+# La tua versione (cartella personale) sostituisce tutta la tabella: contiene anche le righe che non hai cambiato. Per riavere quella del programma usa "Torna ai valori di partenza".
+Sezione mm2;Portata A;Nota
 0,75;8,6;PVC, posa B1, 40 C, EN 60204-1 tab. 6: verificare
 1;10,3;
 1,5;13,5;
