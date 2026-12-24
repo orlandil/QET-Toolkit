@@ -80,6 +80,8 @@ PARAMETRI
   Cambia un parametro su molti elementi insieme: fili (sezione, colore, linea,
   numero), dati dei componenti, cartiglio, testi (grandezza, carattere,
   posizione), su tutto lo schema o solo su una parte. Prima mostra l'elenco.
+  Per cambiare ogni elemento per conto suo: "Esporta in Excel", modifica le
+  colonne con il titolo blu, salva, "Leggi le modifiche", "Applica".
 
 PAGINE PLC DA TABELLA
   Si fa dalla scheda PLC della pagina: "Inserisci nello schema" le mette in

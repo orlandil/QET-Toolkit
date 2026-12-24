@@ -4,6 +4,7 @@ import re
 import sys
 import tempfile
 import unittest
+import zipfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -12,6 +13,7 @@ sys.path.insert(0, str(BASE))
 import controlla_qet as q
 import genera_plc as g
 import blocco
+import tabella_excel
 
 
 class Prove(unittest.TestCase):
@@ -269,6 +271,92 @@ class Prove(unittest.TestCase):
             self.assertTrue(p["a"][0].startswith("M") and p["b"][0].startswith("KM") and p["z"] == "+Q1")
         self.assertEqual({p["av"] for p in punti(dict(val="+CAMPO", sigle="M, KM"))}, {"due lati esterni"})
         self.assertEqual({p["av"] for p in punti(dict(val="+Q1", sigle="M, KM"))}, {"due lati interni"})
+
+    def test_excel(self):
+        f = Path(self.tmp.name) / "schema.qet"
+        f.write_bytes((BASE / "esempi/nastro_di_prova.qet").read_bytes())
+        adesso = lambda: q.Controllo(q.attivo(f))
+        fx, _ = q.file_excel(f)
+
+        def fai(cosa, **x):
+            return q.excel(cosa, dict(x, apri=False), adesso(), f)
+
+        def ritocca(*cambi):
+            """cambi: (foglio, titolo della colonna, quale riga, nuovo valore), come farebbe una persona in Excel"""
+            d = fx.read_bytes()
+            segno, fogli = tabella_excel.leggi_xlsx(d)
+            veri = tabella_excel.fogli
+            finti = []
+            for nome, col, voci in veri(adesso()):
+                testa, righe = fogli[nome]
+                righe = {r[0]: r + [""] * (len(testa) - len(r)) for _, r in righe}
+                for g, titolo, quale, v in cambi:
+                    if g == nome:
+                        for r in righe.values():
+                            if quale(r):
+                                r[testa.index(titolo)] = v
+                finti.append((nome, col, {k: (r[1:], "", "", None, ()) for k, r in righe.items()}))
+            tabella_excel.fogli = lambda c: finti
+            try:
+                fx.write_bytes(tabella_excel.scrivi_xlsx(None, segno))
+            finally:
+                tabella_excel.fogli = veri
+        fai("excel_esporta")
+        self.assertEqual(fai("excel_leggi")["quanti"], 0)
+        # ID e colonne grigie in sola lettura, senza proteggere il foglio: protetto non si potrebbe ordinare
+        with zipfile.ZipFile(fx) as z:
+            x = z.read("xl/worksheets/sheet1.xml").decode()
+        self.assertNotIn("sheetProtection", x)
+        self.assertRegex(x, r'sqref="A1:A\d+ B1:B\d+ C1:C\d+"')
+        # righe ordinate per intero: nessuna modifica. Ordinate a pezzi: ci si ferma
+        c = adesso()
+        base, ferme = tabella_excel.valori(c), tabella_excel.grigie(c)
+        testa, righe = tabella_excel.leggi_xlsx(fx.read_bytes())[1]["Componenti"]
+        numeri, sig = [n for n, _ in righe], testa.index("Sigla")
+        celle = [r + [""] * (len(testa) - len(r)) for _, r in righe]
+        intere = {"Componenti": (testa, list(zip(numeri, sorted(celle, key=lambda r: r[sig], reverse=True))))}
+        tabella_excel.controlla_ordine(c, intere, base, ferme)
+        self.assertFalse(tabella_excel.modifiche(c, intere, base)[1])
+        senza_id = [[a[0]] + b[1:] for a, b in zip(celle, sorted(celle, key=lambda r: r[sig], reverse=True))]
+        una = [a[:sig] + [b] + a[sig + 1:] for a, b in zip(celle, sorted((r[sig] for r in celle), reverse=True))]
+        for storte in (senza_id, una):
+            with self.assertRaisesRegex(ValueError, "Espandi selezione"):
+                tabella_excel.controlla_ordine(c, {"Componenti": (testa, list(zip(numeri, storte)))}, base, ferme)
+        # ogni riga il suo valore, anche con segni che Excel prenderebbe per formule
+        ritocca(("Componenti", "Posizione", lambda r: r[3] == "M1", "+CAMPO"), ("Componenti", "Posizione", lambda r: r[3] == "KM1A", "+Q1"), ("Componenti", "Sigla", lambda r: r[3] == "M2", "M20"),
+                ("Fili", "Sezione", lambda r: r[4] == "L1", "2,5"), ("Fili", "Sezione", lambda r: r[4] == "L2", "4"), ("Pagine", "Data", lambda r: r[1] == "2", "24/12/2026"),
+                ("Testi", "Testo", lambda r: r[4] == "Commessa: ESEMPIO", "Commessa: <1> & 2"), ("Testi", "Grandezza", lambda r: r[4] == "QM1", "12"))
+        with self.assertRaises(ValueError):
+            fai("excel_scrivi", letto="altro")
+        r = fai("excel_leggi")
+        fai("excel_scrivi", letto=r["letto"])
+        x = {s.sigla: s for s in adesso().simboli.values()}
+        self.assertEqual([x[k].info.get("location") for k in ("M1", "KM1A", "QM1")], ["+CAMPO", "+Q1", None])
+        self.assertIn("M20", x)
+        self.assertEqual({(e.get("num"), e.get("conductor_section")) for e in adesso().root.iter("conductor") if e.get("num") in ("L1", "L2", "L3")}, {("L1", "2,5"), ("L2", "4"), ("L3", None)})
+        self.assertIn("Commessa: <1> & 2", [e.get("text") for e in adesso().root.iter("input")])
+        self.assertEqual([d.get("date") for d in adesso().root.findall("diagram")][:2], [None, "20261224"])
+        self.assertEqual(fai("excel_leggi")["quanti"], 0)
+        # annulla: le stesse modifiche si possono riapplicare. Poi si torna indietro scrivendo il valore di prima
+        q.ripristina(f, "annulla")
+        self.assertEqual(fai("excel_leggi")["quanti"], r["quanti"])
+        fai("excel_scrivi", letto=r["letto"])
+        ritocca(("Componenti", "Posizione", lambda r: r[3] == "M1", ""))
+        self.assertEqual([y["cosa"] for y in fai("excel_leggi")["righe"]], ["Posizione: da +CAMPO a vuoto"])
+        # una modifica fatta altrove dopo l'esportazione non viene riportata indietro dalla tabella vecchia
+        q.modifica_parametri(adesso(), f, [dict(tipo="fili", par="function", val="comando")], True)
+        r = fai("excel_leggi")
+        self.assertEqual(r["quanti"], 1)
+        self.assertTrue(any("dopo l'esportazione" in a for a in r["avvisi"]))
+        self.assertIn("chiedi", fai("excel_esporta"))
+        # valori sbagliati: si dice dove e non si scrive nulla
+        prima = q.attivo(f).read_bytes()
+        ritocca(("Fili", "Colore della linea", lambda r: r[4] == "L1", "boh"), ("Testi", "Grandezza", lambda r: r[4] == "QM1", "abc"))
+        with self.assertRaisesRegex(ValueError, r"(?s)Fili, riga \d+, Colore della linea.*Testi, riga \d+, Grandezza"):
+            fai("excel_leggi")
+        self.assertEqual(q.attivo(f).read_bytes(), prima)
+        with self.assertRaises(ValueError):
+            tabella_excel.leggi_xlsx(b"non excel")
 
     def test_copia_unica(self):
         d = Path(self.tmp.name)

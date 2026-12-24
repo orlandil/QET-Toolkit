@@ -37,6 +37,7 @@ from pathlib import Path
 
 import blocco
 import genera_plc
+import tabella_excel
 
 # ---------------- DATI MODIFICABILI ----------------
 # Tabelle, parole e abitudini stanno in file CSV, non qui:
@@ -1642,8 +1643,10 @@ class Controllo:
             return
         for w in PAROLE_TECNICHE | {m.lower() for m in REGOLE["marche"]}:
             voc.setdefault(w, 6)
+        giuste = set()      # accettate con "È giusta": mai più segnalate, comunque siano scritte
         try:
             for w in file_personale("parole_personali.txt").read_text(encoding="utf-8").split():
+                giuste.add(w.lower())
                 voc.setdefault(w.lower(), 6)
         except OSError:
             pass
@@ -1668,6 +1671,8 @@ class Controllo:
                     usi[w].append((k, m.start(), m.end()))
         errate = {}
         for w, v in usi.items():
+            if w.lower() in giuste:
+                continue
             b = w.rstrip("…").lower()
             misto = w != w.upper() and w != w.lower() and w != w.capitalize()
             if b in voc and w[-1] != "…":
@@ -2405,7 +2410,15 @@ CSS += """
 @media print{#vb{display:none!important}}"""
 
 HTML_BLOCCO = """<div id=vb hidden>
-<p>Cambia un parametro su molti elementi insieme: testi, fili, dati dei componenti, cartiglio. Una riga = una modifica. Simboli, morsetti e percorso dei fili restano dove sono.</p>
+<h2>Uno per uno, con Excel</h2>
+<p>Una tabella con una riga per ogni componente, filo, pagina e testo: ogni cella si cambia per conto suo.</p>
+<ol><li><button class=p id=x_esp>Esporta in Excel</button> La tabella si apre da sola. Si scrive solo nelle colonne con il titolo blu; quelle grigie, ID compreso, sono in sola lettura. Puoi filtrare e ordinare le righe come vuoi, con le freccette nei titoli o con "Espandi selezione".</li>
+<li>Cambia quello che vuoi e salva, lasciando il formato .xlsx. Una cella svuotata cancella il valore.</li>
+<li><button class=m id=x_leg>Leggi le modifiche</button> Qui sotto compare l'elenco di cosa cambia.</li>
+<li><button class=m id=x_ok disabled>Applica allo schema</button></li></ol>
+<p id=x_m role=status></p><ul id=x_e class=attenzione></ul><div class=largo><table id=x_t></table></div>
+<h2>Lo stesso valore su molti elementi</h2>
+<p>Una riga = una modifica. Simboli, morsetti e percorso dei fili restano dove sono.</p>
 <div id=bt></div>
 <p><button class=m id=b_piu>+ Altra modifica</button></p>
 <div class=att><button class=p id=b_ok disabled>Applica</button><p id=b_m role=status></p></div><ul id=b_e class=attenzione></ul>
@@ -2435,6 +2448,13 @@ const tocca=()=>{giro++;el('b_ok').disabled=true;clearTimeout(tc);tc=setTimeout(
 B.addEventListener('input',e=>{const r=e.target.closest('.par'),k=e.target.dataset.k;if(k==='tipo')parametri(r);else if(k==='par')aiuto(r);tocca()});
 B.onclick=e=>{if(e.target.dataset.via){e.target.closest('.par').remove();if(!B.children.length)riga();tocca()}};
 el('b_piu').onclick=riga;
+// tabella Excel
+let letto='';const xd=(t,e)=>{el('x_m').textContent=t||'';el('x_e').innerHTML=(e||[]).map(x=>'<li>'+esc(x)).join('')},xt=v=>{el('x_t').innerHTML=v&&v.length?'<tr><th>Dove<th>Foglio<th>Elemento<th>Cosa cambia</tr>'+v.map(x=>`<tr><td>${esc(x.dove)}<td>${esc(x.nome)}<td>${esc(x.testo)}<td>${esc(x.cosa)}</tr>`).join(''):''};
+const xc=async(p,d)=>{try{return await invia(p,d)}catch(e){return{ok:false,errore:'Il programma non risponde: riavvialo.'}}};
+el('x_esp').onclick=async()=>{el('x_ok').disabled=true;xt();let r=await xc('excel_esporta',{});if(r.chiedi){if(!confirm(r.chiedi))return;r=await xc('excel_esporta',{forza:true})}xd(r.ok?r.messaggio:'',r.ok?[]:[r.errore])};
+el('x_leg').onclick=async()=>{el('x_ok').disabled=true;xd('Leggo...');const r=await xc('excel_leggi',{});if(!r.ok){xt();return xd('Niente da applicare finché non correggi questi punti nella tabella:',r.errore.split('\n'))}
+ letto=r.letto;xt(r.righe);el('x_ok').disabled=!r.quanti;xd((r.quanti?`Modifiche: ${r.quanti}.`+(r.quanti>r.righe.length?` Qui sotto le prime ${r.righe.length}.`:''):'Nessuna modifica trovata: hai salvato la tabella?')+` (${r.file}, salvata alle ${r.ora})`,r.avvisi)};
+el('x_ok').onclick=async()=>{el('x_ok').disabled=true;xd('Aggiorno la copia...');const r=await xc('excel_scrivi',{letto});if(r.ok)rifatto({messaggio:r.messaggio});else xd('Non ho scritto nulla.',r.errore.split('\n'))};
 el('b_ok').onclick=async()=>{clearTimeout(tc);giro++;const b=el('b_ok');b.disabled=true;dico('Aggiorno la copia...');const r=await chiedi('blocco_scrivi');if(r.ok)rifatto(r);else{dico('Non ho scritto nulla.',[r.errore]);b.disabled=false}};
 B.insertAdjacentHTML('afterend','<datalist id=b_col>'+D.testi.colori.map(x=>`<option value=${x}>`).join('')+'</datalist>');riga()})();
 """
@@ -2827,12 +2847,86 @@ def modifica_parametri(c, f, regole, scrivi):
     return dict(r, messaggio="Aggiornata la copia %s: %d modifiche." % (out.name, len(righe)))
 
 
+def file_excel(f):
+    f = coppia(f)[0]
+    return f.with_name(f.stem + "_parametri.xlsx"), f.with_name(f.stem + "_parametri.json")
+
+
+def leggi_excel(f):
+    """(byte del file, fogli, memoria). La memoria dice com'era lo schema all'esportazione: serve a capire cosa ha cambiato l'utente."""
+    x, j = file_excel(f)
+    if not x.exists():
+        raise ValueError("la tabella non c'è ancora: premi prima \"Esporta in Excel\"")
+    dati = x.read_bytes()
+    segno, fogli = tabella_excel.leggi_xlsx(dati)
+    try:
+        mem = json.loads(j.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        mem = {}
+    if mem.get("segno") != segno:
+        raise ValueError("questa tabella non è l'ultima esportata per questo schema: esportala di nuovo")
+    return dati, fogli, mem
+
+
+def base_excel(mem, c):
+    """Valori di partenza: dopo un \"Annulla\" si torna a quelli di prima, così le modifiche nella tabella si possono riapplicare"""
+    return next((s["base"] for s in reversed(mem["strati"]) if s["v"] == versione(c)), mem["strati"][-1]["base"])
+
+
+def excel(cosa, x, c, f):
+    """Scheda Parametri, tabella Excel: esporta, legge (anteprima), applica alla copia di lavoro."""
+    fx, fj = file_excel(f)
+    if cosa == "excel_esporta":
+        if fx.with_name(".~lock.%s#" % fx.name).exists() or fx.with_name("~$" + fx.name).exists():
+            raise ValueError("la tabella risulta aperta: chiudila in Excel o LibreOffice e riprova. Se è già chiusa (per esempio dopo un blocco del computer), aprila e richiudila una volta")
+        if fx.exists() and not x.get("forza"):
+            try:
+                _, fogli, mem = leggi_excel(f)
+                n = len(tabella_excel.modifiche(c, fogli, base_excel(mem, c))[1])
+            except ValueError:
+                n = -1
+            if n:
+                return {"chiedi": "Nella tabella ci sono %s. Esportando di nuovo la tabella viene rifatta e si perdono. Continuo?" % ("%d modifiche non ancora applicate" % n if n > 0 else "dati che non riesco a leggere o a verificare")}
+        if fx.exists():
+            shutil.copyfile(str(fx), str(fx.with_suffix(".bak")))
+        segno = secrets.token_hex(8)
+        try:
+            scrivi_file(fx, tabella_excel.scrivi_xlsx(c, segno))
+        except PermissionError:
+            raise ValueError("non riesco a scrivere la tabella: se è aperta in Excel, chiudila e riprova")
+        scrivi_file(fj, json.dumps(dict(segno=segno, grigie=tabella_excel.grigie(c), strati=[dict(v=versione(c), base=tabella_excel.valori(c))]), ensure_ascii=False).encode("utf-8"))
+        if x.get("apri", True):
+            apri(fx)
+        return {"messaggio": "Creata la tabella %s, accanto allo schema. Modificala, salvala e poi premi \"Leggi le modifiche\"." % fx.name}
+    dati, fogli, mem = leggi_excel(f)
+    tabella_excel.controlla_ordine(c, fogli, base_excel(mem, c), mem.get("grigie", {}))
+    mod, righe, avvisi = tabella_excel.modifiche(c, fogli, base_excel(mem, c))
+    letto = hashlib.sha1(dati).hexdigest()
+    r = dict(righe=righe[:300], quanti=len(righe), avvisi=avvisi, letto=letto, ora=time.strftime("%H:%M", time.localtime(fx.stat().st_mtime)), file=fx.name)
+    if cosa == "excel_leggi":
+        return r
+    if x.get("letto") != letto:
+        raise ValueError("la tabella è stata salvata di nuovo dopo la lettura: premi \"Leggi le modifiche\" e ricontrolla l'elenco")
+    if not mod:
+        raise ValueError("nella tabella non c'è niente di cambiato")
+    prima = dict(v=versione(c), base=base_excel(mem, c))
+    out = scrivi_copia(c, f, c._scrivi(mod))
+    mem["strati"] = [prima, dict(v=versione(Controllo(out)), base=tabella_excel.come_letta(c, fogli, prima["base"]))]
+    scrivi_file(fj, json.dumps(mem, ensure_ascii=False).encode("utf-8"))
+    return dict(r, messaggio="Aggiornata la copia %s: %d modifiche dalla tabella Excel." % (out.name, len(righe)))
+
+
+def apri(p):
+    """Apre un file o una cartella con il programma del computer"""
+    if sys.platform == "win32":
+        os.startfile(str(p))
+    else:
+        subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", str(p)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
 def apri_cartella(d):
     d.mkdir(exist_ok=True)
-    if sys.platform == "win32":
-        os.startfile(str(d))
-    else:
-        subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", str(d)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    apri(d)
 
 
 def versione(c):
@@ -2922,7 +3016,7 @@ def servi(c, f):
             cosa = self.path.rsplit("/", 1)[1]
             corpo = self.rfile.read(int(self.headers.get("Content-Length") or 0))
             try:
-                if cosa in ("applica", "blocco_prova", "blocco_scrivi", "plc_inserisci") and self.headers.get("X-Versione") != versione(stato["c"]):
+                if cosa in ("applica", "blocco_prova", "blocco_scrivi", "plc_inserisci", "excel_esporta", "excel_leggi", "excel_scrivi") and self.headers.get("X-Versione") != versione(stato["c"]):
                     raise ValueError("questa pagina non è aggiornata: ricaricala e riprova")
                 if cosa == "vivo":
                     r = {}
@@ -2962,6 +3056,8 @@ def servi(c, f):
                     r = dict(plc(cosa, json.loads(corpo), f, stato["c"]), ok=True)
                 elif cosa in ("blocco_prova", "blocco_scrivi"):
                     r = dict(modifica_parametri(stato["c"], f, json.loads(corpo)["r"], cosa == "blocco_scrivi"), ok=True)
+                elif cosa in ("excel_esporta", "excel_leggi", "excel_scrivi"):
+                    r = dict(excel(cosa, json.loads(corpo), stato["c"], f), ok=True)
                 elif cosa == "disegno":
                     m = json.loads(corpo)["m"]
                     stato["c"].punti = stato["c"].punti_morsettiera([m])

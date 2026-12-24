@@ -5,6 +5,8 @@ personale/
 !esempi/*.qet
 *_lavoro.json
 *_controllo.html
+*_parametri.xlsx
+*_parametri.json
 *.bak
 regole.json
 catalogo.csv
