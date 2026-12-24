@@ -154,7 +154,62 @@ class Prove(unittest.TestCase):
         t.write(a, encoding="utf-8")
         n, r = self._inserisci(a, M, False)
         self.assertIn("A5 (pag.", r["avvisi"][0])
-        self.assertIn(ET.tostring(d).strip(), fuori(n))
+        # della pagina ritoccata cambiano solo i collegamenti delle frecce, che ora vanno alle pagine rifatte
+        nudo = lambda x: re.sub(rb"<link_uuid [^>]*/>|<links_uuids ?/>|</?links_uuids>|<dynamic_elmt_text [^>]*8ec41ce2-36d6.*?</dynamic_elmt_text>", b"", x)
+        self.assertIn(nudo(ET.tostring(d).strip()), [nudo(x) for x in fuori(n)])
+        c = q.Controllo(n)
+        c.esegui()
+        self.assertFalse([e for e in c.esiti if "non esiste più" in e[3]])
+
+    def test_frecce_alimentazione(self):
+        """Alimentazioni con le frecce di QET, in catena tra le pagine e collegate a quelle dello schema."""
+        r = [dict(Modulo=s, Codice=c, Tipo=t, Partenza=p, Canale="0", Descrizione="PROVA", Campo="K1", Morsettiera="X1", Comune="")
+             for s, c, t, p in (("A1", "CP2E-N40DR-D", "DI", "0.00"), ("A1", "CP2E-N40DR-D", "DO", "100.00"), ("A2", "CP1W-8ED", "DI", "2.00"))]
+        M = g.moduli(r, g.dati("moduli_plc"), q.REGOLE)
+        f = Path(self.tmp.name) / "schema.qet"
+        # uno schema con una pagina sola che porta +1: la freccia in partenza e' libera
+        P = g.Prog(False)
+        P.freccia(g.ARRIVA), P.freccia(g.PARTE)
+        P.defi("scatola", "Scatola", "simple", [], (-10, -10, 20, 20), [(0, 0, "e", "1")], "", [])
+        p = P.pagina("ALIMENTAZIONE")
+        pos = q.REGOLE["plc_positivo"]
+        P.filo(p, P.metti(p, "scatola", 100, 100), 0, P.metti(p, g.PARTE, 500, 100), 0, pos)
+        f.write_text(P.xml().replace("import/plc/", "import/mio/").replace('name="plc"', 'name="mio"'), encoding="utf-8")
+        for giro in range(2):       # la seconda volta le pagine si rifanno e il collegamento resta
+            f, r = self._inserisci(f, M)
+            self.assertIn("collegate a quelle dello schema: 1", r["messaggio"])
+            c = q.Controllo(f)
+            c.esegui()
+            self.assertFalse([s for s in c.simboli.values() if "potenziale" in s.tipo_file])
+            fr = [s for s in c.simboli.values() if s.tipo in q.RIMANDI]
+            for s in fr:
+                self.assertTrue(all(s.uuid in c.simboli[u].link for u in s.link))
+            catena = lambda t: [s.pag.i for s in fr if s.tipo == t and s.link and any(q.num(x[1]) == pos for x in c.fili_di[(s.uuid, 0)])]
+            self.assertEqual(catena("next_report")[0], 0)
+            self.assertEqual(len(catena("next_report")), len(catena("previous_report")))
+            self.assertFalse([s for s in fr if not s.link and any(q.num(x[1]) == pos for x in c.fili_di[(s.uuid, 0)])])
+            self.assertEqual(len(c.pagine), 9)          # la mia, due riepiloghi, tre di ingressi e due di uscite della CPU, una dell'espansione
+
+    def test_alimentazioni_catalogo(self):
+        """Nessuna CPU senza alimentazione e terra, nessun modulo digitale senza comuni, nessun morsetto usato due volte."""
+        mod = g.dati("moduli_plc")
+        self.assertEqual(len(mod), len({(m["Codice"], m["Tipo"]) for m in mod}))
+        for m in mod:
+            c, al = m["Codice"], [z.split(":") for z in m["Alimentazioni"].split()]
+            with self.subTest(codice=c, tipo=m["Tipo"]):
+                self.assertTrue(all(len(z) == 3 for z in al))
+                if m["Descrizione"].startswith(("CPU", "SIPLUS CPU")) and m["Tipo"] == "DI":
+                    pot = [z[2] for z in al]
+                    self.assertIn("PE", pot)
+                    self.assertTrue({"+", "-"} <= set(pot) or {"L1", "N"} <= set(pot))
+                if m["Tipo"] in ("DI", "DO") and c.startswith(("CP", "CJ1W")):
+                    self.assertTrue(al)
+                nomi = [z[0] for z in al if z[0] != "COM"]
+                self.assertFalse(set(nomi) & set(m["Pin"].split()))
+        # il codice completo vince su quello generico, anche scritto senza trattini
+        cat = {(m["Codice"], m["Tipo"]): m for m in mod}
+        for codice, atteso in (("CP1EN30DRD-29894", "CP1E-N30DR-D*"), ("CP1E-N40DR-A", "CP1E-N40DR-A*"), ("CP1L-EM40DT1-D", "CP1L-EM40DT1-D"), ("CP2E-N40DR-A", "CP2E-N40DR-A")):
+            self.assertEqual(g.trova(cat, codice, "DI")["Codice"], atteso)
 
     def test_inserisci_in_schemi_vuoti(self):
         for i, coda in enumerate(("", "<collection/>", "<collection></collection>", '<collection><category name="import"/></collection>')):

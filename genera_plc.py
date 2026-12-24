@@ -157,6 +157,16 @@ def a_capo(t,pt,w):
         if r[-1] and largo(r[-1]+' '+v,pt)>w:r.append('')
         r[-1]=(r[-1]+' '+v).strip()
     return r
+# frecce di rimando pagina di QElectroTech (10_electric/10_allpole/100_folio_referencing, stesso disegno e stessi uuid):
+# nome: (uuid, titolo, versione, attributi di dimensione, disegno, uuid della scritta, x e allineamento della scritta, morsetto)
+def tri(a,b):return f'<polygon x1="{a}" y1="-4" x2="{a}" y2="4" x3="{b}" y3="0" antialias="true" style="{st}"/>'
+FRECCE={'01coming_arrow':('previous_report','{52169153-2558-21ab-63ec-96ce53bfc7c1}','Rimando da pagina precedente',6,tri(-1,9)+ln(9,0,12,0),'{8ec41ce2-36d6-4fe3-b299-c8a48cb2182c}',-12,'AlignRight',('{d7fd0bec-9f05-4651-a50b-29d7ffabeb41}',13,0,'e','1')),
+ '02going_arrow':('next_report','{5ec3a096-68e7-9b2c-d1b8-b960176e2512}','Rimando a pagina successiva',23,tri(-9,2)+ln(-9,0,-12,0),'{93888a84-3ffd-438d-acef-5396acba0750}',6,'AlignLeft',('{975add6f-4ba5-44af-a4c0-e1f1c2024601}',-13,0,'w','1'))}
+ARRIVA,PARTE=FRECCE
+def riferimento(n,x,y):
+    """Scritta di un rimando come la calcola QET (%f-%l%c) per la freccia in x,y di pagina n."""
+    return '%d-%s%d'%(n,chr(65+max(0,int((y-25.5)//80))),max(1,int((x-30)//60)+1))
+def x_scritta(nome,t):return round(-12-largo(t,9),1) if nome==ARRIVA else 6
 def u():return '{%s}'%uuid.uuid4()
 class Prog:
     def __init__(s,nat):s.nat=nat;s.def_={};s.pag=[]
@@ -164,40 +174,71 @@ class Prog:
         if nome in s.def_:return
         x,y,w,h=box;T=[(u(),)+t for t in term];D=[(u(),)+t for t in testi]
         s.def_[nome]=dict(T=T,D=D,link=link,xml=f'<element name="{nome}.elmt"><definition version="0.100.0" type="element" link_type="{link}" width="{w}" height="{h}" hotspot_x="{-x}" hotspot_y="{-y}"><uuid uuid="{u()}"/><names><name lang="it">{X(titolo)}</name><name lang="en">{X(titolo)}</name></names><kindInformations>'+''.join(f'<kindInformation name="{a}">{b}</kindInformation>' for a,b in kind)+'</kindInformations><informations></informations><description>'+dis+''.join(f'<terminal uuid="{i}" name="{n}" x="{a}" y="{b}" orientation="{o}" type="Generic"/>' for i,a,b,o,n in T)+''.join(s.testo('dynamic_text',d,'') for d in D)+'</description></definition></element>')
+    def freccia(s,nome):
+        if nome in s.def_:return
+        link,uu,tit,hx,dis,ut,x,al,T=FRECCE[nome]
+        s.def_[nome]=dict(T=[T],D=[],link=link,xml=f'<element name="{nome}.elmt"><definition version="0.100.0" type="element" link_type="{link}" width="30" height="20" hotspot_x="{hx}" hotspot_y="10"><uuid uuid="{uu}"/><names><name lang="it">{tit}</name></names><informations>Author: The QElectroTech team\nLicense: see http://qelectrotech.org/wiki/doc/elements_license</informations><description>{dis}<dynamic_text x="{x}" y="-11.5" z="3" text_width="-1" Halignment="{al}" Valignment="AlignTop" frame="false" rotation="0" text_from="ElementInfo" uuid="{ut}" font="{F%9}"><text></text><info_name>label</info_name></dynamic_text><terminal uuid="{T[0]}" name="{T[4]}" x="{T[1]}" y="{T[2]}" orientation="{T[3]}" type="Generic"/></description></definition></element>')
     def testo(s,tag,d,val):
         i,x,y,dim,rot,fonte,info=d
         return f'<{tag} x="{x}" y="{y}" z="5" text_width="-1" Halignment="AlignLeft" Valignment="AlignTop" frame="false" rotation="{rot}" keep_visual_rotation="false" text_from="{fonte}" uuid="{i}" font="{F%dim}"><text>{X(val)}</text>'+(f'<info_name>{info}</info_name>' if fonte=='ElementInfo' else '')+f'</{tag}>'
     def pagina(s,t):s.pag.append(dict(t=t,e=[],c=[],i=[]));return s.pag[-1]
-    def metti(s,p,nome,x,y,info=(),val=(),extra=''):
-        e=dict(n=nome,x=x,y=y,u=u(),info=dict(info),val=list(val),lk=[],extra=extra);p['e'].append(e);return e
-    def filo(s,p,a,i,b,j,num):p['c'].append((a['u'],s.def_[a['n']]['T'][i][0],b['u'],s.def_[b['n']]['T'][j][0],num))
+    def metti(s,p,nome,x,y,info=(),val=(),extra='',giro=0):
+        e=dict(n=nome,x=x,y=y,u=u(),info=dict(info),val=list(val),lk=[],extra=extra,giro=giro);p['e'].append(e);return e
+    def filo(s,p,a,i,b,j,num,scritto=1):p['c'].append((a['u'],s.def_[a['n']]['T'][i][0],b['u'],s.def_[b['n']]['T'][j][0],num,scritto))
     def xml(s):
         o=['<project title="Pagine PLC" version="0.100.0"><properties/><newdiagrams><xrefs><xref type="coil" displayhas="contacts" snapto="bottom" xrefpos="AlignBottom" showpowerctc="false" offset="0" master_label="%f-%l%c" slave_label="(%f-%l%c)"/></xrefs></newdiagrams>'];z=0
+        dove={e['u']:(n,e['x'],e['y']) for n,p in enumerate(s.pag,1) for e in p['e']}
         for n,p in enumerate(s.pag,1):
             o.append(f'<diagram title={A(p["t"])} order="{n}" cols="17" colsize="60" rows="8" rowsize="80" displaycols="true" displayrows="true" height="640" version="0.100.0"><defaultconductor num="" type="multi" displaytext="1" numsize="7" {FILI}/><elements>')
             for e in p['e']:
                 d=s.def_[e['n']];tt=[]
                 for i,a,b,r,nm in d['T']:dx,dy={'n':(0,4),'s':(0,-4),'e':(-4,0),'w':(4,0)}[r];tt.append(f'<terminal x="{a+dx}" y="{b+dy}" id="{z}" orientation="{"nesw".index(r)}" uuid="{i}" name="{nm}" number="_" nameHidden="0"/>');z+=1
                 v=iter(e['val']);dt=''.join(s.testo('dynamic_elmt_text',t,next(v,'') if t[5]=='UserText' else e['info'].get(t[6],'')) for t in d['D'])
-                o.append(f'<element type="embed://import/plc/{e["n"]}.elmt" x="{e["x"]}" y="{e["y"]}" z="10" uuid="{e["u"]}" orientation="0" prefix="" freezeLabel="false"><terminals>{"".join(tt)}</terminals><inputs/><links_uuids>'+''.join(f'<link_uuid uuid="{k}"'+(f' group_index="{g}"' if g is not None else '')+'/>' for k,g in e['lk'])+'</links_uuids><elementInformations>'+''.join(f'<elementInformation show="1" name="{k}">{X(w)}</elementInformation>' for k,w in e['info'].items() if w)+f'</elementInformations>{e["extra"]}<dynamic_texts>{dt}</dynamic_texts><texts_groups/></element>')
-            o.append('</elements><conductors>'+''.join(f'<conductor element1="{a}" terminal1="{b}" element2="{c}" terminal2="{d}" type="multi" num={A(w)} displaytext="1" numsize="7" x="0" y="0" {FILI}/>' for a,b,c,d,w in p['c'])+'</conductors><inputs>'+''.join(f'<input x="{x}" y="{y}" z="5" text={A(t)} font="{F%c}" rotation="0" color="#000000"/>' for x,y,c,t in p['i'])+'</inputs></diagram>')
+                if e['n'] in FRECCE:
+                    f=FRECCE[e['n']];t=riferimento(*dove[e['lk'][0][0]]) if e['lk'] else ''
+                    dt=f'<dynamic_elmt_text x="{x_scritta(e["n"],t)}" y="-11.5" z="3" text_width="-1" Halignment="{f[7]}" Valignment="AlignTop" frame="false" rotation="0" keep_visual_rotation="false" text_from="ElementInfo" uuid="{f[5]}" font="{F%9}"><text>{t}</text><info_name>label</info_name></dynamic_elmt_text>'
+                o.append(f'<element type="embed://import/plc/{e["n"]}.elmt" x="{e["x"]}" y="{e["y"]}" z="10" uuid="{e["u"]}" orientation="{e["giro"]}" prefix="" freezeLabel="false"><terminals>{"".join(tt)}</terminals><inputs/><links_uuids>'+''.join(f'<link_uuid uuid="{k}"'+(f' group_index="{g}"' if g is not None else '')+'/>' for k,g in e['lk'])+'</links_uuids><elementInformations>'+''.join(f'<elementInformation show="1" name="{k}">{X(w)}</elementInformation>' for k,w in e['info'].items() if w)+f'</elementInformations>{e["extra"]}<dynamic_texts>{dt}</dynamic_texts><texts_groups/></element>')
+            o.append('</elements><conductors>'+''.join(f'<conductor element1="{a}" terminal1="{b}" element2="{c}" terminal2="{d}" type="multi" num={A(w)} displaytext="{k}" numsize="7" x="0" y="0" {FILI}/>' for a,b,c,d,w,k in p['c'])+'</conductors><inputs>'+''.join(f'<input x="{x}" y="{y}" z="5" text={A(t)} font="{F%c}" rotation="0" color="#000000"/>' for x,y,c,t in p['i'])+'</inputs></diagram>')
         return ''.join(o)+'<collection><category name="import"><names><name lang="it">Importati</name></names><category name="plc"><names><name lang="it">PLC da tabella</name></names>'+''.join(d['xml'] for d in s.def_.values())+'</category></category></collection></project>\n'
-def genera(M,nat):
-    P=Prog(nat);R=[];ris=[]
+LINEE=(620,20)      # riga più bassa delle alimentazioni e passo verso l'alto
+def ordine(v):
+    """Righe dall'alto: rete, positivi, negativo, terra."""
+    return (3 if v.upper()=='PE' else 2 if v.startswith('-') or v.upper() in ('0V','M') else 1 if v.startswith('+') or '24' in v else 0)
+def linee_alimentazione(P,usi,uscite=()):
+    """Una riga orizzontale per potenziale in fondo a ogni pagina, da freccia a freccia, collegata pagina dopo pagina.
+    usi: [(pagina, {potenziale: [(elemento, morsetto)]})]; uscite: potenziali che proseguono dopo l'ultima pagina."""
+    catene={}
+    for p,v in usi:
+        nomi=sorted(v,key=ordine);passo=LINEE[1] if len(nomi)<=5 else 10
+        for i,pot in enumerate(nomi):catene.setdefault(pot,[]).append((p,LINEE[0]-passo*(len(nomi)-1-i),v[pot]))
+    for pot,L in catene.items():
+        prima=None
+        for k,(p,y,capi) in enumerate(L):
+            a=P.metti(p,ARRIVA,80,y);segue=k<len(L)-1 or pot in uscite
+            if prima:a['lk'].append((prima['u'],None));prima['lk'].append((a['u'],None))
+            if segue:prima=P.metti(p,PARTE,1000,y);P.filo(p,a,0,prima,0,pot)
+            lontano=max(capi,key=lambda c:c[0]['x'])
+            for c in capi:P.filo(p,*c,a,0,pot,int(not segue and c is lontano))      # il numero si legge una volta per riga
+def genera(M,nat,frecce=True,uscite=()):
+    """frecce=False: disposizione con i segni di potenziale al posto delle frecce (la usa solo chi li sostituisce da sé)."""
+    P=Prog(nat);R=[];ris=[];usi=[]
+    X0,YC=110 if frecce else 90,130      # prima calata e altezza dei canali
+    if frecce:
+        for z in FRECCE:P.freccia(z)
     fonte=lambda i:('ElementInfo',i) if nat else ('UserText','')
-    C=[(4,-47,9,0)+fonte('plc_address'),(4,-12,7,0)+fonte('plc_t1')]
+    C=[(0,-47,9,0)+fonte('plc_address'),(4,-12,7,0)+fonte('plc_t1')]
     for t,nome in (('DI','Canale PLC ingresso'),('DO','Canale PLC uscita')):
         dis=rt(-45,-50,90,60)+ln(0,10,0,20)+(ln(-8,-4,0,4)+ln(0,4,8,-4) if t=='DO' else ln(-8,4,0,-4)+ln(0,-4,8,4))
         P.defi('canale_'+t.lower(),nome,'slave',[('type','plc' if nat else 'simple'),('state','NO'),('number','1')],(-50,-60,100,90),[(0,20,'s','1')],dis,C+[(-43,-47,9,0,'ElementInfo','label')])
     for t,nome in (('AI','Canale PLC ingresso analogico'),('AO','Canale PLC uscita analogica')):   # due capi: + e -
-        dis=rt(-45,-50,90,60)+ln(-10,10,-10,20)+ln(10,10,10,20)+''.join(ln(-14+i*8,-2+4*(i%2),-10+i*8,-2+4*((i+1)%2)) for i in range(3))
+        onda=lambda y:rt(-45,-50,90,60)+ln(-10,10,-10,20)+ln(10,10,10,20)+''.join(ln(-14+i*8,y-2+4*(i%2),-10+i*8,y-2+4*((i+1)%2)) for i in range(3));dis=onda(0)
         P.defi('canale_'+t.lower(),nome,'slave',[('type','plc' if nat else 'simple'),('state','NO'),('number','1')],(-50,-60,100,90),[(-10,20,'s','+'),(10,20,'s','-')],dis,C+[(-43,-47,9,0,'ElementInfo','label')])
-        P.defi('canale_'+t.lower()+'_pin_lungo',nome+' (pin lunghi)','slave',[('type','plc' if nat else 'simple'),('state','NO'),('number','1')],(-50,-60,100,90),[(-10,20,'s','+'),(10,20,'s','-')],dis,[C[0],(-43,-26)+C[1][2:],(-43,-47,9,0,'ElementInfo','label')])   # X10.4/X10.5: sotto l'indirizzo, dentro il riquadro
+        P.defi('canale_'+t.lower()+'_pin_lungo',nome+' (pin lunghi)','slave',[('type','plc' if nat else 'simple'),('state','NO'),('number','1')],(-50,-60,100,90),[(-10,20,'s','+'),(10,20,'s','-')],onda(6),[C[0],(-43,-17)+C[1][2:],(-43,-47,9,0,'ElementInfo','label')])   # X10.4/X10.5: sotto l'indirizzo, dentro il riquadro
     P.defi('morsetto','Morsetto','terminal',[('type','generic'),('function','generic')],(-10,-20,30,40),[(0,-10,'n','1'),(0,10,'s','2')],ln(0,-10,0,-5)+f'<ellipse x="-5" y="-5" width="10" height="10" style="{st}" antialias="true"/>'+ln(0,5,0,10),[(6,-9,8,0,'ElementInfo','label')])
     for w,y2,tit in (('',20,''),('_lungo',90,' (interno quadro)')):
         P.defi('campo_di'+w,'Contatto in campo'+tit,'simple',[],(-20,-30,50,y2//10*10+40),[(0,-20,'n','1'),(0,y2,'s','2')],ln(0,-20,0,-8)+ln(-8,-8,0,10)+ln(0,10,0,y2),[(6,-9,8,0,'ElementInfo','label')])
         P.defi('campo_do'+w,'Utilizzatore'+tit,'simple',[],(-20,-30,60,y2//10*10+40),[(0,-20,'n','1'),(0,y2,'s','2')],ln(0,-20,0,-8)+rt(-12,-8,24,16)+ln(0,8,0,y2),[(14,-9,8,0,'ElementInfo','label')])
-    P.defi('potenziale','Potenziale','simple',[],(-20,-10,50,40),[(0,0,'n','1')],ln(0,0,0,8)+ln(-7,8,7,8),[(-8,6,11,0,'UserText','')])
+    if not frecce:P.defi('potenziale','Potenziale','simple',[],(-20,-10,50,40),[(0,0,'n','1')],ln(0,0,0,8)+ln(-7,8,7,8),[(-8,6,11,0,'UserText','')])
     P.defi('alimentazione','Alimentazione modulo','simple',[],(-40,-30,80,60),[(0,20,'s','1')],rt(-32,-22,64,32)+ln(0,10,0,20),[(-31,-24,7,0,'UserText',''),(-31,-10,8,0,'UserText','')])
     maestri=[];pag=[]
     for s,g in M.items():
@@ -222,36 +263,43 @@ def genera(M,nat):
         base=0
         for t,b in g.items():
             L=b['can']
-            for q in range(0,len(L),8):
-                gr=L[q:q+8];p=P.pagina(f"{s} {dict(DI='INGRESSI',DO='USCITE',AI='INGRESSI ANALOGICI',AO='USCITE ANALOGICHE')[t]} {gr[0]['ad']} - {gr[-1]['ad']}")
+            alim=b['c']['alim'];nome=dict(DI='INGRESSI',DO='USCITE',AI='INGRESSI ANALOGICI',AO='USCITE ANALOGICHE')[t]
+            for q in range(0,max(len(L),-(-len(alim)//7)*8 if frecce else 0),8):
+                gr=L[q:q+8];p=P.pagina(f"{s} {nome} "+(f"{gr[0]['ad']} - {gr[-1]['ad']}" if gr else 'ALIMENTAZIONE'))
+                uso={};usi.append((p,uso))
                 p['i'].append((30,30,11,f"{s}  {c0['Codice']}  {b['c']['Descrizione']}"))
                 linee={}
-                if q==0 and b['c']['alim']:
+                if frecce:      # al massimo 7 per pagina, tra una calata e l'altra
+                    for i,(pin,nm,pot) in enumerate(alim[q//8*7:q//8*7+7]):uso.setdefault(pot,[]).append((P.metti(p,'alimentazione',X0+60+i*120,500,val=[pin,nm]),0))
+                elif q==0 and alim:
                     p['i'].append((30,520,8,'ALIMENTAZIONE E COMUNI'))
                     for i,(pin,nm,pot) in enumerate(b['c']['alim']):
                         z=P.metti(p,'alimentazione',90+i*120,560,val=[pin,nm]);P.filo(p,z,0,P.metti(p,'potenziale',90+i*120,600,val=[pot]),0,pot)
                 for i,c in enumerate(gr):
-                    x=90+i*120;idx=base+q+i;inf={} if nat else dict(label=s,function=c['des'] or 'RISERVA')
-                    z=P.metti(p,'canale_'+t.lower()+('_pin_lungo' if t in ('AI','AO') and largo(c['pin'],7)>40 else ''),x,130,dict(inf),[] if nat else [c['ad'],c['pin']])
+                    x=X0+i*120;idx=base+q+i;inf={} if nat else dict(label=s,function=c['des'] or 'RISERVA')
+                    z=P.metti(p,'canale_'+t.lower()+('_pin_lungo' if t in ('AI','AO') and largo(c['pin'],7)>40 else ''),x,YC,dict(inf),[] if nat else [c['ad'],c['pin']])
                     z['lk'].append((e['u'],None));e['lk'].append((z['u'],idx if nat else None))
                     if nat:z['info'].update(plc_address=c['ad'],plc_function=c['des'] or 'RISERVA',plc_t1=c['pin'],label=s)
                     c['pag']=P.pag.index(p)+1
-                    prec=(z,0);y=220
+                    prec=(z,0);y=210 if frecce else 220
                     if t in ('AI','AO'):    # analogico: i due capi vanno alla sonda/attuatore di un'altra pagina (rimandi)
                         for k,(dx,yy,seg) in enumerate(((-10,250,'+'),(10,290,'-')) if c['des'] else ()):   # riserva: niente fili
-                            P.filo(p,z,k,P.metti(p,'potenziale',x+dx,yy,val=[c['ad']+seg]),0,c['ad']+seg)
+                            if frecce:f=P.metti(p,ARRIVA if t=='AI' else PARTE,x+dx,yy,giro=3 if t=='AI' else 1)      # verticali, morsetto verso il canale
+                            else:f=P.metti(p,'potenziale',x+dx,yy,val=[c['ad']+seg])
+                            P.filo(p,z,k,f,0,c['ad']+seg)
                         c['campo']=c['mors']=''
                     if c['mors']:
                         m=P.metti(p,'morsetto',x,y,dict(label=c['mors']));P.filo(p,*prec,m,0,c['ad']);prec=(m,1)
                     if c['campo']:
-                        f=P.metti(p,'campo_'+t.lower()+('' if c['mors'] else '_lungo'),x,310,dict(label=c['campo']));P.filo(p,*prec,f,0,c['ad']);fine=(f,1)
+                        f=P.metti(p,'campo_'+t.lower()+('' if c['mors'] else '_lungo'),x,290 if frecce else 310,dict(label=c['campo']));P.filo(p,*prec,f,0,c['ad']);fine=(f,1)
                         if c['mors']:
-                            m=P.metti(p,'morsetto',x,390,dict(label=c['mors']));P.filo(p,f,1,m,0,c['com']);fine=(m,1)
-                        if c['com'] in linee:P.filo(p,*linee[c['com']],*fine,c['com'])
+                            m=P.metti(p,'morsetto',x,370 if frecce else 390,dict(label=c['mors']));P.filo(p,f,1,m,0,c['com']);fine=(m,1)
+                        if frecce:uso.setdefault(c['com'],[]).append(fine)
+                        elif c['com'] in linee:P.filo(p,*linee[c['com']],*fine,c['com'])
                         else:P.filo(p,*fine,P.metti(p,'potenziale',x,440,val=[c['com']]),0,c['com'])
                         linee[c['com']]=fine
-                    r=a_capo(c['des'] or 'RISERVA',8,118)     # a capo: passo tra le calate (120) - 2 px
-                    for h,v in enumerate(r):p['i'].append((x-40,460+h*20,8,v))
+                    r=a_capo(c['des'] or 'RISERVA',8,min(108,1034-x) if frecce else 118)     # sotto il canale: a destra del suo filo, senza toccare il successivo né il bordo
+                    for h,v in enumerate(r):p['i'].append((x+6,390+h*(20 if len(r)<5 else 14),8,v) if frecce else (x-40,460+h*20,8,v))
             base+=len(L)
         if not nat:
             x0,y0=e['x'],e['y']
@@ -266,6 +314,7 @@ def genera(M,nat):
                         if len(r)>2 or largo('\n'.join(r),c)>w:c=5;r=a_capo(t,c,w)
                         t='<br/>'.join(X(z) for z in r)
                     p0['i'].append((x0+bl*550+dx,y0+30+i*20-(4 if '<br/>' in t else 0),c,t))
+    if frecce:linee_alimentazione(P,usi,uscite)
     return P
 def main(a):
     nat='--stabile' not in a;a=[x for x in a if not x.startswith('--')]

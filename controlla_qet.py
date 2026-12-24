@@ -14,6 +14,7 @@ La cartella dati e il file dizionario_it_en.txt.gz devono stare nella stessa car
 """
 import bisect
 import collections
+import copy
 import csv
 import gzip
 import hashlib
@@ -78,10 +79,11 @@ RISERVA = re.compile(r"^\W*(RISERVA|SCORTA|LIBERO|SPARE)\b", re.I)
 GENERATA = re.compile(r"^MORSETTIERA (.+?)(?: \(\d+/\d+\))? - GENERATA$")
 # simboli creati da genera_plc.py, dentro la categoria "plc" (o plc_2, plc_3... se la prima è ancora in uso)
 SIMBOLO_PLC = re.compile(r"import/plc(_\d+)?/(canale|modulo)_\w+\.elmt$")
-PAGINA_PLC = re.compile(r"import/plc(_\d+)?/(canale_(di|do|ai|ao)(_pin_lungo)?|modulo_\w+|campo_d[io](_lungo)?|morsetto|potenziale|alimentazione)\.elmt$")
+PAGINA_PLC = re.compile(r"import/plc(_\d+)?/(canale_(di|do|ai|ao)(_pin_lungo)?|modulo_\w+|campo_d[io](_lungo)?|morsetto|potenziale|alimentazione|01coming_arrow|02going_arrow)\.elmt$")
 CATEGORIA_PLC = re.compile(r"plc(_\d+)?$")
 FORMATO_PAGINA = {"title", "order", "folio", "cols", "colsize", "rows", "rowsize", "displaycols", "displayrows", "height", "version"}
 TAG_XML = re.compile(rb"<[^\s/>]+(?:\s+[^\s=]+\s*=\s*(?:\"[^\"]*\"|'[^']*'))*\s*(/?)>")
+RIMANDI = ("next_report", "previous_report")
 ERR, ATT, INFO = "errore", "attenzione", "info"
 
 
@@ -2023,7 +2025,7 @@ class Controllo:
         while True:
             fisse = set().union(*(sigle.get(p.i, set()) for p in self.pagine if p.i not in nostre))
             via = {i for i in nostre if sigle[i] & fisse or any(
-                u in self.simboli and self.simboli[u].pag.i not in nostre for s in di[i] for u in s.link)}
+                u in self.simboli and self.simboli[u].pag.i not in nostre and s.tipo not in RIMANDI for s in di[i] for u in s.link)}
             if not via:
                 break
             nostre -= via
@@ -2072,7 +2074,21 @@ class Controllo:
             return v == cat and liv[3] == "import" and a.get("name") in orfane
         dati = togli_elementi(dati, orfana)
         nome = next(n for n in ["plc"] + ["plc_%d" % k for k in range(2, len(dentro) + 3)] if n not in set(dentro) - orfane)
-        testo = crea(scelti).xml()
+        # frecce di rimando: quelle dello schema già collegate alle pagine rifatte, poi quelle libere con lo stesso filo
+        filo = lambda s: next((num(f[1]) for f in self.fili_di.get((s.uuid, 0), []) if num(f[1])), "")
+        vecchie = {s.uuid: s for s in self.simboli.values() if s.pag.i in nostre and s.tipo in RIMANDI}
+        fuori = [s for s in altri if s.tipo in RIMANDI]
+        unite, libere = {}, collections.defaultdict(list)       # (filo, tipo della freccia dello schema) -> freccia
+        for s in fuori:
+            v = [vecchie[u] for u in s.link if u in vecchie]
+            if v:
+                unite[(filo(v[0]), s.tipo)] = s
+            elif not any(u in self.simboli for u in s.link) and filo(s):
+                libere[(filo(s), s.tipo)].append(s)
+        for k, v in libere.items():
+            if len(v) == 1:
+                unite.setdefault(k, v[0])
+        testo = crea(scelti, {f for f, t in unite if t == "previous_report"}).xml()
         nuovo = ET.fromstring(testo.replace("embed://import/plc/", "embed://import/%s/" % nome))
         categoria = nuovo.find("collection/category/category")
         categoria.set("name", nome)
@@ -2095,7 +2111,56 @@ class Controllo:
                 d.insert(0, modello.find("properties"))
             for x in d.findall("elements/element/terminals/terminal"):
                 x.set("id", str(base + int(x.get("id"))))
+        # collega le frecce delle pagine nuove a quelle dello schema e scrive i riferimenti con le pagine vere
+        dove = {e.get("uuid"): (n, float(e.get("x")), float(e.get("y"))) for n, d in enumerate(resta.findall("diagram") + nuovo.findall("diagram"), 1) for e in d.iter("element") if e.get("uuid")}
+        legami, usati = {}, set()
+        for d in nuovo.findall("diagram"):
+            fili = {c.get("element" + k): num(c.get("num")) for c in d.iter("conductor") for k in "12"}
+            for e in d.findall("elements/element"):
+                n = e.get("type").rsplit("/", 1)[-1][:-5]
+                if n not in genera_plc.FRECCE:
+                    continue
+                lk = e.find("links_uuids")
+                k = (fili.get(e.get("uuid"), ""), "next_report" if n == genera_plc.ARRIVA else "previous_report")
+                if not len(lk) and k in unite and k not in usati:
+                    usati.add(k)
+                    ET.SubElement(lk, "link_uuid", uuid=unite[k].uuid)
+                    legami[unite[k].uuid] = e.get("uuid")
+                t = genera_plc.riferimento(*dove[lk[0].get("uuid")]) if len(lk) else ""
+                z = e.find("dynamic_texts/dynamic_elmt_text")
+                z.set("x", str(genera_plc.x_scritta(n, t)))
+                z.find("text").text = t
+        persi = sorted({s.pos for s in fuori if s.uuid not in legami and any(u in vecchie for u in s.link)})
+        toccate = {s.uuid for s in fuori if s.uuid in legami or any(u in vecchie for u in s.link)}
+        for d in nuovo.findall("diagram"):
             fatte.append(ET.tostring(d, encoding="utf-8"))
+        ora = [None]
+
+        def vecchio_legame(v, a):
+            if v[-1] == "element" and a.get("uuid"):
+                ora[0] = a.get("uuid")
+            return v[-1] == "link_uuid" and ora[0] in toccate and a.get("uuid") in vecchie
+        if toccate:
+            dati = togli_elementi(dati, vecchio_legame)
+        for s, n in legami.items():
+            def suo(v, a, s=s):
+                if v[-1] == "element" and a.get("uuid"):
+                    ora[0] = a.get("uuid")
+                return v[-1] == "links_uuids" and ora[0] == s
+            pezzo = ('<link_uuid uuid="%s"/>' % n).encode()
+            dati = (aggiungi_dentro(dati, suo, pezzo)
+                    or aggiungi_dentro(dati, lambda v, a, s=s: v[-1] == "element" and a.get("uuid") == s, b"<links_uuids>" + pezzo + b"</links_uuids>"))
+            if self.simboli[s].tipo_file.endswith("/%s.elmt" % genera_plc.ARRIVA):       # QET non riallinea a destra la scritta che era vuota
+                scritta = genera_plc.riferimento(*dove[n])
+
+                def sua(v, a, s=s):
+                    if v[-1] == "element" and a.get("uuid"):
+                        ora[0] = a.get("uuid")
+                    return v[-1] == "dynamic_elmt_text" and ora[0] == s and a.get("text_from") == "ElementInfo"
+                for i, j, _ in posizioni(dati, sua)[:1]:
+                    z = re.sub(rb'(<dynamic_elmt_text\b[^>]*?\sx=")[^"]*', lambda m: m.group(1) + str(genera_plc.x_scritta(genera_plc.ARRIVA, scritta)).encode(), dati[i:j], count=1)
+                    z = re.sub(rb"<text ?/>|<text>[^<]*</text>", b"<text>" + scritta.encode() + b"</text>", z, count=1)
+                    dati = dati[:i] + z + dati[j:]
         pagine = b"\n    " + b"\n    ".join(fatte)
         k = [j for _, j, _ in posizioni(dati, lambda v, a: v == ["project", "diagram"])]
         k = k or [i for i, _, _ in posizioni(dati, lambda v, a: v == cat[:2])]      # erano tutte pagine PLC: prima dei simboli
@@ -2107,13 +2172,23 @@ class Controllo:
                 or aggiungi_dentro(dati, lambda v, a: v == cat[:1], b"<collection>" + imp + b"</collection>"))
         # riprova: pagine giuste, le altre identiche, ogni simbolo nuovo con la sua definizione
         fine = ET.fromstring(dati)
-        prima = [ET.tostring(p.xml) for p in self.pagine if p.i not in nostre]
+        def senza_legami(d):
+            d = copy.deepcopy(d)
+            for e in d.iter("element"):
+                for k in ("links_uuids", "dynamic_texts") if e.get("uuid") in toccate else ():
+                    if e.find(k) is not None:
+                        e.remove(e.find(k))
+            return ET.tostring(d)
+        prima = [senza_legami(p.xml) for p in self.pagine if p.i not in nostre]
         dopo = fine.findall("diagram")
         def_ = {"embed://import/%s/%s" % (x.get("name"), e.get("name")) for x in fine.findall("collection/category[@name='import']/category") for e in x.findall("element")}
-        if (len(dopo) != len(prima) + len(fatte) or [ET.tostring(d).strip() for d in dopo[:len(prima)]] != [x.strip() for x in prima]
+        if (len(dopo) != len(prima) + len(fatte) or [senza_legami(d).strip() for d in dopo[:len(prima)]] != [x.strip() for x in prima]
                 or any(e.get("type") not in def_ for d in dopo[len(prima):] for e in d.findall("elements/element"))):
             raise ValueError("verifica delle pagine PLC fallita, copia non scritta")
-        return dati, dict(nuove=len(fatte), moduli=len(scelti), sostituite=len(nostre), fermi=fermi,
+        for s, n in legami.items():
+            if not any(e.get("uuid") == s and [x.get("uuid") for x in e.iter("link_uuid")] == [n] for d in dopo for e in d.iter("element")):
+                raise ValueError("verifica dei rimandi delle pagine PLC fallita, copia non scritta")
+        return dati, dict(nuove=len(fatte), collegate=len(legami), persi=persi, moduli=len(scelti), sostituite=len(nostre), fermi=fermi,
                           usate=["%s (pag. %s)" % (k, pag(v)) for k, v in usate.items()])
 
     # ---------------- scrittura delle correzioni ----------------
@@ -2803,7 +2878,7 @@ def plc(cosa, x, f, c=None):
     t = file_tabella_io(f)
     if cosa == "plc_inserisci":     # prima lo schema: se non si può, non si scrive nulla
         pronti = genera_plc.prepara(genera_plc.righe(M), mod, REGOLE)
-        dati, n = c.inserisci_plc(pronti, lambda v: genera_plc.genera(v, not x.get("stabile")))
+        dati, n = c.inserisci_plc(pronti, lambda v, uscite: genera_plc.genera(v, not x.get("stabile"), uscite=uscite))
         out = scrivi_copia(c, f, dati)
     if t.exists():
         t.with_suffix(".bak").write_bytes(t.read_bytes())
@@ -2818,7 +2893,11 @@ def plc(cosa, x, f, c=None):
         if n["sostituite"]:
             r.append("Sostituite %d pagine PLC create in precedenza." % n["sostituite"])
         r.append("Segnalazioni: errori da %d a %d, da verificare da %d a %d." % (a[ERR], b[ERR], a[ATT], b[ATT]))
+        if n["collegate"]:
+            r.append("Frecce di alimentazione collegate a quelle dello schema: %d." % n["collegate"])
         avvisi = []
+        if n["persi"]:
+            avvisi.append("Frecce di rimando da ricollegare, il loro filo non c'è più nelle pagine PLC: %s." % ", ".join(n["persi"]))
         if n["fermi"]:
             avvisi.append("Non inseriti, perché già disegnati in pagine fatte a mano, modificate o collegate al resto: %s. Le modifiche alla tabella per questi moduli vanno riportate a mano." % "; ".join(n["fermi"]))
         if n["usate"]:

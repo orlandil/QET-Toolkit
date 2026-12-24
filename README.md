@@ -6,6 +6,14 @@ Controlla e corregge schemi [QElectroTech](https://qelectrotech.org) (`.qet`). F
 
 > **In sviluppo.** I controlli sono indicativi e non sostituiscono il progettista, i manuali e le norme. Progetto indipendente, non fa parte di QElectroTech.
 
+## Progetto aperto, cerca chi lo segua
+
+Chi lo ha creato non ha tempo di gestirlo da solo. Correzioni e miglioramenti sono benvenuti con una *pull request*; per un errore basta una *issue*. Se vuoi occuparti del progetto con continuità, scrivilo in una *issue*: si può diventare collaboratori.
+
+*This project is open and looking for maintainers. The author does not have time to manage it alone. Pull requests and issues are welcome, in English or Italian. If you would like to help maintain it, open an issue.*
+
+Prima di proporre una modifica lancia le prove: `python3 -m unittest discover -s test`. Per i pin dei moduli PLC indica manuale e pagina.
+
 ## Cosa fa
 
 - Sigle, rimandi, fili, morsettiere e indirizzi PLC.
@@ -49,4 +57,5 @@ Il codice è stato scritto con l'aiuto di Claude (Anthropic), su indicazioni e p
 
 - Codice e tabelle: GNU GPL versione 2 o successive ([LICENSE](LICENSE)).
 - `dizionario_it_en.txt.gz`: derivato da Italian Writing Aids (GNU GPL 3, A. Pescetti e altri), SCOWL/Hunspell e pyspellchecker (MIT). Vale la GPL 3 ([testo](licenze/GPL-3.0.txt)), quindi il pacchetto completo di dizionario si distribuisce con la GPL 3. Il programma funziona anche senza.
+- Frecce di rimando nelle pagine PLC: simboli della raccolta di QElectroTech ([licenza dei simboli](https://qelectrotech.org/wiki/doc/elements_license)).
 - Pin dei moduli Omron NX: presi da [qet-io-builder](https://github.com/fa-yoshinobu/qet-io-builder) (MIT, [testo](licenze/qet-io-builder-MIT.txt)).
