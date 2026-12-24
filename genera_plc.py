@@ -52,7 +52,14 @@ def indirizzo(p,k,passo):
     m=re.match(r'^(.*?)(\d+)$',p)
     if m:return m[1]+str(int(m[2])+k).zfill(len(m[2]))
     raise Errore(f'indirizzo di partenza non riconosciuto: "{p}"')
+def trova(cat,codice,t):
+    """Modulo con quel codice e tipo; i codici che finiscono con * valgono per tutta la serie."""
+    return cat.get((codice,t)) or next((v for (k,q),v in cat.items() if q==t and della_serie(codice,k)),None)
+def della_serie(codice,serie):
+    """CP1E-N30DR* vale anche per i codici scritti senza trattini (CP1EN30DR-D)."""
+    return serie.endswith('*') and codice.replace('-','').startswith(serie[:-1].replace('-',''))
 def prepara(righe,mod,imp=None):
+    """Da righe della tabella a moduli con tutti i canali. Una riga può avere '_dove': dove segnalare i suoi errori."""
     imp=imp or impostazioni();ruolo={'+':imp['plc_positivo'],'-':imp['plc_negativo']}
     cat={}
     for m in mod:
@@ -61,26 +68,84 @@ def prepara(righe,mod,imp=None):
         cat[m['Codice'],m['Tipo']]=dict(m,pin=pin,passo=int(m['Passo'] or 0),alim=[(a,b,ruolo.get(c,c)) for a,b,c in (z.split(':') for z in m['Alimentazioni'].split())])
     M={};err=[];usati={}
     for n,r in enumerate(righe,2):
-        s,t=r['Modulo'],r['Tipo'].upper()
+        s,t=r['Modulo'],r['Tipo'].upper();w=r.get('_dove') or f'riga {n}'
         if not s:continue
         g=M.setdefault(s,{})
         if t not in g:
-            c=cat.get((r['Codice'],t)) or next((v for (k,q),v in cat.items() if q==t and k.endswith('*') and r['Codice'].startswith(k[:-1])),None)
-            if not c:err.append(f"riga {n}: modulo {s}, codice \"{r['Codice']}\" con tipo {t} non presente in Moduli PLC (moduli_plc.csv)");continue
+            c=trova(cat,r['Codice'],t)
+            if not c:err.append(f"{w}: modulo {s}, codice \"{r['Codice']}\" con tipo {t} non presente in Moduli PLC (moduli_plc.csv)");continue
             try:a=[indirizzo(r['Partenza'],k,c['passo']) for k in range(len(c['pin']))]
-            except Errore as e:err.append(f'riga {n}: {e}');continue
+            except Errore as e:err.append(f'{w}: {e}');continue
             g[t]=dict(c=dict(c,Codice=r['Codice']),can=[dict(ad=x,pin=p,tipo=t,des='',campo='',mors='',com='') for x,p in zip(a,c['pin'])])
             for x in a:
-                if x in usati:err.append(f'riga {n}: indirizzo {x} già usato dal modulo {usati[x]}');break
+                if x in usati:err.append(f'{w}: indirizzo {x} già usato dal modulo {usati[x]}');break
                 usati[x]=s
-        elif r['Codice'] and r['Codice']!=g[t]['c']['Codice']:err.append(f"riga {n}: modulo {s} ha due codici diversi")
+        elif r['Codice'] and r['Codice']!=g[t]['c']['Codice']:err.append(f"{w}: modulo {s} ha due codici diversi")
         L=g[t]['can']
-        if not r['Canale'].isdigit() or int(r['Canale'])>=len(L):err.append(f"riga {n}: canale \"{r['Canale']}\" inesistente su {s} (0-{len(L)-1})");continue
+        if not r['Canale'].isdigit() or int(r['Canale'])>=len(L):err.append(f"{w}: canale \"{r['Canale']}\" inesistente su {s} (0-{len(L)-1})");continue
         z=L[int(r['Canale'])]
-        if z['des']:err.append(f"riga {n}: canale {r['Canale']} di {s} già assegnato a \"{z['des']}\"");continue
-        z.update(des=r['Descrizione'] or ('' if t in ('AI','AO') else '?'),campo=r['Campo'],mors=r['Morsettiera'],com='' if t in ('AI','AO') else r.get('Comune') or imp['plc_comune_ingressi' if t=='DI' else 'plc_comune_uscite'])
+        if z['des']:err.append(f"{w}: canale {r['Canale']} di {s} già assegnato a \"{z['des']}\"");continue
+        z.update(des=r['Descrizione'] or ('?' if t in ('DI','DO') and (r['Campo'] or r['Morsettiera'] or r.get('Comune')) else ''),campo=r['Campo'],mors=r['Morsettiera'],com='' if t in ('AI','AO') else r.get('Comune') or imp['plc_comune_ingressi' if t=='DI' else 'plc_comune_uscite'])
     if err:raise Errore('\n'.join(err))
     return M
+# --- tabella I/O modificabile a video (scheda PLC di controlla_qet.py): lista di moduli, ognuno con tutti i suoi canali
+CAMPI=(('des','Descrizione'),('campo','Campo'),('mors','Morsettiera'),('com','Comune'))
+COLONNE=['Modulo','Codice','Tipo','Partenza','Canale']+[c for _,c in CAMPI]
+def leggi_testo(t):
+    prima=t.lstrip('\ufeff').split('\n',1)[0]
+    v=[{(k or '').strip():(w or '').strip() for k,w in r.items() if isinstance(w,(str,type(None)))} for r in csv.DictReader(t.lstrip('\ufeff').splitlines(),delimiter=max(';,\t',key=prima.count))]
+    manca=[c for c in COLONNE[:6] if v and c not in v[0]]
+    if manca or not v:raise Errore('tabella vuota' if not v else 'nella tabella mancano le colonne: '+', '.join(manca))
+    return [dict({c:'' for c in COLONNE},**r) for r in v]
+def moduli(righe,mod,imp):
+    """Righe -> [{sigla,codice,gruppi:[{tipo,partenza,canali:[{ad,pin,des,campo,mors,com}]}]}]"""
+    norm={'DI':imp['plc_comune_ingressi'],'DO':imp['plc_comune_uscite']}
+    return [dict(sigla=s,codice=next(iter(g.values()))['c']['Codice'],gruppi=[dict(tipo=t,partenza=b['can'][0]['ad'],canali=[
+        dict(ad=c['ad'],pin=c['pin'],des='' if c['des']=='?' else c['des'],campo=c['campo'],mors=c['mors'],com='' if c['com']==norm.get(t) else c['com']) for c in b['can']]) for t,b in g.items()])
+        for s,g in prepara(righe,mod,imp).items()]
+def righe(M):
+    """Il contrario di moduli(): solo i canali compilati, più il primo di ogni gruppo che porta codice e partenza."""
+    v=[]
+    for i,m in enumerate(M,1):
+        s=str(m.get('sigla','')).strip()
+        for g in m['gruppi']:
+            for k,c in enumerate(g['canali']):
+                w={n:' '.join(str(c.get(x,'')).split()) for x,n in CAMPI}
+                if k==0 or any(w.values()):v.append(dict(w,Modulo=s,Codice=m['codice'].strip() if k==0 else '',Tipo=g['tipo'],Partenza=g['partenza'].strip() if k==0 else '',Canale=str(k),_dove=f"modulo {s or i}, {g['tipo']}, canale {k}"))
+    return v
+def verifica(M,mod,imp):
+    """Errori della tabella a video ([] se va bene)."""
+    err=[];S=[str(m.get('sigla','')).strip() for m in M]
+    if not M:err.append('aggiungi almeno un modulo')
+    err+=[f'modulo {i}: manca la sigla' for i,s in enumerate(S,1) if not s]
+    err+=[f'la sigla {s} è usata su {S.count(s)} moduli' for s in dict.fromkeys(S) if s and S.count(s)>1]
+    if not err:
+        try:prepara(righe(M),mod,imp)
+        except Errore as e:err=str(e).split('\n')
+    return err
+def partenza(M,codice,t):
+    """Primo indirizzo libero dopo quelli già usati, nello stile della marca (Siemens, Omron NX, Omron CJ/CP)."""
+    usati=[(g['tipo'],c['ad'].lstrip('%')) for m in M for g in m['gruppi'] for c in g['canali'] if c.get('ad')]
+    if codice.startswith('NX'):
+        p={'DI':'I','DO':'Q'}.get(t,t);v=[x[len(p):] for q,x in usati if q==t and re.match(p+r'\d+$',x)]
+        return p+(str(max(map(int,v))+1).zfill(max(map(len,v))) if v else '001')
+    if t in ('AI','AO'):return t+str(max([int(x[2:]) for q,x in usati if re.match(t+r'\d+$',x)],default=0)+1)
+    if codice.startswith('C'):
+        comuni=codice.startswith('CJ')      # CJ: ingressi e uscite si dividono gli stessi canali
+        v=[int(x.split('.')[0]) for q,x in usati if re.match(r'\d+\.\d\d$',x) and (comuni or q==t)]
+        if codice.startswith('CJ2M-MD'):    # moduli a impulsi: canali fissi, 2960/2961 il primo e 2962/2963 il secondo
+            k=2960 if t=='DI' else 2961;return f"{k+2 if k in v else k}.00"
+        v=[x for x in v if x<2960]
+        return f"{max(v)+1 if v else 0 if comuni or t=='DI' else 100}.00"
+    p='I' if t=='DI' else 'Q';v=[int(x[1:].split('.')[0]) for q,x in usati if q==t and re.match(r'[IQEA]\d+\.[0-7]$',x)]
+    return f'{p}{max(v,default=-1)+1}.0'
+def nuovo(M,sigla,codice,mod,imp,tipi=None):
+    """Modulo vuoto (tutte riserve) con gli indirizzi proposti; tipi: solo questi gruppi."""
+    cat={(m['Codice'],m['Tipo']):m for m in mod};r=[]
+    for t in tipi or ('DI','DO','AI','AO'):
+        if trova(cat,codice,t):r.append(dict(Modulo=sigla,Codice=codice,Tipo=t,Partenza=partenza(M,codice,t),Canale='0',Descrizione='',Campo='',Morsettiera='',Comune=''))
+    if not r:raise Errore(f'il codice "{codice}" non è nella tabella Moduli PLC: mancano i suoi pin. Si aggiunge dalla scheda Dati, Moduli PLC')
+    return moduli(r,mod,imp)[0]
 st='line-style:normal;line-weight:normal;filling:none;color:black'
 def ln(a,b,c,d):return f'<line x1="{a}" y1="{b}" x2="{c}" y2="{d}" end1="none" end2="none" length1="1.5" length2="1.5" style="{st}" antialias="false"/>'
 def rt(x,y,w,h):return f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="0" ry="0" style="{st}" antialias="false"/>'
@@ -127,6 +192,7 @@ def genera(M,nat):
     for t,nome in (('AI','Canale PLC ingresso analogico'),('AO','Canale PLC uscita analogica')):   # due capi: + e -
         dis=rt(-45,-50,90,60)+ln(-10,10,-10,20)+ln(10,10,10,20)+''.join(ln(-14+i*8,-2+4*(i%2),-10+i*8,-2+4*((i+1)%2)) for i in range(3))
         P.defi('canale_'+t.lower(),nome,'slave',[('type','plc' if nat else 'simple'),('state','NO'),('number','1')],(-50,-60,100,90),[(-10,20,'s','+'),(10,20,'s','-')],dis,C+[(-43,-47,9,0,'ElementInfo','label')])
+        P.defi('canale_'+t.lower()+'_pin_lungo',nome+' (pin lunghi)','slave',[('type','plc' if nat else 'simple'),('state','NO'),('number','1')],(-50,-60,100,90),[(-10,20,'s','+'),(10,20,'s','-')],dis,[C[0],(-43,-26)+C[1][2:],(-43,-47,9,0,'ElementInfo','label')])   # X10.4/X10.5: sotto l'indirizzo, dentro il riquadro
     P.defi('morsetto','Morsetto','terminal',[('type','generic'),('function','generic')],(-10,-20,30,40),[(0,-10,'n','1'),(0,10,'s','2')],ln(0,-10,0,-5)+f'<ellipse x="-5" y="-5" width="10" height="10" style="{st}" antialias="true"/>'+ln(0,5,0,10),[(6,-9,8,0,'ElementInfo','label')])
     for w,y2,tit in (('',20,''),('_lungo',90,' (interno quadro)')):
         P.defi('campo_di'+w,'Contatto in campo'+tit,'simple',[],(-20,-30,50,y2//10*10+40),[(0,-20,'n','1'),(0,y2,'s','2')],ln(0,-20,0,-8)+ln(-8,-8,0,10)+ln(0,10,0,y2),[(6,-9,8,0,'ElementInfo','label')])
@@ -165,8 +231,8 @@ def genera(M,nat):
                     for i,(pin,nm,pot) in enumerate(b['c']['alim']):
                         z=P.metti(p,'alimentazione',90+i*120,560,val=[pin,nm]);P.filo(p,z,0,P.metti(p,'potenziale',90+i*120,600,val=[pot]),0,pot)
                 for i,c in enumerate(gr):
-                    x=90+i*120;idx=base+q+i;inf={} if nat else dict(label=s)
-                    z=P.metti(p,'canale_'+t.lower(),x,130,dict(inf),[] if nat else [c['ad'],c['pin']])
+                    x=90+i*120;idx=base+q+i;inf={} if nat else dict(label=s,function=c['des'] or 'RISERVA')
+                    z=P.metti(p,'canale_'+t.lower()+('_pin_lungo' if t in ('AI','AO') and largo(c['pin'],7)>40 else ''),x,130,dict(inf),[] if nat else [c['ad'],c['pin']])
                     z['lk'].append((e['u'],None));e['lk'].append((z['u'],idx if nat else None))
                     if nat:z['info'].update(plc_address=c['ad'],plc_function=c['des'] or 'RISERVA',plc_t1=c['pin'],label=s)
                     c['pag']=P.pag.index(p)+1
@@ -194,6 +260,7 @@ def genera(M,nat):
                 for dx,k,w in ((10,'ad',66),(80,'pin',26),(110,'des',226),(340,'campo',66),(410,'pag',60)):
                     t=str(v[k] or ('RISERVA' if k=='des' else '-'));c=7
                     while c>6 and largo(t,c)>w:c-=1        # la scritta deve stare nella sua colonna
+                    if largo(t,c)>w and k=='pin':t=t.replace('/','/ ')   # coppie lunghe (X10.4/X10.5): a capo dopo la barra
                     if largo(t,c)>w:                       # ancora troppo lunga: due righe nella stessa riga di tabella
                         c=6;r=a_capo(t,c,w)
                         if len(r)>2 or largo('\n'.join(r),c)>w:c=5;r=a_capo(t,c,w)

@@ -17,3 +17,4 @@ plc_positivo;+24V;Potenziale scritto dove la tabella moduli PLC ha +
 plc_negativo;0V;Potenziale scritto dove la tabella moduli PLC ha -
 plc_comune_ingressi;+24V;Comune dei contatti in ingresso, se non indicato nella tabella I/O
 plc_comune_uscite;0V;Comune degli utilizzatori in uscita, se non indicato
+posizioni_quadro;Q*;"Posizioni dentro il quadro, senza il + e separate da spazio; tutte le altre sono campo. Q1 = solo Q1; Q* = tutte quelle che iniziano per Q"

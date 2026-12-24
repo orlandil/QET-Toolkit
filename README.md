@@ -14,10 +14,11 @@ Controlla e corregge schemi [QElectroTech](https://qelectrotech.org) (`.qet`). F
 - Ordine e disegno delle morsettiere, singole e doppie.
 - Dati per la distinta, con un catalogo proprio.
 - Ortografia e termini non uniformi.
-- Pagine PLC da una tabella I/O (`genera_plc.py`).
+- Modifica in blocco di fili, dati dei componenti, cartiglio e testi, su tutto lo schema o su una parte.
+- Pagine PLC da una tabella I/O, compilata nella scheda PLC o da file CSV (`genera_plc.py`): in una copia dello schema o in un file a parte.
 - Nuovo progetto con la copertina compilata da un modulo (`nuovo_progetto.py`); la potenza e la corrente le completa il controllo.
 
-Lo schema originale non viene mai modificato: le correzioni scelte finiscono in una copia.
+Lo schema originale non viene mai modificato: le modifiche finiscono in una sola copia, `<nome>_controllo.qet`, con annullamento dell'ultima.
 
 ## Uso
 

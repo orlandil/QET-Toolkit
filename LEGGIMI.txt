@@ -16,7 +16,10 @@ COME FUNZIONA
   1. Scegli lo schema (salvato in QET).
   2. Nel browser si apre la pagina con correzioni e segnalazioni.
   3. Spunta le correzioni giuste e premi "Applica".
-  4. Apri in QET la copia "<nome>_corretto.qet" e controllala.
+  4. Apri in QET la copia "<nome>_controllo.qet" e controllala.
+  La copia e' una sola: ogni modifica la aggiorna. In alto nella pagina ci sono
+  "Annulla ultima modifica" e "Riparti dall'originale". Se la copia e' aperta in
+  QET, salvala e chiudila prima di modificare dalla pagina.
   L'originale non viene mai modificato. Nulla esce dal computer.
 
 MORSETTIERE
@@ -73,7 +76,15 @@ DATI (scheda "Dati" della pagina)
   non si riconosce l'avviamento, quindi il programma non le propone.
   I valori di partenza vanno verificati con i manuali e con le norme.
 
+PARAMETRI
+  Cambia un parametro su molti elementi insieme: fili (sezione, colore, linea,
+  numero), dati dei componenti, cartiglio, testi (grandezza, carattere,
+  posizione), su tutto lo schema o solo su una parte. Prima mostra l'elenco.
+
 PAGINE PLC DA TABELLA
+  Si fa dalla scheda PLC della pagina: "Inserisci nello schema" le mette in
+  fondo alla copia di lavoro, "Crea file a parte"
+  scrive <nome>_plc.qet. Oppure da terminale, sempre in un file a parte:
   python3 genera_plc.py esempi/esempio_io.csv uscita.qet            (QET 0.200)
   python3 genera_plc.py esempi/esempio_io.csv uscita.qet --stabile  (QET 0.100)
   Codice e Partenza servono solo nella prima riga di ogni modulo e tipo.

@@ -1,5 +1,6 @@
 """python3 -m unittest discover test   (nessuna libreria da installare)"""
 import csv
+import re
 import sys
 import tempfile
 import unittest
@@ -10,6 +11,7 @@ BASE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BASE))
 import controlla_qet as q
 import genera_plc as g
+import blocco
 
 
 class Prove(unittest.TestCase):
@@ -28,6 +30,20 @@ class Prove(unittest.TestCase):
         self.assertIn("Indirizzi PLC", gruppi)
         self.assertIn("Ortografia", gruppi)
 
+    def test_numero_pagina_automatico(self):
+        """Con %id e %id/%total di QET le segnalazioni sono le stesse dei numeri scritti a mano."""
+        t = (BASE / "esempi/nastro_di_prova.qet").read_text(encoding="utf-8")
+        f, visti = Path(self.tmp.name) / "n.qet", []
+        for numero in (None, "%id", "%id/%total", "%id di %total", ""):
+            f.write_text(t if numero is None else re.sub(r'folio="\d+"', 'folio="%s"' % numero, t), encoding="utf-8")
+            c = q.Controllo(f)
+            c.esegui()
+            visti.append([e[:4] for e in c.esiti])
+        self.assertTrue(any("4-D1" in str(e) for e in visti[0]))
+        for v in visti[1:]:
+            self.assertEqual(v, visti[0])
+        self.assertEqual(q.Pagina(2, ET.fromstring('<diagram folio="Q%autonum" auto_page_num="07"/>'), 9).folio, "Q07")
+
     def test_controllo_spento(self):
         v = q.tabella("controlli")
         next(x for x in v if x["Controllo"] == "ortografia")["Attivo"] = "no"
@@ -43,12 +59,262 @@ class Prove(unittest.TestCase):
             q.salva_tabella("fusibili", v)
         self.assertFalse((q.PERSONALE / "fusibili.csv").exists())
 
+    def test_moduli_plc_proposti(self):
+        """Ogni codice della tabella si aggiunge dalla scheda PLC, uno dopo l'altro, senza indirizzi doppi."""
+        mod, M = g.dati("moduli_plc"), []
+        for i, c in enumerate(dict.fromkeys(m["Codice"] for m in mod)):
+            if not c.startswith("CP"):      # le CPU compatte non stanno insieme: indirizzi di partenza fissi
+                M.append(g.nuovo(M, "A%d" % i, c, mod, g.impostazioni()))
+        ad = [c["ad"] for m in M for q in m["gruppi"] for c in q["canali"]]
+        self.assertEqual(len(ad), len(set(ad)))
+        md = [q["partenza"] for m in M if m["codice"] == "CJ2M-MD212" for q in m["gruppi"]]
+        self.assertEqual(md, ["2960.00", "2961.00"])
+        self.assertTrue(g.trova({("CP1E-N30DR*", "DI"): {"x": 1}}, "CP1EN30DR-D", "DI"))
+
     def test_moduli_plc(self):
         for m in g.dati("moduli_plc"):
             p = "0.00" if m["Codice"].startswith("C") else ("I" if m["Tipo"] == "DI" else "Q") + ("001" if m["Codice"].startswith("NX") else "0.0")
             r = dict(Modulo="A1", Codice=m["Codice"].replace("*", "XX"), Tipo=m["Tipo"], Partenza=p, Canale="0", Descrizione="PROVA", Campo="K1", Morsettiera="X1", Comune="")
             for nativo in (True, False):
                 ET.fromstring(g.genera(g.prepara([r], g.dati("moduli_plc")), nativo).xml())
+
+    def _esempio(self):
+        return q.plc_leggi((BASE / "esempi/esempio_io.csv").read_bytes())
+
+    def test_riserve_e_indirizzi_omron(self):
+        for stabile in (True, False):
+            f = Path(self.tmp.name) / "prova.qet"
+            f.write_text(g.genera(g.prepara(g.righe(self._esempio()), q.tabella("moduli_plc"), q.REGOLE), not stabile).xml(), encoding="utf-8")
+            c = q.Controllo(f)
+            c.esegui()
+            self.assertFalse([e for e in c.esiti if "nessun filo collegato" in e[3]])
+            self.assertTrue([e for e in c.esiti if "canali di riserva" in e[3]])
+            visti = {t for s in c.simboli.values() for t in s.indirizzi}
+            self.assertLessEqual({"I0.0", "I001", "5.00", "100.00"}, visti)
+        # indirizzo Omron doppio
+        f.write_text(f.read_text(encoding="utf-8").replace("<text>5.01</text>", "<text>5.00</text>"), encoding="utf-8")
+        c = q.Controllo(f)
+        c.esegui()
+        self.assertTrue([e for e in c.esiti if e[1] == "Indirizzi PLC" and "5.00" in e[3]])
+
+    def test_scheda_plc(self):
+        f, M = Path(self.tmp.name) / "schema.qet", self._esempio()
+        self.assertEqual(M, q.plc_leggi(q.plc_testo(M)))
+        self.assertEqual(q.plc("plc_controlla", {"m": M}, f)["errori"], [])
+        for codice, primi in (("NX-ID5442", ["I017"]), ("6ES7223-1PH32-0XB0", ["I12.0", "Q1.0"]), ("CJ1W-ID211", None), ("CP1W-20EDR1", None)):
+            n = q.plc("plc_nuovo", {"m": M, "codice": codice}, f)["modulo"]
+            self.assertEqual(n["sigla"], "A6")
+            if primi:
+                self.assertEqual([x["partenza"] for x in n["gruppi"]], primi)
+            self.assertEqual(q.plc("plc_controlla", {"m": M + [n]}, f)["errori"], [])
+        with self.assertRaises(ValueError):
+            q.plc("plc_crea", {"m": M + [M[0]]}, f)
+        with self.assertRaises(g.Errore):
+            q.plc("plc_nuovo", {"m": M, "codice": "INESISTENTE"}, f)
+        for _ in range(2):
+            q.plc("plc_crea", {"m": M, "stabile": True}, f)
+        self.assertTrue((Path(self.tmp.name) / "schema_plc.bak").exists())      # stesso file, quello di prima resta come .bak
+        self.assertFalse((Path(self.tmp.name) / "schema_plc_2.qet").exists())
+        self.assertEqual(q.plc_pagina(f)["moduli"], M)
+
+    def _inserisci(self, f, M, stabile=True):
+        orig = q.coppia(f)[0]
+        prima = orig.read_bytes()
+        c = q.Controllo(q.attivo(f))
+        c.esegui()
+        r = q.plc("plc_inserisci", {"m": M, "stabile": stabile}, f, c)
+        self.assertEqual(orig.read_bytes(), prima)
+        return f.parent / re.search(r"copia (\S+\.qet)", r["messaggio"]).group(1), r
+
+    def test_inserisci_pagine_plc(self):
+        f, M = Path(self.tmp.name) / "schema.qet", self._esempio()
+        f.write_bytes((BASE / "esempi/nastro_di_prova.qet").read_bytes())
+        fuori = lambda x: [ET.tostring(d).strip() for d in ET.parse(x).getroot().findall("diagram")]
+        for stabile in (True, False):
+            q.ripristina(f, "riparti")
+            a, r = self._inserisci(f, M, stabile)
+            self.assertIn("A1 (pag. 4)", r["avvisi"][0])        # già disegnato a mano: non si ripete
+            self.assertEqual(fuori(a)[:5], fuori(f))
+            titoli = [d.get("title") for d in ET.parse(a).getroot().findall("diagram")][5:]
+            self.assertTrue(titoli and not any(x.startswith("A1 ") for x in titoli))
+            # rifatte da capo: stesse pagine, non doppie, e una sola categoria di simboli
+            b, r = self._inserisci(a, M, stabile)
+            self.assertEqual(a, b)
+            self.assertIn("Sostituite %d pagine" % len(titoli), r["messaggio"])
+            self.assertEqual([d.get("title") for d in ET.parse(b).getroot().findall("diagram")][5:], titoli)
+            self.assertEqual(sum(x.get("name", "").startswith("plc") for x in ET.parse(b).getroot().iter("category")), 1)
+        self.assertEqual(q.plc_pagina(q.coppia(b)[0])["moduli"], M)
+        # una pagina ritoccata a mano resta com'è e il suo modulo non si ripete
+        t = ET.parse(a)
+        d = next(d for d in t.getroot().findall("diagram") if d.get("title").startswith("A5 "))
+        ET.SubElement(ET.SubElement(d, "shapes"), "shape", type="Line")
+        t.write(a, encoding="utf-8")
+        n, r = self._inserisci(a, M, False)
+        self.assertIn("A5 (pag.", r["avvisi"][0])
+        self.assertIn(ET.tostring(d).strip(), fuori(n))
+
+    def test_inserisci_in_schemi_vuoti(self):
+        for i, coda in enumerate(("", "<collection/>", "<collection></collection>", '<collection><category name="import"/></collection>')):
+            f = Path(self.tmp.name) / ("v%d.qet" % i)
+            f.write_text('<project title="x" version="0.100.0"><diagram title="UNA" order="1" folio="%%id"/>%s</project>' % coda, encoding="utf-8")
+            a, r = self._inserisci(f, self._esempio())
+            d = ET.parse(a).getroot().findall("diagram")
+            self.assertGreater(len(d), 5)
+            self.assertEqual({x.get("folio") for x in d}, {"%id"})
+        # uno schema fatto solo di pagine PLC create dal programma
+        f = Path(self.tmp.name) / "solo.qet"
+        f.write_text(g.genera(g.prepara(g.righe(self._esempio()), q.tabella("moduli_plc"), q.REGOLE), False).xml(), encoding="utf-8")
+        a, r = self._inserisci(f, self._esempio())
+        self.assertEqual(*(len(ET.parse(x).getroot().findall("diagram")) for x in (f, a)))
+
+    def test_testi_in_blocco(self):
+        f = Path(self.tmp.name) / "schema.qet"
+        f.write_bytes((BASE / "esempi/nastro_di_prova.qet").read_bytes())
+        c = q.Controllo(f)
+        prima, n = f.read_bytes(), blocco.riassunto(c)
+
+        def scrivi(*regole):
+            q.ripristina(f, "riparti")
+            r = q.modifica_parametri(c, f, list(regole), True)
+            self.assertEqual(f.read_bytes(), prima)
+            return f.parent / re.search(r"copia (\S+\.qet)", r["messaggio"]).group(1), r
+        # solo le sigle: cambiano quelle e nient'altro; simboli, morsetti e fili restano dove sono
+        a, r = scrivi(dict(tipo="sigle", pt="+20%"))
+        self.assertEqual(r["quanti"], sum(n["sigle"].values()))
+        self.assertEqual({k: v for k, v in blocco.riassunto(q.Controllo(a)).items() if k != "sigle"}, {k: v for k, v in n.items() if k != "sigle"})
+        x, y = ET.fromstring(prima), ET.parse(a).getroot()
+        for e, g2 in zip(x.iter(), y.iter()):
+            if e.tag != "dynamic_elmt_text":
+                self.assertEqual((e.tag, e.attrib), (g2.tag, g2.attrib))
+        # fili: anche quelli nuovi; pagine scelte: le altre restano uguali
+        b, r = scrivi(dict(tipo="fili", pt="9"))
+        self.assertEqual({e.get("numsize") for e in ET.parse(b).getroot().iter("conductor")}, {"9"})
+        b, r = scrivi(dict(tipo="tutti", pt="+1", pagine="2-3"))
+        for i, (d, e) in enumerate(zip(x.findall("diagram"), ET.parse(b).getroot().findall("diagram")), 1):
+            (self.assertNotEqual if i in (2, 3) else self.assertEqual)(ET.tostring(d), ET.tostring(e))
+        # filtro sulle sigle e righe in sequenza: la seconda parte dal risultato della prima
+        q.ripristina(f, "riparti")
+        r = q.modifica_parametri(c, f, [dict(tipo="sigle", sigle="KM", pt="12"), dict(tipo="sigle", ora="12", pt="+1")], False)
+        self.assertTrue(r["righe"] and all("KM" in t["testo"] and "13 punti" in t["cosa"] for t in r["righe"]))
+        # testi liberi con formato e carattere
+        t = prima.replace(b'text="Commessa: ESEMPIO"', b'text="&lt;html&gt;&lt;body style=&quot;font-family:\'Arial\'; font-size:9pt;&quot;&gt;ESEMPIO&lt;/body&gt;&lt;/html&gt;"')
+        self.assertNotEqual(t, prima)
+        q.ripristina(f, "riparti")
+        f.write_bytes(t)
+        prima, c = t, q.Controllo(f)
+        b, r = scrivi(dict(tipo="liberi", pt="7", font="Liberation Sans Narrow", dx="10"))
+        h = next(e.get("text") for e in ET.parse(b).getroot().iter("input") if "ESEMPIO" in e.get("text"))
+        self.assertIn("font-size:7pt", h)
+        self.assertIn("'Liberation Sans Narrow'", h)
+        for male in (dict(pt="20%"), dict(pt="abc"), dict(pt="-20"), dict(pt="9", pagine="99"), dict(font="a;b"), dict(dx="nan")):
+            with self.assertRaises(ValueError):
+                q.modifica_parametri(c, f, [dict(male, tipo="tutti")], True)
+        with self.assertRaises(ValueError):
+            q.modifica_parametri(c, f, [dict(tipo="sigle", pt="9", sigle="ZZZ")], True)
+
+    def test_parametri(self):
+        f = Path(self.tmp.name) / "schema.qet"
+        f.write_bytes((BASE / "esempi/nastro_di_prova.qet").read_bytes())
+
+        def fai(*regole):
+            q.modifica_parametri(q.Controllo(q.attivo(f)), f, list(regole), True)
+            return ET.parse(q.attivo(f)).getroot()
+        x = fai(dict(tipo="fili", par="conductor_section", val="2,5", sigle="L*"), dict(tipo="fili", par="color", val="rosso", sigle="U1"),
+                dict(tipo="componenti", par="manufacturer", val="Marca <&> X", sigle="KM", ora="vuoto"), dict(tipo="pagine", par="date", val="24/12/2026", pagine="2-3"))
+        for e in x.iter("conductor"):
+            self.assertEqual(e.get("conductor_section"), "2,5" if e.get("num").startswith("L") else None)
+            self.assertEqual(e.get("color"), "#ff0000" if e.get("num") == "U1" else None)
+        self.assertEqual([d.get("date") for d in x.findall("diagram")], [None, "20261224", "20261224", None, None])
+        marche = {s.sigla for s in q.Controllo(q.attivo(f)).simboli.values() if s.info.get("manufacturer") == "Marca <&> X"}
+        self.assertTrue(marche and all(m.startswith("KM") for m in marche))
+        # seconda volta: si somma alla prima; "ora" sceglie dal valore attuale, "vuoto" cancella
+        x = fai(dict(tipo="fili", par="conductor_section", val="4", ora="2,5"), dict(tipo="componenti", par="manufacturer", val="vuoto", ora="marca <&> x"))
+        self.assertEqual({e.get("conductor_section") for e in x.iter("conductor")}, {"4", None})
+        self.assertEqual({e.get("color") for e in x.iter("conductor")}, {"#ff0000", None})
+        self.assertFalse(any(s.info.get("manufacturer") == "Marca <&> X" for s in q.Controllo(q.attivo(f)).simboli.values()))
+        for male in (dict(tipo="fili", par="color", val="boh"), dict(tipo="pagine", par="date", val="31/2/2026"), dict(tipo="fili", par="condsize", val="nan"),
+                     dict(tipo="pagine", par="pt", val="3"), dict(tipo="pagine", par="title", val="A", sigle="KM")):
+            with self.assertRaises(ValueError):
+                fai(male)
+
+    def test_quadro_e_campo(self):
+        f = Path(self.tmp.name) / "schema.qet"
+        f.write_bytes((BASE / "esempi/nastro_di_prova.qet").read_bytes())
+
+        def punti(*regole):
+            q.ripristina(f, "riparti")
+            if regole:
+                q.modifica_parametri(q.Controllo(f), f, [dict(tipo="componenti", par="location", **x) for x in regole], True)
+            return [p for p in q.Controllo(q.attivo(f)).punti_morsettiera().values() if p["m"] == "X1"]
+        prima = punti()                                          # solo motori riconosciuti: già sotto
+        self.assertTrue(all(p["b"][0].startswith("M") and not p["z"] and not p["av"] for p in prima))
+        for p in punti(dict(val="+CAMPO", sigle="M"), dict(val="q1", sigle="KM")):
+            self.assertIn(" +CAMPO (", p["b"][0])
+            self.assertNotIn("+Q1", " ".join(p["a"]))
+            self.assertEqual((p["z"], p["av"]), ("+CAMPO", ""))
+        # il quadro ora è dall'altra parte: i lati si scambiano
+        for p in punti(dict(val="+CAMPO", sigle="KM"), dict(val="+Q1", sigle="M")):
+            self.assertTrue(p["a"][0].startswith("M") and p["b"][0].startswith("KM"))
+        # la posizione della morsettiera vince sull'elenco: da +Q2, +Q1 è fuori
+        for p in punti(dict(val="+Q1", sigle="KM"), dict(val="+Q2", sigle="M, X1")):
+            self.assertTrue(p["b"][0].startswith("KM") and p["z"] == "+Q1")
+        # la posizione scelta nella pagina vince su tutto, e il disegno la segue
+        punti(dict(val="+Q1", sigle="KM, X1"), dict(val="+CAMPO", sigle="M"))
+        c = q.Controllo(q.attivo(f))
+        c.esegui()
+        m = next(x for x in c.morsettiere_iniziali() if x["nome"] == "X1")
+        self.assertEqual(m["sopra"], "")
+        c.morsettiere_iniziali({"X1": dict(m, sopra="+CAMPO")})
+        for p in (p for p in c.punti.values() if p["m"] == "X1"):
+            self.assertTrue(p["a"][0].startswith("M") and p["b"][0].startswith("KM") and p["z"] == "+Q1")
+        self.assertEqual({p["av"] for p in punti(dict(val="+CAMPO", sigle="M, KM"))}, {"due lati esterni"})
+        self.assertEqual({p["av"] for p in punti(dict(val="+Q1", sigle="M, KM"))}, {"due lati interni"})
+
+    def test_copia_unica(self):
+        d = Path(self.tmp.name)
+        f, copia = d / "schema.qet", d / "schema_controllo.qet"
+        f.write_bytes((BASE / "esempi/nastro_di_prova.qet").read_bytes())
+        orig = f.read_bytes()
+
+        def fai(par, val):
+            c = q.Controllo(q.attivo(f))
+            q.modifica_parametri(c, f, [dict(tipo="fili", par=par, val=val)], True)
+            return c
+        fai("conductor_section", "1,5")
+        uno = copia.read_bytes()
+        vecchio = fai("function", "comando")
+        due = copia.read_bytes()
+        self.assertIn(b'conductor_section="1,5"', due)
+        self.assertEqual(q.coppia(copia), (f, copia))           # aprire la copia o l'originale è lo stesso
+        q.ripristina(f, "annulla")
+        self.assertEqual(copia.read_bytes(), uno)
+        q.ripristina(f, "annulla")
+        self.assertEqual(copia.read_bytes(), due)
+        # ritocco fatto in QET dopo l'apertura della pagina: non si sovrascrive; ricaricando, resta e la modifica si aggiunge
+        c = q.Controllo(copia)
+        copia.write_bytes(due.replace(b"MOTORE ROTOCELLA", b"MOTORE A MANO"))
+        for x in (c, vecchio, q.Controllo(f)):
+            with self.assertRaises(ValueError):
+                q.modifica_parametri(x, f, [dict(tipo="fili", par="cable", val="W1")], True)
+        fai("cable", "W1")
+        self.assertIn(b"MOTORE A MANO", copia.read_bytes())
+        # morsettiera inserita due volte: una sola pagina
+        for _ in range(2):
+            c = q.Controllo(q.attivo(f))
+            c.esegui()
+            m = c.morsettiere_iniziali()
+            t = q.applica(c, f, {"m": m, "disegna": ["X1"]})
+        self.assertIn("pag. 6", t)
+        # pagina e posizione tra parentesi, e solo se richieste
+        testi = lambda rif: " ".join(z[5] for o in c.disegna_morsettiera(dict(next(x for x in m if x["nome"] == "X1"), rif=rif)) for z in o if z[0] == "t")
+        self.assertRegex(testi(True), r"KM1A \(2-C\d+\)")
+        self.assertNotIn("(", testi(False))
+        self.assertIn("M1:1", testi(False))
+        self.assertEqual(sum("GENERATA" in p.titolo for p in q.Controllo(copia).pagine), 1)
+        q.ripristina(f, "riparti")
+        self.assertFalse(copia.exists())
+        self.assertEqual(f.read_bytes(), orig)
+        self.assertEqual(sorted(p.name for p in d.glob("schema*")), ["schema.qet", "schema_controllo.bak"])
 
 
 if __name__ == "__main__":

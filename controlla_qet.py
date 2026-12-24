@@ -8,7 +8,7 @@ Uso:   python3 controlla_qet.py schema.qet
        python3 controlla_qet.py schema.qet --rapporto (solo rapporto, senza correzioni)
 
 Lo schema originale non viene MAI modificato: le correzioni scelte finiscono in una
-copia "<nome>_corretto.qet". Accanto allo schema viene scritto "<nome>_controllo.html".
+copia "<nome>_controllo.qet", sempre la stessa. Accanto allo schema viene scritto "<nome>_controllo.html".
 Serve solo Python 3.8 o successivo, nessuna libreria da installare.
 La cartella dati e il file dizionario_it_en.txt.gz devono stare nella stessa cartella di questo programma.
 """
@@ -16,13 +16,16 @@ import bisect
 import collections
 import csv
 import gzip
+import hashlib
 import html
 import http.server
+import io
 import json
 import math
 import os
 import re
 import secrets
+import shutil
 import subprocess
 import sys
 import threading
@@ -31,6 +34,9 @@ import webbrowser
 import xml.parsers.expat
 import xml.etree.ElementTree as ET
 from pathlib import Path
+
+import blocco
+import genera_plc
 
 # ---------------- DATI MODIFICABILI ----------------
 # Tabelle, parole e abitudini stanno in file CSV, non qui:
@@ -62,7 +68,19 @@ SENZA_SIGLA = re.compile(r"terre|earth|diode|scherm|ecran|network_supplies|/plc/
 # ----------------------------------------------------
 
 SENZA_NOME = "(SENZA NOME)"
+CODA = "_controllo"           # la copia di lavoro è <nome>_controllo.qet
+# Indirizzi PLC. Siemens (I0.0, %Q1.7, E0.0, A0.0) si riconoscono ovunque. Omron CJ/CP (0.00, 100.15) e NX (I001, Q15000,
+# AI109) somigliano a tarature e sigle: valgono solo sui simboli del PLC (vedi Simbolo.indirizzi).
+IND_SIEMENS = re.compile(r"^%?[IQEA]\d+\.[0-7]$")
+IND_OMRON = re.compile(r"^(\d{1,4}\.(0\d|1[0-5])|[IQ]\d{3,5}|A[IQO]\d{1,5})$")
+RISERVA = re.compile(r"^\W*(RISERVA|SCORTA|LIBERO|SPARE)\b", re.I)
 GENERATA = re.compile(r"^MORSETTIERA (.+?)(?: \(\d+/\d+\))? - GENERATA$")
+# simboli creati da genera_plc.py, dentro la categoria "plc" (o plc_2, plc_3... se la prima è ancora in uso)
+SIMBOLO_PLC = re.compile(r"import/plc(_\d+)?/(canale|modulo)_\w+\.elmt$")
+PAGINA_PLC = re.compile(r"import/plc(_\d+)?/(canale_(di|do|ai|ao)(_pin_lungo)?|modulo_\w+|campo_d[io](_lungo)?|morsetto|potenziale|alimentazione)\.elmt$")
+CATEGORIA_PLC = re.compile(r"plc(_\d+)?$")
+FORMATO_PAGINA = {"title", "order", "folio", "cols", "colsize", "rows", "rowsize", "displaycols", "displayrows", "height", "version"}
+TAG_XML = re.compile(rb"<[^\s/>]+(?:\s+[^\s=]+\s*=\s*(?:\"[^\"]*\"|'[^']*'))*\s*(/?)>")
 ERR, ATT, INFO = "errore", "attenzione", "info"
 
 
@@ -196,7 +214,7 @@ def carica_regole():
     global POTENZIALI_COMUNI, TITOLO_MORSETTIERE, TITOLI_ESCLUSI
     T = {n: tabella(n) for n in SCHEMI}
     imp = {x["Voce"]: x["Valore"] for x in T["impostazioni"]}
-    testuali = ("taglie_commerciali", "potenziali_comuni")
+    testuali = ("taglie_commerciali", "potenziali_comuni", "posizioni_quadro")
     R = {}
     try:
         for k, v in imp.items():
@@ -407,6 +425,33 @@ class Simbolo:
         return []
 
     @property
+    def e_plc(self):
+        """Modulo o canale di un PLC?"""
+        return (self.sottotipo == "plc" or "/plc/" in self.tipo_file.lower() or "plc_address" in self.info
+                or bool(re.search(r"\bPLC\b", self.nome, re.I))
+                or any(re.match(r"^(CJ[12][WMG]|CP[12][A-Z]|NX)-?[A-Z0-9]", x) for x in self.testi + [self.info.get("designation", "")]))
+
+    def e_indirizzo(self, t):
+        return bool(IND_SIEMENS.match(t) or self.e_plc and IND_OMRON.match(t))
+
+    @property
+    def indirizzi(self):
+        """Indirizzi PLC scritti sul simbolo, senza il % iniziale."""
+        plc = self.e_plc
+        return [t.lstrip("%") for t in self.testi if IND_SIEMENS.match(t) or plc and IND_OMRON.match(t)]
+
+    @property
+    def riserva(self):
+        """Canale PLC di riserva: lo dice la funzione del canale oppure la scritta sotto (pagine di genera_plc.py)."""
+        if self.tipo != "slave" or not self.e_plc:
+            return False
+        for k in ("plc_function", "function"):
+            if self.info.get(k, "").strip():
+                return bool(RISERVA.match(self.info[k].strip()))
+        return any(abs(float(i.get("x") or 0) + 40 - self.x) < 20 and float(i.get("y") or 0) > self.y and RISERVA.match(testo_html(i.get("text")))
+                   for i in self.pag.xml.findall("inputs/input"))
+
+    @property
     def pos(self):
         r, c = int((self.y - 25) // self.pag.hr), int((self.x - 25) // self.pag.wc)
         return "%s-%s%d" % (self.pag.folio, chr(65 + max(0, min(25, r))), max(0, c))
@@ -417,10 +462,53 @@ class Simbolo:
 
 
 class Pagina:
-    def __init__(self, i, d):
+    def __init__(self, i, d, totale=1):
         self.i, self.xml = i, d
-        self.folio, self.titolo = d.get("folio") or str(i + 1), " ".join((d.get("title") or "").split())
+        # numero automatico di QET: %id = posizione della pagina, %total = quante sono, %autonum = numerazione automatica.
+        # "%id/%total" diventa solo il numero: le posizioni si leggono 4-D1, non 4/12-D1.
+        f = re.sub(r"\s*(/|-|\bdi\b|\bof\b)\s*%total", "", d.get("folio") or "")
+        for a, b in (("%id", str(i + 1)), ("%total", str(totale)), ("%autonum", d.get("auto_page_num") or "")):
+            f = f.replace(a, b)
+        self.folio, self.titolo = f.strip() or str(i + 1), " ".join((d.get("title") or "").split())
         self.wc, self.hr = float(d.get("colsize") or 60), float(d.get("rowsize") or 80)
+
+
+def posizioni(dati, quali):
+    """(inizio, fine, inizio della chiusura) degli elementi XML per cui quali(percorso dei tag, attributi) è vero.
+    Un elemento vuoto (<collection/>) non ha chiusura: None."""
+    pezzi, pila, via, par = [], [], [], xml.parsers.expat.ParserCreate()
+
+    def apre(t, a):
+        via.append(t)
+        pila.append(par.CurrentByteIndex if quali(via, a) else None)
+
+    def chiude(t):
+        i = pila.pop()
+        via.pop()
+        if i is not None:
+            m = TAG_XML.match(dati, i)
+            pezzi.append((i, m.end(), None) if m.group(1) else (i, dati.index(b">", par.CurrentByteIndex) + 1, par.CurrentByteIndex))
+    par.StartElementHandler, par.EndElementHandler = apre, chiude
+    par.Parse(dati, True)
+    return pezzi
+
+
+def togli_elementi(dati, quali):
+    for i, j, _ in reversed(posizioni(dati, quali)):
+        dati = dati[:i] + dati[j:]
+    return dati
+
+
+def aggiungi_dentro(dati, quali, nuovo):
+    """Mette nuovo in fondo al primo elemento trovato; None se non c'è."""
+    v = posizioni(dati, quali)
+    if not v:
+        return None
+    i, j, k = v[0]
+    if k is not None:
+        return dati[:k] + nuovo + dati[k:]
+    nome = re.match(rb"<([^\s/>]+)", dati[i:j]).group(1)
+    return dati[:j - 2] + b">" + nuovo + b"</" + nome + b">" + dati[j:]
 
 
 class Controllo:
@@ -428,7 +516,8 @@ class Controllo:
         if not REGOLE:
             carica_regole()
         self.con_standard = standard
-        self.dati = Path(percorso).read_bytes()
+        self.file = Path(percorso)
+        self.dati = self.file.read_bytes()
         self.root = ET.fromstring(self.dati)
         if self.root.tag != "project":
             raise ValueError("non sembra un progetto QElectroTech")
@@ -437,7 +526,8 @@ class Controllo:
         c = self.root.find("collection")
         if c is not None:
             self._collezione(c, "embed:/")
-        self.pagine = [Pagina(i, d) for i, d in enumerate(self.root.findall("diagram"))]
+        pp = self.root.findall("diagram")
+        self.pagine = [Pagina(i, d, len(pp)) for i, d in enumerate(pp)]
         self.simboli, self.fili, self.persi = {}, [], 0
         for p in self.pagine:
             per_id = {}
@@ -583,7 +673,7 @@ class Controllo:
             a = self.simboli[v[0][0]]
             if not TITOLI_ESCLUSI.search(a.pag.titolo):
                 self.segna(ATT, g, a.pos, "Simboli a contatto ma senza filo tra loro: %s." % " / ".join(self.capo(t) for t in v))
-        capolinea = collections.defaultdict(list)
+        capolinea, riserve = collections.defaultdict(list), collections.defaultdict(list)
         for s in self.simboli.values():
             if TITOLI_ESCLUSI.search(s.pag.titolo) or not s.term:
                 continue
@@ -594,6 +684,8 @@ class Controllo:
             coda = " (%s)" % ", ".join(nomi) if nomi else ""
             if s.tipo == "terminal" and len(lib) < len(s.term):
                 capolinea[s.sigla or "senza nome"].append(s.pos)
+            elif len(lib) == len(s.term) and s.riserva:
+                riserve[s.sigla or "PLC"].append((s.indirizzi or [s.pos])[0])
             elif len(lib) == len(s.term):
                 grav = INFO if len(s.term) > 4 or s.tipo == "simple" else ATT
                 self.segna(grav, g, s.pos, "%s: nessun filo collegato." % s.descr)
@@ -602,6 +694,8 @@ class Controllo:
             else:
                 self.segna(ATT, g, s.pos, "%s: %d morsetti su %d senza filo%s." % (s.descr, len(lib), len(s.term), coda))
 
+        for n, v in sorted(riserve.items()):
+            self.segna(INFO, g, n, "%d canal%s di riserva: %s%s." % (len(v), "e" if len(v) == 1 else "i", ", ".join(v[:16]), " e altri %d" % (len(v) - 16) if len(v) > 16 else ""))
         for n, v in sorted(capolinea.items()):
             self.segna(INFO, g, ", ".join(sorted(set(v))), "Morsettiera %s: %d morsetti con filo da un solo lato." % (n, len(v)))
 
@@ -740,10 +834,11 @@ class Controllo:
         g = "Indirizzi PLC"
         per = collections.defaultdict(list)
         for s in self.simboli.values():
-            for t in s.testi:
-                if re.match(r"^%?[IQEA]\d+\.[0-7]$", t):
-                    per[t.lstrip("%")].append(s)
+            for t in s.indirizzi:
+                per[t].append(s)
         for k, v in sorted(per.items()):
+            canali = {s.uuid for s in v if s.tipo == "slave"}
+            v = [s for s in v if not (s.tipo == "master" and canali & set(s.link))]     # il modulo ripete gli indirizzi dei suoi canali
             if len(v) > 1:
                 self.segna(ERR, g, ", ".join(s.pos for s in v), "L'indirizzo %s è usato %d volte." % (k, len(v)))
         for s in self.simboli.values():
@@ -1631,7 +1726,7 @@ class Controllo:
     def _indirizzo(self, q, k):
         """Indirizzo PLC (es. I64.3) scritto accanto a un morsetto della scheda."""
         testi = [(float(d.get("x")), float(d.get("y")), (d.findtext("text") or "").strip()) for d in q.xml.findall("dynamic_texts/dynamic_elmt_text")]
-        testi = [t for t in testi if re.match(r"^%?[IQEA]\d+\.[0-7]$", t[2])]
+        testi = [t for t in testi if q.e_indirizzo(t[2])]
         t = q.xml.findall("terminals/terminal")
         if len(testi) < 2:
             return ""
@@ -1662,7 +1757,7 @@ class Controllo:
             s = v[0]
             testi = [re.sub(r"(?<=[A-Z0-9-])\s*\n\s*(?=\d)", "", t) if t.startswith("6ES7") else " ".join(t.split()) for t in s.testi]
             testi = [t for t in testi if t.upper() != s.sigla.upper() and re.search(r"[A-Z]", t) and re.search(r"\d", t) and len(t) > 1
-                     and not re.match(r"^([A-Z]{0,2}\d|[A-Z]\d+[+-]?|%?[IQ]\d+\.\d|\d+ \S+|(SLOT|RAC|Pin)\b.*)$", t)]
+                     and not re.match(r"^([A-Z]{0,2}\d|[A-Z]\d+[+-]?|%?[IQ]\d+\.\d|[IQ]\d{3,5}|A[IQO]\d+|\d+ \S+|(SLOT|RAC|Pin)\b.*)$", t)]
             r.append(dict(u=s.uuid, sigla=s.sigla, nome=s.nome, tipo=s.tipo_file.split("import/")[-1].replace("/", " ").replace("_", " "), pos=", ".join(sorted({q.pos for q in v})), testo=" · ".join(sorted(set(testi), key=len, reverse=True)[:2])[:70],
                           campi={k: s.info.get(k, "").strip() for k in self.CAMPI_DISTINTA}))
         return r
@@ -1703,8 +1798,32 @@ class Controllo:
             if len(n) > 1:
                 self.segna(ATT, g, ", ".join(n), "Il codice %s è su %d simboli senza sigla: se è lo stesso pezzo disegnato più volte, in distinta viene contato %d volte." % (k, len(n), len(n)))
 
-    def _destinazioni(self, s, k, visti=()):
-        """Dove vanno i fili di un morsetto: sigla e posizione, attraversando i rimandi di pagina."""
+    def posizione(self, s):
+        """Campo Posizione del componente, scritto come +Q1. I contatti prendono quella della bobina."""
+        if s.tipo == "slave" and self._maestro(s):
+            s = self._maestro(s)
+        v = s.info.get("location", "").strip().upper()
+        return "+" + v.lstrip("+") if v.lstrip("+") else ""
+
+    @staticmethod
+    def in_quadro(p):
+        """La posizione p (+Q1) è tra quelle dell'impostazione posizioni_quadro?"""
+        return any(re.fullmatch(re.escape(x.upper().lstrip("+")).replace(r"\*", ".*"), p[1:]) for x in REGOLE["posizioni_quadro"].split())
+
+    def posizioni(self):
+        """Posizioni usate nello schema: [[posizione, quanti componenti, in quadro per l'impostazione]]"""
+        n = collections.Counter(self.posizione(s) for s in self.simboli.values() if s.sigla and s.tipo != "slave")
+        return [[p, k, self.in_quadro(p)] for p, k in sorted(n.items()) if p]
+
+    def _esterno(self, q, casa):
+        """Il componente q è fuori dal quadro della morsettiera? casa: posizione della morsettiera. None = non si sa."""
+        p = self.posizione(q)
+        if p:
+            return p != casa if casa else not self.in_quadro(p)
+        return True if q.tipo == "simple" and re.match(r"-?M\d", q.sigla) and not self._e_protezione(q) else None
+
+    def _destinazioni(self, s, k, visti=(), casa=""):
+        """Dove vanno i fili di un morsetto, attraversando i rimandi di pagina: [(sigla e riferimento, esterno, posizione)]"""
         r = []
         for f in self.fili_di.get((s.uuid, k), []):
             t = f[3] if f[2] == (s.uuid, k) else f[2]
@@ -1712,36 +1831,46 @@ class Controllo:
             if q.tipo in ("next_report", "previous_report"):
                 p = next((self.simboli[u] for u in q.link if u in self.simboli), None)
                 if p and p.uuid not in visti:
-                    r += self._destinazioni(p, 0, tuple(visti) + (q.uuid, p.uuid)) or ["pag. " + p.pag.folio]
+                    r += self._destinazioni(p, 0, tuple(visti) + (q.uuid, p.uuid), casa) or [("pag. " + p.pag.folio, None, "")]
                 elif not p:
-                    r.append("rimando non collegato")
+                    r.append(("rimando non collegato", None, ""))
                 continue
             m = q.term[t[1]]["nome"]
             if q.tipo == "terminal" and not q.sigla:
-                r.append("morsetto senza nome " + q.pos)
+                r.append(("morsetto senza nome (%s)" % q.pos, self._esterno(q, casa), self.posizione(q)))
                 continue
             nome = q.sigla or self._indirizzo(q, t[1]) or (self._maestro(q).sigla if q.tipo == "slave" and self._maestro(q) else "") or q.nome
-            r.append("%s%s %s" % (nome, ":" + m if m else "", q.pos))
+            est, p = self._esterno(q, casa), self.posizione(q)
+            r.append(("%s%s%s (%s)" % (nome, ":" + m if m else "", " " + p if est and p else "", q.pos), est, p))
         return list(dict.fromkeys(r))
 
-    def punti_morsettiera(self):
-        """Ogni simbolo di morsetto nello schema è un punto: numero di filo e destinazioni sui due lati."""
-        r = {}
+    def punti_morsettiera(self, mors=()):
+        """Ogni simbolo di morsetto nello schema è un punto: numero di filo e destinazioni sui due lati.
+        mors: morsettiere con le scelte fatte nella pagina; "sopra" è la posizione da tenere sul lato alto."""
+        r, sopra = {}, {}
+        for m in mors:
+            if m.get("sopra"):
+                sopra.update({u: m["sopra"] for b in m["blocchi"] for l in b for u in l["p"]})
         for s in self.simboli.values():
             if s.tipo != "terminal" or TITOLI_ESCLUSI.search(s.pag.titolo) or not s.term:
                 continue
             ordine = sorted(range(len(s.term)), key=lambda k: (s.term[k]["y"], s.term[k]["x"]))
             n = collections.Counter(num(f[1]) for k in ordine for f in self.fili_di.get((s.uuid, k), []) if num(f[1]) not in FILO_VUOTO)
             meta = max(1, len(ordine) // 2)
-            lati = [list(dict.fromkeys(d for k in parte for d in self._destinazioni(s, k, (s.uuid,)))) for parte in (ordine[:meta], ordine[meta:])]
-            r[s.uuid] = dict(n=n.most_common(1)[0][0] if n else "", pos=s.pos, a=lati[0], b=lati[1], m=s.sigla.upper() or SENZA_NOME)
+            lati = [list(dict.fromkeys(d for k in parte for d in self._destinazioni(s, k, (s.uuid,), sopra.get(s.uuid) or self.posizione(s)))) for parte in (ordine[:meta], ordine[meta:])]
+            fuori, dentro = ([any(d[1] is x for d in v) for v in lati] for x in (True, False))
+            if not fuori[1] and (fuori[0] or dentro[1] and not dentro[0]):      # quadro sopra e campo sotto, comunque sia girato il morsetto
+                lati.reverse()
+            nota = "due lati esterni" if all(fuori) else "due lati interni" if all(dentro) and not any(fuori) else ""
+            z = next((d[2] for d in lati[1] if d[1] and d[2]), "")
+            lati = [[d[0] for d in v] for v in lati]
+            r[s.uuid] = dict(n=n.most_common(1)[0][0] if n else "", pos=s.pos, a=lati[0], b=lati[1], m=s.sigla.upper() or SENZA_NOME, z=z, av=nota, casa=self.posizione(s))
         return r
 
     def morsettiere_iniziali(self, salvato=None):
         """[{nome, doppia, pag, blocchi: [[{n, p, x}, ...], ...]}] dal disegno esistente, dallo schema e dal lavoro salvato."""
-        punti = self.punti_morsettiera()
-        self.punti = punti
         salvato = salvato or {}
+        punti = self.punti = self.punti_morsettiera(salvato.values())
         gia = {u for m in salvato.values() for b in m["blocchi"] for l in b for u in l["p"]}
         nomi = sorted({p["m"] for p in punti.values()} | set(self.disegno) | set(salvato))
         r = []
@@ -1781,7 +1910,7 @@ class Controllo:
             for b in blocchi[len(blocchi) - len(range(0, len(nuovi), passo)):] if nuovi else ():
                 while len(b) < passo:
                     b.append(dict(n="", p=[], x=0))
-            r.append(dict(nome=nome, doppia=doppia, pag=pag.folio if pag else None, blocchi=blocchi))
+            r.append(dict(nome=nome, doppia=doppia, pag=pag.folio if pag else None, blocchi=blocchi, rif=salvato.get(nome, {}).get("rif", True), sopra=salvato.get(nome, {}).get("sopra", "")))
         return r
 
     def disegna_morsettiera(self, m):
@@ -1810,7 +1939,7 @@ class Controllo:
                         o.append(("t", x + 3, (alto + basso) / 2 + largo(n, 7) / 2 + 4, 270, 7, n))
                     dx = (z * 11 - 2) if doppia else 4
                     for lato, chiave in ((0, "a"), (1, "b")):
-                        t = corto(" + ".join(dict.fromkeys(d for p in punti for d in p[chiave])), 38)
+                        t = corto(" + ".join(dict.fromkeys(d if m.get("rif", True) else re.sub(r" \([^()]*\)$", "", d) for p in punti for d in p[chiave])), 38)
                         if t:
                             o.append(("t", x + dx, su + 1 if not lato else giu + 7 + largo(t, 6), 270, 6, t))
             pagine.append(o)
@@ -1837,20 +1966,10 @@ class Controllo:
         lista = [m for m in lista if m["nome"] != SENZA_NOME]
         nomi = {m["nome"] for m in lista}
         # toglie le pagine generate in precedenza per le stesse morsettiere
-        pezzi, pila, par = [], [], xml.parsers.expat.ParserCreate()
-
-        def apre(t, a):
-            m = GENERATA.match(" ".join(a.get("title", "").split())) if t == "diagram" else None
-            pila.append(par.CurrentByteIndex if m and m.group(1).upper() in nomi else None)
-
-        def chiude(t):
-            i = pila.pop()
-            if i is not None:
-                pezzi.append((i, dati.index(b">", par.CurrentByteIndex) + 1))
-        par.StartElementHandler, par.EndElementHandler = apre, chiude
-        par.Parse(dati, True)
-        for i, j in reversed(pezzi):
-            dati = dati[:i] + dati[j:]
+        def generata(v, a):
+            m = GENERATA.match(" ".join(a.get("title", "").split())) if v[-1] == "diagram" else None
+            return m and m.group(1).upper() in nomi
+        dati = togli_elementi(dati, generata)
         restano = ET.fromstring(dati).findall("diagram")
         modello = next((p for p in self.pagine if TITOLO_MORSETTIERE.search(p.titolo)), self.pagine[-1])
         numeri = [int(d.get("folio")) for d in restano if (d.get("folio") or "").isdigit()]
@@ -1883,6 +2002,114 @@ class Controllo:
         if len(b.findall("diagram")) != len(a.findall("diagram")) + len(fatte) or len(list(b)) != len(list(a)) + len(fatte):
             raise ValueError("verifica delle pagine nuove fallita, copia non scritta")
         return nuovo, len(fatte)
+
+    # ---------------- pagine PLC dentro lo schema ----------------
+    def pagine_plc(self):
+        """(pagine PLC create dal programma e mai toccate, sigle e indirizzi PLC disegnati nelle altre pagine).
+
+        Una pagina modificata a mano, o collegata a simboli di altre pagine, non si può rifare senza perdere lavoro:
+        resta com'è, e con lei le altre pagine degli stessi moduli."""
+        di = collections.defaultdict(list)
+        for s in self.simboli.values():
+            di[s.pag.i].append(s)
+        sigle = {i: {s.sigla for s in v if s.sigla and SIMBOLO_PLC.search(s.tipo_file)} for i, v in di.items()}
+        nostre = {p.i for p in self.pagine if sigle.get(p.i) and all(PAGINA_PLC.search(s.tipo_file) for s in di[p.i])
+                  and not any(len(p.xml.findall(k)) for k in ("shapes/*", "images/*", "tables/*"))}
+        while True:
+            fisse = set().union(*(sigle.get(p.i, set()) for p in self.pagine if p.i not in nostre))
+            via = {i for i in nostre if sigle[i] & fisse or any(
+                u in self.simboli and self.simboli[u].pag.i not in nostre for s in di[i] for u in s.link)}
+            if not via:
+                break
+            nostre -= via
+        altri = [s for s in self.simboli.values() if s.pag.i not in nostre]
+        return nostre, altri
+
+    def inserisci_plc(self, moduli, crea):
+        """Mette in fondo allo schema le pagine dei moduli PLC. moduli: {sigla: gruppi} di genera_plc.prepara;
+        crea: funzione che dai moduli scelti fa il progetto. Restituisce (byte, resoconto)."""
+        nostre, altri = self.pagine_plc()
+        gia, usate = collections.OrderedDict(), collections.OrderedDict()
+        plc = [s for s in altri if s.e_plc or s.indirizzi]
+        for nome, g in moduli.items():
+            ind = {c["ad"].lstrip("%") for b in g.values() for c in b["can"]}
+            v = [s for s in plc if s.sigla.lstrip("-") == nome.lstrip("-") or ind & set(s.indirizzi)]
+            if v:
+                gia[nome] = sorted({s.pag.i for s in v})
+            else:
+                v = [s for s in altri if s.sigla and s.sigla.lstrip("-") == nome.lstrip("-")]
+                if v:
+                    usate[nome] = sorted({s.pag.i for s in v})
+        scelti = collections.OrderedDict((k, v) for k, v in moduli.items() if k not in gia)
+        pag = lambda v: ", ".join(self.pagine[i].folio for i in v[:6]) + (" e altre" if len(v) > 6 else "")
+        fermi = ["%s (pag. %s)" % (k, pag(v)) for k, v in gia.items()]
+        if not scelti:
+            raise ValueError("Questi moduli sono già disegnati in pagine fatte a mano, modificate o collegate al resto dello schema: %s.\nNon li tocco e non c'è altro da inserire." % "; ".join(fermi))
+        if re.match(rb"\s*<\?xml[^>]*encoding=[\"'](?!utf-?8)", self.dati, re.I):
+            raise ValueError("il file non è in UTF-8")
+        conta = [-1]
+
+        def vecchia(v, a):
+            if v == ["project", "diagram"]:
+                conta[0] += 1
+                return conta[0] in nostre
+            return False
+        dati = togli_elementi(self.dati, vecchia)
+        # definizioni dei simboli rimaste senza pagine; quelle ancora usate restano, le nuove prendono un altro nome
+        libera = lambda n: b"embed://import/" + n.encode("utf-8") + b"/" not in dati
+        cat = ["project", "collection", "category", "category"]
+        dentro = [x.get("name", "") for x in ET.fromstring(dati).findall("collection/category[@name='import']/category")]
+        orfane = {n for n in dentro if CATEGORIA_PLC.match(n) and libera(n)}
+        liv = {}
+
+        def orfana(v, a):
+            liv[len(v)] = a.get("name")
+            return v == cat and liv[3] == "import" and a.get("name") in orfane
+        dati = togli_elementi(dati, orfana)
+        nome = next(n for n in ["plc"] + ["plc_%d" % k for k in range(2, len(dentro) + 3)] if n not in set(dentro) - orfane)
+        testo = crea(scelti).xml()
+        nuovo = ET.fromstring(testo.replace("embed://import/plc/", "embed://import/%s/" % nome))
+        categoria = nuovo.find("collection/category/category")
+        categoria.set("name", nome)
+        resta = ET.fromstring(dati)
+        base = 1 + max([int(x.get("id")) for x in resta.iter("terminal") if (x.get("id") or "").isdigit()] or [0])
+        vere = [p for p in self.pagine if p.i not in nostre] or self.pagine
+        modello = vere[-1].xml
+        numeri = [int(m.group()) for m in (re.match(r"\d+", d.get("folio") or "") for d in resta.findall("diagram")) if m]
+        folio = max(numeri or [len(resta.findall("diagram"))])
+        ordine = max([int(d.get("order")) for d in resta.findall("diagram") if (d.get("order") or "").isdigit()] + [len(resta.findall("diagram"))])
+        fatte = []
+        for k, d in enumerate(nuovo.findall("diagram"), 1):
+            for a, v in modello.attrib.items():
+                if a not in FORMATO_PAGINA:
+                    d.set(a, v)
+            d.set("order", str(ordine + k))
+            f = modello.get("folio") or ""
+            d.set("folio", f if "%" in f or not numeri else str(folio + k))
+            if modello.find("properties") is not None:
+                d.insert(0, modello.find("properties"))
+            for x in d.findall("elements/element/terminals/terminal"):
+                x.set("id", str(base + int(x.get("id"))))
+            fatte.append(ET.tostring(d, encoding="utf-8"))
+        pagine = b"\n    " + b"\n    ".join(fatte)
+        k = [j for _, j, _ in posizioni(dati, lambda v, a: v == ["project", "diagram"])]
+        k = k or [i for i, _, _ in posizioni(dati, lambda v, a: v == cat[:2])]      # erano tutte pagine PLC: prima dei simboli
+        dati = dati[:k[-1]] + pagine + dati[k[-1]:] if k else aggiungi_dentro(dati, lambda v, a: v == cat[:1], pagine)
+        c = ET.tostring(categoria, encoding="utf-8")
+        imp = b'<category name="import"><names><name lang="it">Importati</name></names>' + c + b"</category>"
+        dati = (aggiungi_dentro(dati, lambda v, a: v == cat[:3] and a.get("name") == "import", c)
+                or aggiungi_dentro(dati, lambda v, a: v == cat[:2], imp)
+                or aggiungi_dentro(dati, lambda v, a: v == cat[:1], b"<collection>" + imp + b"</collection>"))
+        # riprova: pagine giuste, le altre identiche, ogni simbolo nuovo con la sua definizione
+        fine = ET.fromstring(dati)
+        prima = [ET.tostring(p.xml) for p in self.pagine if p.i not in nostre]
+        dopo = fine.findall("diagram")
+        def_ = {"embed://import/%s/%s" % (x.get("name"), e.get("name")) for x in fine.findall("collection/category[@name='import']/category") for e in x.findall("element")}
+        if (len(dopo) != len(prima) + len(fatte) or [ET.tostring(d).strip() for d in dopo[:len(prima)]] != [x.strip() for x in prima]
+                or any(e.get("type") not in def_ for d in dopo[len(prima):] for e in d.findall("elements/element"))):
+            raise ValueError("verifica delle pagine PLC fallita, copia non scritta")
+        return dati, dict(nuove=len(fatte), moduli=len(scelti), sostituite=len(nostre), fermi=fermi,
+                          usate=["%s (pag. %s)" % (k, pag(v)) for k, v in usate.items()])
 
     # ---------------- scrittura delle correzioni ----------------
     def correggi(self, scelte, spostati=None, campi=None):
@@ -1923,6 +2150,10 @@ class Controllo:
                     mod[(esistenti[k], "testo", None)] = t.strip()
                 elif t.strip():
                     mod[(e, "info", k)] = t.strip()
+        return self._scrivi(mod)
+
+    def _scrivi(self, mod):
+        """mod: {(elemento, "attr" | "testo" | "sigla" | "info", nome): valore} -> byte del file con solo quei punti cambiati"""
         if not mod:
             return self.dati
         dati = self.dati
@@ -1938,17 +2169,20 @@ class Controllo:
             if attr:
                 v = v.replace('"', "&quot;").replace("\n", "&#xa;").replace("\t", "&#x9;")
             return v.encode("utf-8")
-        tag = re.compile(rb"<[^\s/>]+(?:\s+[^\s=]+\s*=\s*(?:\"[^\"]*\"|'[^']*'))*\s*(/?)>")
         tagli = []
         nuove = collections.OrderedDict()
         for (e, tipo, nome), v in mod.items():
             if tipo in ("sigla", "info"):
                 nuove.setdefault(e, []).append(b'<elementInformation name="' + (b"label" if tipo == "sigla" else nome.encode()) + b'" show="1">' + x(v) + b"</elementInformation>")
                 continue
-            m = tag.match(dati, inizi[ordine[e]])
+            m = TAG_XML.match(dati, inizi[ordine[e]])
             if tipo == "attr":
                 a = re.search(rb"\s" + re.escape(nome.encode()) + rb"\s*=\s*(\"[^\"]*\"|'[^']*')", m.group())
-                tagli.append((m.start() + a.start(1), m.start() + a.end(1), b'"' + x(v, True) + b'"'))
+                if a:
+                    tagli.append((m.start() + a.start(1), m.start() + a.end(1), b'"' + x(v, True) + b'"'))
+                else:
+                    k = m.start() + 1 + len(e.tag.encode())
+                    tagli.append((k, k, b" " + nome.encode() + b'="' + x(v, True) + b'"'))
             elif tipo == "testo":
                 n = e.tag.encode()
                 if m.group(1):
@@ -1962,13 +2196,16 @@ class Controllo:
                 k = inizi[ordine[e.find("dynamic_texts")]]
                 tagli.append((k, k, b"<elementInformations>" + riga + b"</elementInformations>"))
             else:
-                k = tag.match(dati, inizi[ordine[f]])
+                k = TAG_XML.match(dati, inizi[ordine[f]])
                 if k.group(1):
                     tagli.append((k.start(), k.end(), b"<elementInformations>" + riga + b"</elementInformations>"))
                 else:
                     tagli.append((k.end(), k.end(), riga))
-        for i, j, v in sorted(tagli, reverse=True):
-            dati = dati[:i] + v + dati[j:]
+        pezzi, k = [], 0
+        for i, j, v in sorted(tagli):
+            pezzi += [dati[k:i], v]
+            k = j
+        dati = b"".join(pezzi) + dati[k:]
         self._verifica(dati, mod)
         return dati
 
@@ -1977,6 +2214,10 @@ class Controllo:
         nuovo = [e for e in ET.fromstring(dati).iter()]
         nuove_sigle = {e for (e, tipo, _) in mod if tipo in ("sigla", "info")}
         attesi = list(self.root.iter())
+        attr = collections.defaultdict(dict)
+        for (e, tipo, nome), v in mod.items():
+            if tipo == "attr":
+                attr[e][nome] = v
         i = 0
         padre_sigla = {}
         for e in nuove_sigle:
@@ -1992,10 +2233,7 @@ class Controllo:
                 n = nuovo[i]
             if n is None or n.tag != e.tag:
                 raise ValueError("verifica fallita: struttura cambiata, copia non scritta")
-            a = dict(e.attrib)
-            for (m, tipo, nome), v in mod.items() if (e, "attr") in {(k[0], k[1]) for k in mod} else ():
-                if m is e and tipo == "attr":
-                    a[nome] = v
+            a = dict(e.attrib, **attr.get(e, {}))
             t = mod.get((e, "testo", None), e.text)
             if n.attrib != a or (n.text or "").strip() != (t or "").strip() and e not in padre_sigla:
                 raise ValueError("verifica fallita su <%s>, copia non scritta" % e.tag)
@@ -2031,18 +2269,29 @@ JS = """
 var M;const T=%s;const q=(s,e=document)=>[...e.querySelectorAll(s)];
 const righe=()=>q('tr[data-id]');
 function conta(){const n=righe().filter(r=>q('.k',r)[0].checked).length;
- const s=!M?0:spostati(),c=!M?0:cambiati(),d=M&&document.getElementById('dg').checked,b=document.getElementById('ap');b.disabled=!(n||s||d||c);
- const v=[];if(n)v.push(n+(n==1?' correzione':' correzioni'));if(s)v.push(s+(s==1?' filo spostato':' fili spostati'));if(c)v.push(c+(c==1?' campo di distinta':' campi di distinta'));if(d)v.push('disegno');b.textContent='Applica'+(v.length?': '+v.join(', '):'');}
+ const c=!M?0:cambiati(),b=document.getElementById('ap');b.disabled=!(n||c);
+ const v=[];if(n)v.push(n+(n==1?' correzione':' correzioni'));if(c)v.push(c+(c==1?' campo di distinta':' campi di distinta'));b.textContent='Applica'+(v.length?': '+v.join(', '):'');}
 righe().forEach(r=>{const k=q('.k',r)[0],t=q('.t',r)[0];
  t.addEventListener('input',()=>{k.checked=t.value.trim()!=='';conta()});
  k.addEventListener('change',()=>{if(k.checked&&!t.value.trim()){k.checked=false;t.focus()}conta()});});
 q('.tutte').forEach(b=>b.onclick=()=>{const v=q('tr[data-id]',b.closest('section')).filter(r=>r.dataset.g===b.dataset.g&&q('.t',r)[0].value.trim());
  const on=v.some(r=>!q('.k',r)[0].checked);v.forEach(r=>q('.k',r)[0].checked=on);conta()});
-async function invia(p,d){const r=await fetch('/'+T+'/'+p,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)});return r.json()}
+async function invia(p,d){const r=await fetch('/'+T+'/'+p,{method:'POST',headers:{'Content-Type':'application/json','X-Versione':M?D.v:''},body:JSON.stringify(d)});return r.json()}
 q('.diz').forEach(b=>b.onclick=async()=>{const r=b.closest('tr');const x=await invia('parola',{parola:r.dataset.w});if(x.ok){r.remove();conta()}else document.getElementById('msg').textContent=x.errore});
-document.body.classList.add('app');document.getElementById('ap').onclick=async()=>{const s={};righe().forEach(r=>{if(q('.k',r)[0].checked)s[r.dataset.id]=q('.t',r)[0].value});
- const m=document.getElementById('msg');m.textContent='Scrivo la copia...';
- try{const dg=document.getElementById('dg').checked?(document.getElementById('dq').value==='t'?M.map(x=>x.nome).filter(x=>x!==D.senza):[M[cur].nome]):[];const x=await invia('applica',{scelte:s,m:M,disegna:dg,campi:CM});m.textContent=x.ok?x.messaggio:'Non ho scritto nulla: '+x.errore}catch(e){m.textContent='Il programma non risponde: riavvialo.'}};
+document.body.classList.add('app');
+const dimmi=x=>{document.getElementById('msg').textContent=x};
+const chiave=r=>[1,2].map(i=>r.cells[i].textContent).join('|');
+// dopo una modifica la pagina si ricarica sullo schema aggiornato: messaggio e spunte non ancora applicate restano
+function rifatto(x,applicate){try{sessionStorage.msg=[x.messaggio,...(x.avvisi||[])].join('\\n');
+ sessionStorage.spunte=applicate?'':JSON.stringify(righe().map(r=>[chiave(r),q('.k',r)[0].checked,q('.t',r)[0].value]))}catch(_){}
+ location.reload()}
+try{if(sessionStorage.msg)dimmi(sessionStorage.msg);if(sessionStorage.spunte){const S=new Map(JSON.parse(sessionStorage.spunte).map(x=>[x[0],x]));righe().forEach(r=>{const x=S.get(chiave(r));if(x){q('.k',r)[0].checked=x[1];q('.t',r)[0].value=x[2]}})}
+ sessionStorage.removeItem('msg');sessionStorage.removeItem('spunte')}catch(_){}
+async function applica(d,applicate){dimmi('Aggiorno la copia...');let x;try{x=await invia('applica',d)}catch(e){return dimmi('Il programma non risponde: riavvialo.')}
+ if(x.ok)rifatto(x,applicate);else dimmi('Non ho scritto nulla: '+x.errore)}
+document.getElementById('ap').onclick=()=>{const s={};righe().forEach(r=>{if(q('.k',r)[0].checked)s[r.dataset.id]=q('.t',r)[0].value});applica({scelte:s,campi:CM},true)};
+for(const [i,p,t] of [['cp_ann','annulla',''],['cp_rip','riparti',"Torno all'originale? Le modifiche fatte sulla copia, anche quelle fatte in QET, vengono tolte."]]){const b=document.getElementById(i);
+ if(b)b.onclick=async()=>{if(t&&!confirm(t))return;const x=await invia(p,{});if(x.ok)rifatto(x);else dimmi(x.errore)}}
 setInterval(()=>fetch('/'+T+'/vivo',{method:'POST'}).catch(()=>{}),20000);
 """
 
@@ -2064,13 +2313,24 @@ body.app{max-width:1280px}.man{flex-wrap:wrap;align-content:center}
 @media print{.schede,.nomi,.att,.op,#vc,#vd{display:none!important}.pt{border:0}.bl{break-inside:avoid;grid-template-columns:36px 1fr 0}}"""
 
 HTML_MORS = """<div id=vm hidden>
-<p>Ogni riga è un morsetto, singolo o doppio (due piani separati). Il pulsante 1/2 a destra cambia il tipo di quel morsetto. Trascina le righe per ordinarle e le etichette (es. 20-D2) per spostare un filo in un altro morsetto o in un'altra morsettiera. Senza trascinare: clicca l'etichetta e poi "Metti qui".</p>
-<div class=nomi id=nomi role=group aria-label="Morsettiere"></div>
-<div class=att><label>Ordina <select id=ord><option value="">scegli...</option><option value=n>per numero di filo</option><option value=p>per pagina dello schema</option><option value=u>per utenza (lato basso)</option></select></label>
-<label>Converti tutti in <select id=dop><option value="">scegli...</option><option value=1>singoli</option><option value=2>doppi</option></select></label><button class=m id=sc1>+ Scorta singola</button><button class=m id=sc2>+ Scorta doppia</button><button class=m id=ann>Annulla</button><button class=m id=rip>Riparti dallo schema</button></div>
-<div class=att><button class=m id=ved aria-expanded=false>Vedi disegno</button><button class=m id=sv>Scarica SVG</button><button class=m id=cs>Scarica CSV</button><button class=m id=st>Stampa</button></div>
-<div id=dis hidden></div><p id=rie></p><div id=mor></div>
-<p><label><input type=checkbox id=dg> Nella copia aggiungi anche le pagine con il disegno di: </label><select id=dq aria-label="Quali morsettiere disegnare"><option value=1>questa morsettiera</option><option value=t>tutte le morsettiere</option></select></p></div>"""
+<p>Da qui ordini i morsetti e metti nello schema la pagina con il disegno della morsettiera.</p>
+<h2>1. Scegli la morsettiera</h2>
+<div class=nomi id=nomi role=group aria-label="Morsettiere"></div><p id=rie></p><p id=mpo></p>
+<h2>2. Metti in ordine i morsetti</h2>
+<div class=att><label>Tieni sopra la posizione <select id=sop></select></label><button class=m id=sopt>Usa per tutte le morsettiere</button></div>
+<div class=att><label>Ordina <select id=ord><option value="">scegli...</option><option value=n>per numero di filo</option><option value=p>per pagina dello schema</option><option value=u>per posizione e utenza</option></select></label>
+<label>Tipo di morsetti <select id=dop><option value="">scegli...</option><option value=1>tutti singoli</option><option value=2>tutti doppi (due piani)</option></select></label><button class=m id=ann>Annulla</button><button class=m id=ved aria-expanded=false>Vedi disegno</button><label><input type=checkbox id=rif> Riferimento di pagina</label></div>
+<details><summary>Come si sposta a mano, scorte, stampa</summary>
+<p>Ogni riga è un morsetto. Trascina la riga per cambiarle posto. Il pulsante 1/2 a destra lo fa singolo o doppio.</p>
+<p>Le etichette (es. 20-D2) sono i punti dello schema collegati a quel morsetto. Trascinane una su un'altra riga, o sul nome di un'altra morsettiera, per spostare il filo. Senza trascinare: clicca l'etichetta e poi "Metti qui".</p>
+<div class=att><button class=m id=sc1>+ Scorta singola</button><button class=m id=sc2>+ Scorta doppia</button><button class=m id=rip>Rimetti l'ordine dello schema</button><button class=m id=sv>Scarica SVG</button><button class=m id=cs>Scarica CSV</button><button class=m id=st>Stampa</button></div></details>
+<div id=dis hidden></div><div id=mor></div>
+<details><summary>Come decide cosa va sopra e cosa sotto</summary><p>Ogni componente ha in QET il campo Posizione. I componenti nella posizione scelta in "Tieni sopra" stanno sopra, quelli in un'altra posizione stanno sotto. Con "automatica" il programma decide così:</p>
+<ul><li>se anche la morsettiera ha una posizione, è quadro quello che ha la stessa posizione e campo tutto il resto;</li><li>se la morsettiera non ce l'ha, sono quadro solo le posizioni scritte in Dati, Impostazioni, voce <b>posizioni_quadro</b>: adesso c'è scritto <b>__QUADRO__</b>;</li><li>i motori senza posizione sono campo; gli altri componenti senza posizione non contano.</li></ul>
+<p>In posizioni_quadro si scrive la posizione senza il +. Vale solo quella esatta: Q1 non comprende Q1.P1. Più posizioni si separano con uno spazio; con l'asterisco, Q* vale per tutte quelle che iniziano per Q.</p></details>
+<h2>3. Inserisci nello schema</h2>
+<p>La pagina va in fondo alla copia dello schema. Se la morsettiera l'avevi già inserita da qui, viene sostituita; quelle disegnate a mano restano.</p>
+<div class=att><button class=p id=mi1>Inserisci</button><button class=m id=mit>Inserisci tutte le morsettiere</button><button class=m id=mis hidden>Applica solo i fili spostati</button></div></div>"""
 
 HTML_DIST = """<div id=vd hidden>
 <p>QET crea già la tabella della distinta (menu Progetto, "Aggiungi una nomenclatura"), ma mostra solo i dati compilati nei simboli. Qui li controlli e li compili; con "Applica" finiscono nella copia.</p>
@@ -2087,6 +2347,98 @@ HTML_DATI = """<div id=vg hidden>
 <div class=att><button class=m id=gs>Salva</button><button class=m id=gp>+ Riga</button><button class=m id=gr>Torna ai valori di partenza</button><button class=m id=ga>Apri la cartella</button><label>Cerca <input type=text id=gc style="width:12rem"></label></div>
 <p id=gm role=status></p><div class=largo><table id=gt></table></div></div>"""
 
+CSS += """
+.plc td{padding:3px 6px 3px 0;vertical-align:middle}.plc td:first-child{white-space:nowrap;font-variant-numeric:tabular-nums;font-weight:600}.plc tr.ris td:first-child{font-weight:400;color:var(--s)}
+.plc th:nth-child(1){width:6rem}.plc th:nth-child(2){width:4.5rem}.plc th:nth-child(3){width:46%}#vp h2 input{width:8rem;font-weight:400;font-size:1rem}#pl_e{margin:8px 0;padding:0 0 0 1.2rem}
+@media print{#vp{display:none!important}}"""
+
+HTML_PLC = """<div id=vp hidden>
+<p>Compila gli ingressi e le uscite, poi inserisci le pagine nella copia dello schema, oppure creale in un file .qet a parte. I canali lasciati vuoti diventano RISERVA. Puoi incollare più righe copiate da Excel.</p>
+<div class=att><label>Codice <input type=text id=pl_cod list=pl_lista style="width:15rem" placeholder="es. NX-ID5442"></label><datalist id=pl_lista></datalist><button class=m id=pl_agg>+ Aggiungi modulo</button>
+<button class=m id=pl_apri>Apri tabella CSV</button><input type=file id=pl_file accept=".csv,.txt,.tsv" hidden><button class=m id=pl_scar>Scarica CSV</button><button class=m id=pl_salva>Salva tabella</button></div>
+<div class=nomi id=pl_nomi role=group aria-label="Moduli PLC"></div><p id=pl_m role=status></p><ul id=pl_e class=errore></ul><div id=pl_t></div>
+<div class=att><label>Per <select id=pl_v><option value=1>QET 0.100 (stabile)</option><option value="">QET 0.200 o successivo</option></select></label><button class=p id=pl_ins>Inserisci nello schema</button><button class=m id=pl_crea>Crea file a parte</button></div></div>"""
+
+JS_PLC = r"""
+(()=>{let S=D.plc.moduli,i=0,mod=false,tc,giro=0;const K=D.plc.codici,CO=D.plc.comuni,CA=[['des','Descrizione'],['campo','Apparecchio'],['mors','Morsettiera'],['com','Comune']],
+ TI={DI:'Ingressi',DO:'Uscite',AI:'Ingressi analogici',AO:'Uscite analogiche'};
+const dico=(t,e)=>{el('pl_m').textContent=t||'';el('pl_e').innerHTML=(e||[]).map(x=>'<li>'+esc(x)).join('')};
+const pieno=c=>CA.some(([k])=>c[k]),col=g=>/^A/.test(g.tipo)?CA.slice(0,1):CA;
+const tipi=m=>(K.find(k=>k.c===m.codice)||K.find(k=>k.c.endsWith('*')&&m.codice.startsWith(k.c.slice(0,-1)))||{t:[]}).t;
+el('pl_lista').innerHTML=K.map(k=>`<option value="${esc(k.c)}">${esc(k.d+(k.mio?' (nel tuo catalogo)':''))}</option>`).join('');
+function nomi(){el('pl_nomi').innerHTML=S.map((m,n)=>`<button class=m data-i=${n} aria-pressed=${n===i}>${esc(m.sigla||'senza sigla')} ${esc(m.codice)} (${m.gruppi.reduce((a,g)=>a+g.canali.filter(pieno).length,0)}/${m.gruppi.reduce((a,g)=>a+g.canali.length,0)})</button>`).join('')}
+function mostra(){i=Math.max(0,Math.min(i,S.length-1));nomi();const m=S[i];el('pl_ins').disabled=el('pl_crea').disabled=el('pl_salva').disabled=el('pl_scar').disabled=!m;
+ if(!m){el('pl_t').innerHTML='<p>Nessun modulo: scrivi un codice e premi "Aggiungi modulo", oppure apri una tabella.</p>';return}
+ el('pl_t').innerHTML=`<div class=att><label>Sigla <input type=text id=pl_sig value="${esc(m.sigla)}" style="width:7rem"></label><span>${esc(m.codice)}</span>${tipi(m).filter(t=>!m.gruppi.some(g=>g.tipo===t)).map(t=>`<button class=m data-piu=${t}>+ ${TI[t]}</button>`).join('')}<button class=m data-via=1>Togli modulo</button></div>`+
+ m.gruppi.map((g,n)=>`<h2>${TI[g.tipo]}, dal primo indirizzo <input type=text data-p=${n} aria-label="Primo indirizzo, ${TI[g.tipo]}" value="${esc(g.partenza)}"></h2><div class=largo><table class=plc><tr><th>Indirizzo<th>Pin${col(g).map(c=>'<th>'+c[1]).join('')}</tr>${g.canali.map((c,k)=>`<tr data-g=${n} data-k=${k} class="${pieno(c)?'':'ris'}"><td>${esc(c.ad)}<td>${esc(c.pin)}${col(g).map(([x,t])=>`<td><input type=text data-c=${x} aria-label="${t} ${esc(c.ad)}" value="${esc(c[x])}" placeholder="${x==='des'?'riserva':x==='com'?esc(CO[g.tipo]||''):''}">`).join('')}</tr>`).join('')}</table></div>`).join('')}
+async function chiedi(p,d){try{return await invia(p,d)}catch(e){return{ok:false,errore:'Il programma non risponde: riavvialo.'}}}
+async function controlla(){const n=++giro,r=await chiedi('plc_controlla',{m:S});if(n!==giro)return;if(!r.ok)return dico('',[r.errore]);
+ if(r.moduli){r.moduli.forEach((m,a)=>m.gruppi.forEach((g,b)=>g.canali.forEach((c,k)=>S[a].gruppi[b].canali[k].ad=c.ad)));q('tr[data-k]',el('pl_t')).forEach(t=>{t.cells[0].textContent=S[i].gruppi[t.dataset.g].canali[t.dataset.k].ad})}
+ dico(mod?'Modifiche da salvare.':'',r.errori)}
+function tocca(){mod=true;clearTimeout(tc);tc=setTimeout(controlla,300)}
+el('pl_nomi').onclick=e=>{const b=e.target.closest('button');if(b){i=+b.dataset.i;mostra()}};
+el('pl_agg').onclick=async()=>{const c=el('pl_cod').value.trim();if(!c)return el('pl_cod').focus();
+ const r=await chiedi('plc_nuovo',{m:S,codice:c});if(!r.ok)return dico('',[r.errore]);S.push(r.modulo);i=S.length-1;el('pl_cod').value='';mostra();tocca()};
+el('pl_cod').onkeydown=e=>{if(e.key==='Enter')el('pl_agg').click()};
+el('pl_t').onclick=async e=>{const b=e.target.closest('button');if(!b)return;const m=S[i];
+ if(b.dataset.via){if(m.gruppi.some(g=>g.canali.some(pieno))&&!confirm('Tolgo '+(m.sigla||m.codice)+' con i canali compilati?'))return;S.splice(i,1);mostra();tocca()}
+ else if(b.dataset.piu){const r=await chiedi('plc_nuovo',{m:S,codice:m.codice,sigla:m.sigla,tipi:[b.dataset.piu]});if(!r.ok)return dico('',[r.errore]);m.gruppi.push(...r.modulo.gruppi);mostra();tocca()}};
+el('pl_t').oninput=e=>{const x=e.target,m=S[i],r=x.closest('tr');if(x.id==='pl_sig')m.sigla=x.value.trim();else if(x.dataset.p)m.gruppi[x.dataset.p].partenza=x.value.trim();
+ else{const c=m.gruppi[r.dataset.g].canali[r.dataset.k];c[x.dataset.c]=x.value;r.className=pieno(c)?'':'ris'}nomi();tocca()};
+el('pl_t').onkeydown=e=>{const r=e.target.closest('tr');if(e.key!=='Enter'||!r||!e.target.dataset.c)return;const n=e.shiftKey?r.previousElementSibling:r.nextElementSibling,z=n&&q(`[data-c=${e.target.dataset.c}]`,n)[0];if(z)z.focus()};
+el('pl_t').addEventListener('paste',e=>{const r=e.target.closest('tr'),t=e.clipboardData.getData('text').replace(/\r/g,'').replace(/\n$/,'');if(!r||!e.target.dataset.c||!/[\n\t]/.test(t))return;e.preventDefault();
+ const g=S[i].gruppi[r.dataset.g],C=col(g).map(c=>c[0]),da=C.indexOf(e.target.dataset.c),k=+r.dataset.k,R=t.split('\n');
+ R.forEach((l,a)=>l.split('\t').forEach((v,b)=>{if(g.canali[k+a]&&C[da+b])g.canali[k+a][C[da+b]]=v.trim()}));mostra();tocca();if(k+R.length>g.canali.length)alert(`Incollate ${g.canali.length-k} righe su ${R.length}: il modulo non ha altri canali.`)});
+el('pl_apri').onclick=()=>{if(!mod||confirm('Hai modifiche non salvate nella tabella PLC. Le perdi?'))el('pl_file').click()};
+el('pl_file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const b=await f.arrayBuffer();let t;try{t=new TextDecoder('utf-8',{fatal:true}).decode(b)}catch(_){t=new TextDecoder('windows-1252').decode(b)}
+ const r=await chiedi('plc_leggi',{testo:t});if(!r.ok)return dico('Tabella non caricata: '+f.name,r.errore.split('\n'));S=r.moduli;i=0;mostra();mod=true;dico('Caricata '+f.name+'. Modifiche da salvare.')};
+const manda=async p=>{clearTimeout(tc);giro++;const r=await chiedi(p,{m:S,stabile:!!el('pl_v').value});if(r.ok){if(p!=='plc_testo')mod=false;dico(r.messaggio,r.avvisi)}else dico('Non ho scritto nulla.',r.errore.split('\n'));return r};
+el('pl_salva').onclick=()=>manda('plc_salva');el('pl_crea').onclick=()=>manda('plc_crea');
+el('pl_ins').onclick=async()=>{const b=el('pl_ins');b.disabled=true;dico('Aggiorno la copia e la controllo...');const r=await manda('plc_inserisci');b.disabled=!S.length;if(r.ok)rifatto(r)};
+el('pl_scar').onclick=async()=>{const r=await manda('plc_testo');if(r.ok)scarica('\ufeff'+r.testo,'tabella_io.csv','text/csv')};
+addEventListener('beforeunload',e=>{if(mod)e.preventDefault()});mostra();if(D.plc.errore)dico('Tabella non caricata: '+D.plc.file,D.plc.errore.split('\n'))})();
+"""
+
+CSS += """
+.par{border:1px solid var(--b);border-radius:6px;padding:4px 12px 8px;margin:12px 0}.par select,#vm select{font:inherit;padding:4px;border:1px solid var(--s);border-radius:4px;background:var(--f);color:inherit}.par input{width:12rem}
+.copia{border-left:3px solid var(--i);padding:2px 12px;margin:14px 0}summary{cursor:pointer;color:var(--i);margin:6px 0}#msg{white-space:pre-line}[hidden]{display:none!important}#mor{max-height:55vh;overflow-y:auto}@media print{.copia,#vm h2,#vm details{display:none}#mor{max-height:none;overflow:visible}}
+@media print{#vb{display:none!important}}"""
+
+HTML_BLOCCO = """<div id=vb hidden>
+<p>Cambia un parametro su molti elementi insieme: testi, fili, dati dei componenti, cartiglio. Una riga = una modifica. Simboli, morsetti e percorso dei fili restano dove sono.</p>
+<div id=bt></div>
+<p><button class=m id=b_piu>+ Altra modifica</button></p>
+<div class=att><button class=p id=b_ok disabled>Applica</button><p id=b_m role=status></p></div><ul id=b_e class=attenzione></ul>
+<div class=largo><table id=b_t></table></div>
+<details><summary>Cosa non si può cambiare da qui</summary><p>I numeri di pagina e linea che QET scrive da solo sotto contatti e bobine: hanno una grandezza fissa dentro QET. Le scritte che fanno parte del disegno del simbolo (es. 1/L1 su certi contatti): si cambiano nell'editor dei simboli. Il programma non controlla se i testi ingranditi si toccano tra loro: guarda la copia in QET.</p></details></div>"""
+
+JS_BLOCCO = r"""
+(()=>{const G=D.testi.par,O=D.testi.ora,B=el('bt');let tc,giro=0;
+const AIUTO={pt:'6 = tutti a 6 punti; +1 o -1; +20% o -10%',dx:'pixel: 10 = un passo di griglia, col meno a sinistra',dy:'pixel: 10 = un passo di griglia, col meno in alto',font:'es. Liberation Sans',color:'es. rosso, blu, #ff0000',text_color:'es. rosso, blu, #ff0000',condsize:'1 = normale',displaytext:'sì oppure no',date:'giorno/mese/anno, oppure oggi',conductor_section:'es. 1,5'};
+const opz=(v,t)=>`<option value="${esc(v)}">${esc(t)}</option>`;
+function riga(){const r=document.createElement('div');r.className='par';r.innerHTML=`<div class=att><label>Cosa <select data-k=tipo>${opz('','scegli...')}${Object.entries(G).map(([k,g])=>opz(k,g[0])).join('')}</select></label><label>Parametro <select data-k=par disabled></select></label><label>Nuovo valore <input type=text data-k=val list=b_col disabled></label><button class=m data-via=1>Togli</button></div><p data-n></p>
+<details><summary>Solo su alcuni</summary><div class=att><label>Pagine <input type=text data-k=pagine placeholder="tutte, es. 3, 5-8"></label><label data-f=sigle><span>Sigle</span> <input type=text data-k=sigle></label><label data-f=simbolo>Simbolo <input type=text data-k=simbolo placeholder="tutti, es. fusibile"></label><label data-f=ora>Dove adesso è <input type=text data-k=ora placeholder="qualsiasi valore"></label></div></details>`;B.append(r)}
+const c=(r,k)=>q(`[data-k=${k}]`,r)[0];
+function parametri(r){const t=c(r,'tipo').value,p=c(r,'par');p.innerHTML=t?Object.entries(G[t][1]).map(([k,n])=>opz(k,n)).join(''):'';p.disabled=c(r,'val').disabled=!t;
+ const f=(k,si)=>{const x=q(`[data-f=${k}]`,r)[0];x.hidden=!si;if(!si)c(r,k).value=''};const filo=t==='fili';f('sigle',!['liberi','pagine'].includes(t));f('simbolo',!['liberi','pagine','fili'].includes(t));
+ q('[data-f=sigle] span',r)[0].textContent=filo?'Numeri dei fili':'Sigle';c(r,'sigle').placeholder=filo?'tutti, es. L1, 24*':'tutte, es. KM, FU3';aiuto(r)}
+function aiuto(r){const t=c(r,'tipo').value,p=c(r,'par').value,v=t&&O[t][p];c(r,'val').placeholder='';c(r,'val').setAttribute('list',/color$/.test(p)&&p!=='conductor_color'?'b_col':'');
+ q('[data-n]',r)[0].textContent=!t?'':[AIUTO[p]||(p?'Scrivi "vuoto" per cancellare':''),v&&v.length?'Adesso: '+v.map(([x,n])=>`${x} (${n})`).join(', '):v?'Adesso: nessuno':''].filter(Boolean).join('. ')}
+const regole=()=>[...B.children].map(r=>Object.fromEntries(q('[data-k]',r).map(i=>[i.dataset.k,i.value.trim()]))).filter(x=>x.tipo&&x.val);
+const dico=(t,e)=>{el('b_m').textContent=t||'';el('b_e').innerHTML=(e||[]).map(x=>'<li>'+esc(x)).join('')};
+async function chiedi(p){try{return await invia(p,{r:regole()})}catch(e){return{ok:false,errore:'Il programma non risponde: riavvialo.'}}}
+async function prova(){const n=++giro;el('b_ok').disabled=true;if(!regole().length){dico('');el('b_t').innerHTML='';return}
+ const r=await chiedi('blocco_prova');if(n!==giro)return;if(!r.ok){dico('',[r.errore]);el('b_t').innerHTML='';return}
+ el('b_ok').disabled=!r.quanti;dico(r.quanti?`Modifiche: ${r.quanti}.`+(r.quanti>r.righe.length?` Qui sotto le prime ${r.righe.length}.`:' Controllale qui sotto.'):'',r.avvisi);
+ el('b_t').innerHTML=r.quanti?'<tr><th>Dove<th>Tipo<th>Elemento<th>Cosa cambia</tr>'+r.righe.map(x=>`<tr><td>${esc(x.dove)}<td>${esc(x.nome)}<td>${esc(x.testo.slice(0,80))}<td>${esc(x.cosa)}</tr>`).join(''):''}
+const tocca=()=>{giro++;el('b_ok').disabled=true;clearTimeout(tc);tc=setTimeout(prova,300)};
+B.addEventListener('input',e=>{const r=e.target.closest('.par'),k=e.target.dataset.k;if(k==='tipo')parametri(r);else if(k==='par')aiuto(r);tocca()});
+B.onclick=e=>{if(e.target.dataset.via){e.target.closest('.par').remove();if(!B.children.length)riga();tocca()}};
+el('b_piu').onclick=riga;
+el('b_ok').onclick=async()=>{clearTimeout(tc);giro++;const b=el('b_ok');b.disabled=true;dico('Aggiorno la copia...');const r=await chiedi('blocco_scrivi');if(r.ok)rifatto(r);else{dico('Non ho scritto nulla.',[r.errore]);b.disabled=false}};
+B.insertAdjacentHTML('afterend','<datalist id=b_col>'+D.testi.colori.map(x=>`<option value=${x}>`).join('')+'</datalist>');riga()})();
+"""
+
 JS_MORS = r"""
 const D=__DATI__,P=D.punti;M=D.m;let cur=0,sel=null,storia=[],mosso=false;const el=i=>document.getElementById(i);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -2098,13 +2450,20 @@ const spostati=()=>M.reduce((a,m)=>a+m.blocchi.flat().reduce((b,l)=>b+l.p.filter
 const elenco=v=>v.length>5?`<span title="${esc(v.join(', '))}">${v.slice(0,4).map(esc).join(', ')} e altri ${v.length-4}</span>`:v.map(esc).join(', ');
 function lv(l,bi,li){const n=numeri(l),righe=k=>l.p.map(u=>elenco(P[u][k])||'<span class=nota>libero</span>').map(x=>'<div>'+x+'</div>').join('');
  let nota='';if(n.length>1)nota='numeri diversi sullo stesso morsetto';else if(!l.p.length&&l.n)nota='nel disegno, ma senza filo';else if(l.x)nota='non è nel disegno';
+ const av=[...new Set(l.p.map(u=>P[u].av).filter(Boolean))].join(', ');if(av)nota+=(nota?', ':'')+av;
  return `<div class="liv${n.length>1?' corto':''}${l.p.length?'':' vuoto'}" data-b=${bi} data-l=${li}><div class=l>${righe('a')}</div><div class=c><b>${esc(n.join(' / ')||l.n||'scorta')}</b>${l.p.map(u=>`<button class=pt draggable=true data-u="${esc(u)}" aria-pressed=${sel===u}>${esc(P[u].pos)}${P[u].m!==M[cur].nome?' (da '+esc(P[u].m)+')':''}</button>`).join('')}${nota?`<span class=nota>${nota}</span>`:''}${sel&&!l.p.includes(sel)?'<button class="m qui">Metti qui</button>':''}</div><div>${righe('b')}</div></div>`}
 function disegna(){const m=M[cur];if(!m)return;
  el('nomi').innerHTML=M.map((x,i)=>`<button class=m data-i=${i} aria-pressed=${i===cur}>${esc(x.nome)} (${x.blocchi.flat().reduce((a,l)=>a+l.p.length,0)})</button>`).join('');
- el('ann').disabled=!storia.length;
+ el('ann').disabled=!storia.length;el('rif').checked=m.rif!==false;
  const L=m.blocchi.flat(),s=spostati();
  el('rie').textContent=`${m.nome}: ${m.blocchi.filter(b=>b.length<2).length} morsetti singoli e ${m.blocchi.filter(b=>b.length>1).length} doppi, ${L.reduce((a,l)=>a+l.p.length,0)} punti nello schema.`+(m.pag?` Ordine iniziale preso dal disegno di pag. ${m.pag}.`:' Non ha un disegno nello schema.')+(s?` Fili passati a un'altra morsettiera: ${s}.`:'');
- el('mor').innerHTML='<div class=bl aria-hidden=true><span></span><div class=liv style="border:0;min-height:0"><div class=l>Lato alto nello schema</div><div style="text-align:center">Filo</div><div>Lato basso nello schema</div></div><span></span></div>'+m.blocchi.map((b,i)=>`<div class=bl data-b=${i}><div class=man draggable=true title="Trascina per spostare">⠿ ${i+1}<span class=nota>${b.length>1?'dop.':'sing.'}</span></div><div>${b.map((l,j)=>lv(l,i,j)).join('')}</div><div class=op><button data-op=su aria-label="Sposta su" ${i?'':'disabled'}>↑</button><button data-op=giu aria-label="Sposta giù" ${i<m.blocchi.length-1?'':'disabled'}>↓</button><button data-op=tipo aria-label="${b.length>1?'Trasforma in singolo':'Trasforma in doppio'}">${b.length>1?'2→1':'1→2'}</button>${b.every(l=>!l.p.length)?'<button data-op=via aria-label="Togli morsetto vuoto">✕</button>':''}</div></div>`).join('');
+ el('mor').innerHTML='<div class=bl aria-hidden=true><span></span><div class=liv style="border:0;min-height:0"><div class=l>Sopra</div><div style="text-align:center">Filo</div><div>Sotto</div></div><span></span></div>'+m.blocchi.map((b,i)=>`<div class=bl data-b=${i}><div class=man draggable=true title="Trascina per spostare">⠿ ${i+1}<span class=nota>${b.length>1?'dop.':'sing.'}</span></div><div>${b.map((l,j)=>lv(l,i,j)).join('')}</div><div class=op><button data-op=su aria-label="Sposta su" ${i?'':'disabled'}>↑</button><button data-op=giu aria-label="Sposta giù" ${i<m.blocchi.length-1?'':'disabled'}>↓</button><button data-op=tipo aria-label="${b.length>1?'Trasforma in singolo':'Trasforma in doppio'}">${b.length>1?'2→1':'1→2'}</button>${b.every(l=>!l.p.length)?'<button data-op=via aria-label="Togli morsetto vuoto">✕</button>':''}</div></div>`).join('');
+ const sua=(L.flatMap(l=>l.p).map(u=>P[u].casa).find(Boolean))||'',casa=m.sopra||sua,dq=D.pos.filter(x=>casa?x[0]===casa:x[2]),dc=D.pos.filter(x=>!dq.includes(x)),el_=v=>v.map(x=>`${x[0]} (${x[1]})`).join(', ')||'nessuna';
+ el('mpo').textContent=D.pos.length?`Sopra: ${el_(dq)}. Sotto: ${el_(dc)}.`:'Nessun componente ha il campo Posizione compilato: i lati restano come nello schema, tranne i motori che vanno in campo.';
+ const au=sua?[sua]:D.pos.filter(x=>x[2]).map(x=>x[0]),pp=[...new Set(D.pos.map(x=>x[0]).concat(m.sopra||[]))];
+ el('sop').innerHTML=`<option value="">automatica${au.length?': '+esc(au.join(', ')):''}</option>`+pp.map(x=>`<option${x===m.sopra?' selected':''}>${esc(x)}</option>`).join('');
+ el('mi1').textContent='Inserisci '+m.nome+' nello schema';el('mi1').disabled=m.nome===D.senza;el('mit').hidden=M.filter(x=>x.nome!==D.senza).length<2;
+ el('mis').hidden=!s;el('mis').textContent=s===1?'Applica solo il filo spostato':`Applica solo i ${s} fili spostati`;
  if(!el('dis').hidden)anteprima()}
 function toglie(u){for(const m of M)for(const l of m.blocchi.flat()){const k=l.p.indexOf(u);if(k>=0)l.p.splice(k,1)}}
 function metti(u,bi,li){prima();toglie(u);const l=M[cur].blocchi[bi][li];l.p.push(u);l.n=P[u].n;sel=null;dopo()}
@@ -2129,15 +2488,19 @@ document.addEventListener('drop',e=>{const z=sopra(e);if(!z)return;e.preventDefa
 const cmp=(a,b)=>a.localeCompare(b,'it',{numeric:true});
 el('ord').onchange=e=>{const v=e.target.value,m=M[cur];e.target.value='';if(!v)return;prima();
  const pot=n=>/^[+]/.test(n)?0:/^-/.test(n)?1:/^PE$/i.test(n)?2:3,nn=l=>numeri(l)[0]||l.n||'';
- const kp=l=>l.p.map(u=>P[u].pos).sort(cmp)[0]||'~',ku=l=>l.p.flatMap(u=>P[u].b).sort(cmp)[0]||'~',capo=b=>b.find(pieno);
+ const kp=l=>l.p.map(u=>P[u].pos).sort(cmp)[0]||'~',kz=l=>l.p.map(u=>P[u].z).filter(Boolean).sort(cmp)[0]||'~',ku=l=>l.p.flatMap(u=>P[u].b).sort(cmp)[0]||'~',capo=b=>b.find(pieno);
  const B=m.blocchi.filter(capo),sc=m.blocchi.filter(b=>!capo(b));// i doppi restano accoppiati: conta il piano sopra
- B.sort((x,y)=>{const a=capo(x),b=capo(y);return v==='n'?pot(nn(a))-pot(nn(b))||cmp(nn(a),nn(b)):v==='p'?cmp(kp(a),kp(b)):cmp(ku(a),ku(b))});m.blocchi=B.concat(sc);dopo()};
+ B.sort((x,y)=>{const a=capo(x),b=capo(y);return v==='n'?pot(nn(a))-pot(nn(b))||cmp(nn(a),nn(b)):v==='p'?cmp(kp(a),kp(b)):cmp(kz(a),kz(b))||cmp(ku(a),ku(b))});m.blocchi=B.concat(sc);dopo()};
 el('dop').onchange=e=>{const v=e.target.value,m=M[cur];e.target.value='';if(!v)return;prima();m.doppia=v==='2';
  if(v==='1')m.blocchi=m.blocchi.flatMap(b=>b.length>1?singoli(b):[b]);
  else{const R=[];let a=null;for(const b of m.blocchi){if(b.length>1){R.push(b);continue}if(a){a.push(b[0]);a=null}else{a=[b[0]];R.push(a)}}if(a)a.push(vuoto());m.blocchi=R}dopo()};
 const scorta=k=>{prima();M[cur].blocchi.push(k>1?[vuoto(),vuoto()]:[vuoto()]);dopo()};el('sc1').onclick=()=>scorta(1);el('sc2').onclick=()=>scorta(2);
-el('ann').onclick=()=>{if(storia.length){M=JSON.parse(storia.pop());dopo()}};
-el('rip').onclick=()=>{prima();M=JSON.parse(JSON.stringify(D.zero));cur=Math.min(cur,M.length-1);sel=null;dopo()};
+el('ann').onclick=()=>{if(storia.length){M=JSON.parse(storia.pop());dopo();ripunta()}};
+const ripunta=async()=>{try{const r=await invia('punti',{m:M});if(r.ok){Object.assign(P,r.punti);disegna()}}catch(_){}};
+el('sop').onchange=e=>{prima();M[cur].sopra=e.target.value;dopo();ripunta()};
+el('sopt').onclick=()=>{prima();M.forEach(m=>m.sopra=M[cur].sopra||'');dopo();ripunta()};
+el('rif').onchange=e=>{prima();M.forEach(m=>m.rif=e.target.checked);dopo()};
+el('rip').onclick=()=>{prima();M=JSON.parse(JSON.stringify(D.zero));cur=Math.min(cur,M.length-1);sel=null;dopo();ripunta()};
 async function svg(){return (await invia('disegno',{m:M[cur]})).svg}
 async function anteprima(){const n=cur,s=await svg();if(n===cur)el('dis').innerHTML=s.join('')}
 el('ved').onclick=()=>{const d=el('dis');d.hidden=!d.hidden;el('ved').textContent=d.hidden?'Vedi disegno':'Nascondi disegno';el('ved').setAttribute('aria-expanded',!d.hidden);if(!d.hidden)anteprima()};
@@ -2147,7 +2510,8 @@ el('sv').onclick=async()=>(await svg()).forEach((s,i,a)=>scarica(s,nf()+(a.lengt
 el('cs').onclick=()=>{const c=x=>'"'+String(/^[=@]/.test(x)?"'"+x:x).replace(/"/g,'""')+'"',R=[['Morsettiera','Morsetto','Tipo','Piano','Filo','Punto nello schema','Lato alto','Lato basso']];
  M[cur].blocchi.forEach((b,i)=>b.forEach((l,j)=>(l.p.length?l.p:[null]).forEach(u=>R.push([M[cur].nome,i+1,b.length>1?'doppio':'singolo',j+1,u?P[u].n:l.n||'scorta',u?P[u].pos:'',u?P[u].a.join(' + '):'',u?P[u].b.join(' + '):'']))));
  scarica('\ufeff'+R.map(r=>r.map(c).join(';')).join('\r\n'),nf()+'.csv','text/csv')};
-el('st').onclick=()=>print();el('dg').onchange=()=>conta();
+el('st').onclick=()=>print();const inserisci=n=>applica({scelte:{},m:M,disegna:n});
+el('mi1').onclick=()=>inserisci([M[cur].nome]);el('mit').onclick=()=>inserisci(M.map(x=>x.nome).filter(x=>x!==D.senza));el('mis').onclick=()=>inserisci([]);
 // dati
 const GD=D.dati;let gi=Object.keys(GD)[0],gx=false;
 const gmsg=t=>{el('gm').textContent=t};
@@ -2203,8 +2567,8 @@ el('c2').onclick=()=>{const G=new Map();for(const c of DI){const k=val(c,'design
  const R=[['Codice articolo','Descrizione','Produttore','Fornitore','Quantità','Sigle']];for(const {c,q:n,s} of G.values())R.push([val(c,'designation'),val(c,'description')||c.nome+(c.testo?' - '+c.testo:''),val(c,'manufacturer'),val(c,'supplier'),n,s.sort(cmp).join(', ')]);
  for(const [t,f] of [['Morsetto singolo',b=>b.length<2],['Morsetto doppio',b=>b.length>1&&!b[1].d],['Morsetto doppio con diodo',b=>b.length>1&&b[1].d]]){const x=M.filter(m=>m.nome!==D.senza).map(m=>[m.nome,m.blocchi.filter(f).length]).filter(z=>z[1]);if(x.length)R.push(['',t,'','',x.reduce((a,z)=>a+z[1],0),x.map(z=>z[0]+' ('+z[1]+')').join(', ')])}
  scarica(csv(R),'Distinta materiali.csv','text/csv')};
-const viste={tc:'vc',tm:'vm',td:'vd',tl:'vl',tg:'vg'},nomi_v={tc:'',tl:'carichi',tm:'morsettiere',td:'distinta',tg:'dati'};
-q('.schede button').forEach(b=>b.onclick=()=>{for(const k in viste)el(viste[k]).hidden=k!==b.id;q('.schede button').forEach(x=>x.setAttribute('aria-selected',x===b));history.replaceState(null,'','#'+nomi_v[b.id])});
+const viste={tc:'vc',tm:'vm',tp:'vp',tb:'vb',td:'vd',tl:'vl',tg:'vg'},nomi_v={tc:'',tl:'carichi',tm:'morsettiere',tp:'plc',tb:'parametri',td:'distinta',tg:'dati'};
+q('.schede button').forEach(b=>b.onclick=()=>{for(const k in viste)el(viste[k]).hidden=k!==b.id;q('.schede button').forEach(x=>x.setAttribute('aria-selected',x===b));history.replaceState(null,'',location.pathname+location.search+(nomi_v[b.id]?'#'+nomi_v[b.id]:''));el('ap').hidden=!['tc','td'].includes(b.id)});
 for(const k in nomi_v)if(nomi_v[k]&&location.hash==='#'+nomi_v[k])el(k).click();
 tabella();cerca();
 disegna();conta();
@@ -2247,19 +2611,20 @@ CSS += """
 .fasi{display:grid;grid-template-columns:2rem minmax(0,1fr) 5rem;gap:6px 10px;align-items:center;max-width:560px;margin:8px 0 12px}.fasi i{background:color-mix(in srgb,var(--s) 18%,transparent);height:16px}.fasi b{display:block;height:100%;background:var(--i)}.fasi span:nth-child(3n){text-align:right;font-variant-numeric:tabular-nums}"""
 
 
-def rapporto(c, nome, gettone=None, mors=None):
+def rapporto(c, nome, gettone=None, mors=None, copia=""):
     h, conta = html.escape, collections.Counter(e[0] for e in c.esiti)
     o = ["<!DOCTYPE html><html lang=it><meta charset=utf-8><meta name=viewport content='width=device-width'>",
          "<title>Controllo %s</title><style>%s</style><h1>Controllo di %s</h1>" % (h(nome), CSS, h(nome)),
          "<p>%d pagine, %d simboli, %d fili controllati. Le posizioni sono pagina-riga-colonna, come nei rimandi di QET.</p>" % (len(c.pagine), len(c.simboli), len(c.fili))]
+    o.append(copia)
     o += ["<p class=attenzione>%s</p>" % h(n) for n in c.note]
     if gettone and (REGOLE["sigle_standard"] or REGOLE["standard_ordine_pagine"]):
         o.append("<p><label><input type=checkbox%s onchange=\"location.search=this.checked?'standard=1':''\"> Controlla anche lo standard aziendale (sigle e ordine delle pagine)</label></p>" % (" checked" if c.con_standard else ""))
     if gettone:
-        o.append("<div class=schede role=tablist><button role=tab id=tc aria-selected=true>Controllo</button><button role=tab id=tm aria-selected=false>Morsettiere</button><button role=tab id=tl aria-selected=false>Motori e carichi</button><button role=tab id=td aria-selected=false>Distinta</button><button role=tab id=tg aria-selected=false>Dati</button></div>")
-        o.append(HTML_MORS + HTML_DIST + HTML_DATI + "<div id=vl hidden>" + html_carichi(c) + "</div><div id=vc>")
+        o.append("<div class=schede role=tablist><button role=tab id=tc aria-selected=true>Controllo</button><button role=tab id=tm aria-selected=false>Morsettiere</button><button role=tab id=tl aria-selected=false>Motori e carichi</button><button role=tab id=tp aria-selected=false>PLC</button><button role=tab id=tb aria-selected=false>Parametri</button><button role=tab id=td aria-selected=false>Distinta</button><button role=tab id=tg aria-selected=false>Dati</button></div>")
+        o.append(HTML_MORS.replace("__QUADRO__", html.escape(REGOLE["posizioni_quadro"]) or "niente") + HTML_PLC + HTML_BLOCCO + HTML_DIST + HTML_DATI + "<div id=vl hidden>" + html_carichi(c) + "</div><div id=vc>")
     if gettone and c.proposte:
-        o.append("<section class=c><h2>Correzioni</h2><p>Spunta quelle giuste e modifica il testo se serve. L'originale non viene toccato: nasce una copia.</p>")
+        o.append("<section class=c><h2>Correzioni</h2><p>Spunta quelle giuste e modifica il testo se serve. Poi premi \"Applica\" in basso.</p>")
         per = collections.OrderedDict()
         for p in c.proposte:
             per.setdefault(p["gruppo"], []).append(p)
@@ -2300,7 +2665,7 @@ def rapporto(c, nome, gettone=None, mors=None):
         o.append(html_carichi(c))
     if gettone:
         o.append("</div><div class=barra><p id=msg role=status></p><button class=p id=ap>Applica</button></div>")
-        o.append("<script>%s</script>" % (JS % json.dumps(gettone) + JS_MORS.replace("__DATI__", json.dumps(mors).replace("<", "\\u003c"))))
+        o.append("<script>%s</script>" % (JS % json.dumps(gettone) + JS_MORS.replace("__DATI__", json.dumps(mors).replace("<", "\\u003c")) + JS_PLC + JS_BLOCCO))
     return "\n".join(o)
 
 
@@ -2313,6 +2678,155 @@ def dati_pagina():
     return r
 
 
+def file_tabella_io(f):
+    return f.with_name(f.stem + "_tabella_io.csv")
+
+
+def coppia(f):
+    """(originale, copia di lavoro). Si può aprire l'uno o l'altra: "x.qet" e "x_controllo.qet" sono lo stesso lavoro."""
+    if f.stem.endswith(CODA) and f.with_name(f.stem[:-len(CODA)] + f.suffix).exists():
+        return f.with_name(f.stem[:-len(CODA)] + f.suffix), f
+    return f, f.with_name(f.stem + CODA + ".qet")
+
+
+def attivo(f):
+    """Il file su cui si lavora: la copia se c'è già, altrimenti l'originale"""
+    f, copia = coppia(f)
+    return copia if copia.exists() else f
+
+
+def scrivi_file(p, dati):
+    """Scrive tutto o niente: se qualcosa va storto il file di prima resta intero"""
+    q = p.with_name(p.name + ".tmp")
+    q.write_bytes(dati)
+    os.replace(q, p)
+
+
+def scrivi_copia(c, f, dati):
+    """Aggiorna la copia di lavoro. L'originale non si tocca; la versione precedente resta in <nome>_controllo.bak."""
+    f, copia = coppia(f)
+    if c.file != attivo(f) or c.file.read_bytes() != c.dati:
+        raise ValueError("lo schema è cambiato nel frattempo (l'hai salvato in QET?): ricarica questa pagina e riprova")
+    if dati == c.dati:
+        raise ValueError("nessuna modifica scelta")
+    scrivi_file(copia.with_suffix(".bak"), c.dati)
+    scrivi_file(copia, dati)
+    return copia
+
+
+def ripristina(f, cosa):
+    """annulla: scambia la copia con la versione precedente. riparti: si torna all'originale."""
+    f, copia = coppia(f)
+    bak = copia.with_suffix(".bak")
+    if cosa == "annulla":
+        if not bak.exists():
+            raise ValueError("non c'è una versione precedente")
+        prima, adesso = bak.read_bytes(), attivo(f).read_bytes()
+        scrivi_file(bak, adesso)
+        scrivi_file(copia, prima)
+        return "Rimessa la versione precedente di %s. Premi ancora per tornare indietro." % copia.name
+    if copia.exists():
+        os.replace(copia, bak)
+    return "Si riparte dall'originale. La copia di prima si recupera con \"Annulla ultima modifica\"."
+
+
+def plc_pagina(f):
+    """Dati della scheda PLC. La tabella salvata accanto allo schema viene ricaricata da sola."""
+    mod, voci, miei = tabella("moduli_plc"), collections.OrderedDict(), {v["designation"] for v in catalogo()}
+    for m in mod:
+        v = voci.setdefault(m["Codice"], dict(c=m["Codice"], d=(m["Marca"] + " " + m["Descrizione"]).strip(), t=[]))
+        v["t"].append(m["Tipo"])
+        v["mio"] = m["Codice"] in miei or any(genera_plc.della_serie(x, m["Codice"]) for x in miei)
+    r = dict(codici=sorted(voci.values(), key=lambda v: not v["mio"]), comuni=dict(DI=REGOLE["plc_comune_ingressi"], DO=REGOLE["plc_comune_uscite"]), moduli=[], errore="", file=file_tabella_io(f).name)
+    if file_tabella_io(f).exists():
+        try:
+            r["moduli"] = plc_leggi(file_tabella_io(f).read_bytes())
+        except (OSError, genera_plc.Errore) as e:
+            r["errore"] = str(e)
+    return r
+
+
+def plc_leggi(dati):
+    if isinstance(dati, bytes):
+        try:
+            dati = dati.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            dati = dati.decode("cp1252", "replace")
+    return genera_plc.moduli(genera_plc.leggi_testo(dati), tabella("moduli_plc"), REGOLE)
+
+
+def plc_testo(M):
+    d = io.StringIO()
+    w = csv.DictWriter(d, genera_plc.COLONNE, delimiter=";", extrasaction="ignore", lineterminator="\r\n")
+    w.writeheader()
+    w.writerows(genera_plc.righe(M))
+    return d.getvalue()
+
+
+def plc(cosa, x, f, c=None):
+    """Richieste della scheda PLC. c: lo schema controllato, serve solo per plc_inserisci."""
+    mod, M = tabella("moduli_plc"), x.get("m") or []
+    if cosa == "plc_leggi":
+        return {"moduli": plc_leggi(x["testo"])}
+    if cosa == "plc_nuovo":
+        usate = {m["sigla"] for m in M}
+        sigla = x.get("sigla") or next("A%d" % n for n in range(1, len(M) + 2) if "A%d" % n not in usate)
+        return {"modulo": genera_plc.nuovo(M, sigla, x["codice"].strip(), mod, REGOLE, x.get("tipi"))}
+    err = genera_plc.verifica(M, mod, REGOLE)
+    if cosa == "plc_controlla":
+        return {"errori": err if M else [], "moduli": None if err else genera_plc.moduli(genera_plc.righe(M), mod, REGOLE)}
+    if err:
+        raise ValueError("\n".join(err))
+    if cosa == "plc_testo":
+        return {"testo": plc_testo(M)}
+    f = coppia(f)[0]
+    t = file_tabella_io(f)
+    if cosa == "plc_inserisci":     # prima lo schema: se non si può, non si scrive nulla
+        pronti = genera_plc.prepara(genera_plc.righe(M), mod, REGOLE)
+        dati, n = c.inserisci_plc(pronti, lambda v: genera_plc.genera(v, not x.get("stabile")))
+        out = scrivi_copia(c, f, dati)
+    if t.exists():
+        t.with_suffix(".bak").write_bytes(t.read_bytes())
+    t.write_bytes(plc_testo(M).encode("utf-8-sig"))
+    if cosa == "plc_salva":
+        return {"messaggio": "Salvata in %s." % t.name}
+    if cosa == "plc_inserisci":
+        d = Controllo(out, c.con_standard)
+        d.esegui()
+        a, b = (collections.Counter(e[0] for e in z.esiti) for z in (c, d))
+        r = ["Aggiornata la copia %s: %d pagine PLC in fondo allo schema (%d moduli)." % (out.name, n["nuove"], n["moduli"])]
+        if n["sostituite"]:
+            r.append("Sostituite %d pagine PLC create in precedenza." % n["sostituite"])
+        r.append("Segnalazioni: errori da %d a %d, da verificare da %d a %d." % (a[ERR], b[ERR], a[ATT], b[ATT]))
+        avvisi = []
+        if n["fermi"]:
+            avvisi.append("Non inseriti, perché già disegnati in pagine fatte a mano, modificate o collegate al resto: %s. Le modifiche alla tabella per questi moduli vanno riportate a mano." % "; ".join(n["fermi"]))
+        if n["usate"]:
+            avvisi.append("Sigla già usata da un altro simbolo: %s." % "; ".join(n["usate"]))
+        return {"messaggio": " ".join(r), "avvisi": avvisi}
+    pronti = genera_plc.prepara(genera_plc.righe(M), mod, REGOLE)
+    P = genera_plc.genera(pronti, not x.get("stabile"))
+    out = f.with_name(f.stem + "_plc.qet")
+    if out.exists():
+        shutil.copyfile(str(out), str(out.with_suffix(".bak")))
+    scrivi_file(out, P.xml().encode("utf-8"))
+    dubbi = sorted({b["c"]["Codice"] for g in pronti.values() for b in g.values() if "VERIF" in b["c"]["Fonte pin"]})
+    return {"messaggio": "Creato %s: %d moduli, %d pagine. Tabella salvata in %s.%s" % (
+        out.name, len(M), len(P.pag), t.name, " Pin da verificare sul manuale: %s." % ", ".join(dubbi) if dubbi else "")}
+
+
+def modifica_parametri(c, f, regole, scrivi):
+    """Scheda Parametri: anteprima, oppure modifiche applicate alla copia di lavoro."""
+    mod, righe, avvisi = blocco.modifiche(c, regole)
+    r = dict(righe=righe[:300], quanti=len(righe), avvisi=avvisi)
+    if not scrivi:
+        return r
+    if not mod:
+        raise ValueError("niente da cambiare con queste scelte")
+    out = scrivi_copia(c, f, c._scrivi(mod))
+    return dict(r, messaggio="Aggiornata la copia %s: %d modifiche." % (out.name, len(righe)))
+
+
 def apri_cartella(d):
     d.mkdir(exist_ok=True)
     if sys.platform == "win32":
@@ -2321,10 +2835,36 @@ def apri_cartella(d):
         subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", str(d)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
+def versione(c):
+    """Impronta dello schema mostrato: una pagina rimasta indietro non può applicare modifiche a uno schema diverso"""
+    return hashlib.sha1(c.dati).hexdigest()[:12]
+
+
+def resta_campi(c, campi):
+    """Campi di distinta compilati e non ancora presenti nello schema"""
+    r = {u: {k: x for k, x in v.items() if c.simboli[u].info.get(k, "").strip() != x} for u, v in campi.items() if u in c.simboli}
+    return {u: v for u, v in r.items() if v}
+
+
+def striscia(f):
+    """Riga in alto: su quale file si sta lavorando e come tornare indietro"""
+    h = html.escape
+    f, copia = coppia(f)
+    bak = copia.with_suffix(".bak").exists()
+    if copia.exists():
+        r = "Stai lavorando sulla copia <b>%s</b>: ogni modifica la aggiorna. L'originale <b>%s</b> resta com'era." % (h(copia.name), h(f.name))
+        if f.stat().st_mtime > copia.stat().st_mtime:
+            r += "<br><span class=attenzione>L'originale è stato salvato dopo la copia: per partire da quello nuovo premi \"Riparti dall'originale\".</span>"
+        r += "<br>Se la copia è aperta in QET: salvala e chiudila prima di modificare qui, poi riaprila."
+    else:
+        r = "Stai guardando l'originale <b>%s</b>. Alla prima modifica nasce la copia <b>%s</b>, poi si aggiorna sempre quella." % (h(f.name), h(copia.name))
+    return "<div class=copia><p>%s</p><p>%s%s</p></div>" % (r, "<button class=m id=cp_ann>Annulla ultima modifica</button> " if bak else "", "<button class=m id=cp_rip>Riparti dall'originale</button>" if copia.exists() else "")
+
+
 def servi(c, f):
     """Pagina locale, visibile solo da questo computer, con i pulsanti per applicare le correzioni."""
     gettone, ultimo = secrets.token_urlsafe(16), [time.time()]
-
+    f, copia = coppia(f)
     file_m = f.with_name(f.stem + "_lavoro.json")
 
     def leggi_mors():
@@ -2337,8 +2877,8 @@ def servi(c, f):
     def dati_mors(c):
         zero = c.morsettiere_iniziali()
         mors, campi = leggi_mors()
-        return dict(punti=c.punti, zero=zero, m=c.morsettiere_iniziali(mors), senza=SENZA_NOME, dist=c.componenti(), dati=dati_pagina(),
-                    campi={u: v for u, v in campi.items() if u in c.simboli})
+        return dict(punti=c.punti, pos=c.posizioni(), zero=zero, m=c.morsettiere_iniziali(mors), senza=SENZA_NOME, dist=c.componenti(), dati=dati_pagina(), plc=plc_pagina(f), testi=dict(par=blocco.PARAMETRI, ora=blocco.attuali(c), colori=list(blocco.COLORI)), v=versione(c),
+                    campi=resta_campi(c, campi))
     stato = {"c": c}
 
     class Pagina_web(http.server.BaseHTTPRequestHandler):
@@ -2362,14 +2902,18 @@ def servi(c, f):
                 return self._invia("Non trovato", "text/plain", 404)
             ultimo[0] = time.time()
             vuole = self.path.endswith("?standard=1")
-            if stato["c"].con_standard != vuole or stato.pop("rifai", False):
+            try:
+                cambiato = stato["c"].file != attivo(f) or attivo(f).read_bytes() != stato["c"].dati
+            except OSError:
+                cambiato = True
+            if cambiato or stato["c"].con_standard != vuole or stato.pop("rifai", False):
                 try:
-                    n = Controllo(f, vuole)
+                    n = Controllo(attivo(f), vuole)
                     n.esegui()
                     stato["c"] = n
                 except (OSError, ET.ParseError, ValueError) as e:
                     return self._invia("Non riesco a rileggere lo schema: %s" % e, "text/plain", 500)
-            self._invia(rapporto(stato["c"], f.stem, gettone, dati_mors(stato["c"])), "text/html")
+            self._invia(rapporto(stato["c"], f.stem, gettone, dati_mors(stato["c"]), striscia(f)), "text/html")
 
         def do_POST(self):
             if not self._ok():
@@ -2378,8 +2922,12 @@ def servi(c, f):
             cosa = self.path.rsplit("/", 1)[1]
             corpo = self.rfile.read(int(self.headers.get("Content-Length") or 0))
             try:
+                if cosa in ("applica", "blocco_prova", "blocco_scrivi", "plc_inserisci") and self.headers.get("X-Versione") != versione(stato["c"]):
+                    raise ValueError("questa pagina non è aggiornata: ricaricala e riprova")
                 if cosa == "vivo":
                     r = {}
+                elif cosa in ("annulla", "riparti"):
+                    r = {"ok": True, "messaggio": ripristina(f, cosa)}
                 elif cosa == "parola":
                     w = json.loads(corpo)["parola"].strip().lower()
                     PERSONALE.mkdir(exist_ok=True)
@@ -2387,7 +2935,10 @@ def servi(c, f):
                         d.write(w + "\n")
                     r = {"ok": True}
                 elif cosa == "applica":
-                    r = {"ok": True, "messaggio": applica(stato["c"], f, json.loads(corpo))}
+                    x = json.loads(corpo)
+                    r = {"ok": True, "messaggio": applica(stato["c"], f, x)}
+                    if x.get("m"):
+                        file_m.write_text(json.dumps({"m": x["m"], "campi": leggi_mors()[1]}, ensure_ascii=False), encoding="utf-8")
                 elif cosa == "stato":
                     file_m.write_text(json.dumps(json.loads(corpo), ensure_ascii=False), encoding="utf-8")
                     r = {"ok": True}
@@ -2407,8 +2958,16 @@ def servi(c, f):
                 elif cosa == "apri_dati":
                     apri_cartella(PERSONALE)
                     r = {"ok": True, "cartella": str(PERSONALE)}
+                elif cosa in ("plc_leggi", "plc_nuovo", "plc_controlla", "plc_testo", "plc_salva", "plc_crea", "plc_inserisci"):
+                    r = dict(plc(cosa, json.loads(corpo), f, stato["c"]), ok=True)
+                elif cosa in ("blocco_prova", "blocco_scrivi"):
+                    r = dict(modifica_parametri(stato["c"], f, json.loads(corpo)["r"], cosa == "blocco_scrivi"), ok=True)
                 elif cosa == "disegno":
-                    r = {"ok": True, "svg": stato["c"].svg_morsettiera(json.loads(corpo)["m"])}
+                    m = json.loads(corpo)["m"]
+                    stato["c"].punti = stato["c"].punti_morsettiera([m])
+                    r = {"ok": True, "svg": stato["c"].svg_morsettiera(m)}
+                elif cosa == "punti":
+                    r = {"ok": True, "punti": stato["c"].punti_morsettiera(json.loads(corpo)["m"])}
                 else:
                     r = {"ok": False, "errore": "richiesta sconosciuta"}
             except Exception as e:
@@ -2429,32 +2988,27 @@ def servi(c, f):
 
 
 def applica(c, f, richiesta):
-    if f.read_bytes() != c.dati:
-        raise ValueError("lo schema è cambiato dopo il controllo: chiudi e rilancia il programma")
     scelte = {int(k): v for k, v in richiesta.get("scelte", {}).items() if v.strip()}
     mors = richiesta.get("m") or []
-    if mors and not hasattr(c, "punti"):
-        c.morsettiere_iniziali()
+    if mors:
+        c.punti = c.punti_morsettiera(mors)
     spostati = {u: m["nome"] for m in mors for b in m["blocchi"] for l in b for u in l["p"]
                 if u in c.punti and c.punti[u]["m"] != m["nome"] and m["nome"] != SENZA_NOME}
     dati, pagine = c.correggi(scelte, spostati, richiesta.get("campi")), 0
     lista = [m for m in mors if m["nome"] in richiesta.get("disegna", [])]
     if lista:
         dati, pagine = c.aggiungi_pagine(dati, lista)
-    if dati == c.dati:
-        raise ValueError("nessuna modifica scelta")
-    k, out = 1, f.with_name(f.stem + "_corretto.qet")
-    while out.exists():
-        k += 1
-        out = f.with_name("%s_corretto_%d.qet" % (f.stem, k))
-    out.write_bytes(dati)
-    if mors:
-        out.with_name(out.stem + "_lavoro.json").write_text(json.dumps({"m": mors}, ensure_ascii=False), encoding="utf-8")
+    out = scrivi_copia(c, f, dati)
     d = Controllo(out, c.con_standard)
     d.esegui()
     n, v = (collections.Counter(e[0] for e in z.esiti) for z in (d, c))
-    return "Scritta la copia %s: %d correzioni, %d fili spostati, %d campi di distinta, %d pagine di morsettiera aggiunte. Segnalazioni: errori da %d a %d, da verificare da %d a %d." % (
-        out.name, len(scelte), len(spostati), sum(len(v) for v in (richiesta.get("campi") or {}).values()), pagine, v[ERR], n[ERR], v[ATT], n[ATT])
+    fatto = [(len(scelte), "correzione", "correzioni"), (len(spostati), "filo spostato", "fili spostati"),
+             (sum(len(v) for v in (richiesta.get("campi") or {}).values()), "campo di distinta", "campi di distinta"),
+             (pagine, "pagina di morsettiera inserita in fondo allo schema", "pagine di morsettiera inserite in fondo allo schema")]
+    r = "Aggiornata la copia %s: %s." % (out.name, ", ".join("%d %s" % (k, a if k == 1 else b) for k, a, b in fatto if k) or "tolte le pagine di prima")
+    if lista:
+        r += " Le trovi qui: %s." % ", ".join("pag. %s" % p.folio for p in d.pagine[-pagine:])
+    return r + " Segnalazioni: errori da %d a %d, da verificare da %d a %d." % (v[ERR], n[ERR], v[ATT], n[ATT])
 
 
 def scegli():
@@ -2511,12 +3065,16 @@ def main():
         sys.exit("Nessuno schema scelto.\n" + __doc__)
     f = Path(f)
     print("Controllo %s..." % f.name, flush=True)
+    solo_rapporto = "--stampa" in sys.argv or "--rapporto" in sys.argv
+    if not solo_rapporto:
+        f = attivo(f)
+        print("Lavoro su %s" % f.name, flush=True)
     try:
         c = Controllo(f, "--standard" in sys.argv)
     except (OSError, ET.ParseError, ValueError) as e:
         errore("Non riesco a leggere %s: %s" % (f, e))
     c.esegui()
-    out = f.with_name(f.stem + "_controllo.html")
+    out = f.with_name(coppia(f)[0].stem + "_controllo.html")
     out.write_text(rapporto(c, f.stem), encoding="utf-8")
     n = collections.Counter(e[0] for e in c.esiti)
     print("Errori: %d   Da verificare: %d   Informazioni: %d" % (n[ERR], n[ATT], n[INFO]))
