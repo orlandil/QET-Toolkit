@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Copyright (C) 2026 gli autori di ControllaQET. SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 gli autori di QET Toolkit. SPDX-License-Identifier: GPL-2.0-or-later
 """Genera pagine PLC per QElectroTech da una tabella I/O.
 uso: python3 genera_plc.py tabella.csv uscita.qet [--stabile]
   normale   : per QET 0.200 (tabella e collegamenti PLC nativi)

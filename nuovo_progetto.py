@@ -6,7 +6,7 @@
 
 Crea un file .qet (formato QElectroTech 0.100) con la pagina 1 = copertina.
 Potenza installata e corrente nominale si possono lasciare vuote: le propone
-ControllaQET quando controlli lo schema finito, dai carichi che legge.
+QET Toolkit quando controlli lo schema finito, dai carichi che legge.
 I valori di partenza del modulo stanno in dati/copertina.csv (e personale/copertina.csv).
 Non sovrascrive mai un file che esiste già. Solo libreria standard, Python 3.8 o più.
 Programma scritto con Claude (Anthropic).
@@ -66,7 +66,7 @@ CAMPI = [
 ]
 NOMI = {k: (i, e) for k, i, e in CAMPI}
 LUNGHI = {"impianto", "ausiliari"}          # nel modulo: area di testo su più righe
-CALCOLATI = {"potenza", "corrente"}         # vuoti: li propone ControllaQET
+CALCOLATI = {"potenza", "corrente"}         # vuoti: li propone QET Toolkit
 
 # disposizione della copertina: sezioni con intestazione e righe da tre colonne
 SEZIONI = [
@@ -158,8 +158,8 @@ def copertina(d, pagina=PAGINA):
     linea(L, T - 10, L, y, 2)
     linea(L + W, T - 10, L + W, y, 2)
     if y + 30 <= pagina[1] + 25 - 25:
-        testo(L, y + 10, "Copertina creata con nuovo_progetto.py (ControllaQET). Potenza installata e corrente nominale: "
-              "se vuote le propone ControllaQET dai carichi dello schema.", 6)
+        testo(L, y + 10, "Copertina creata con nuovo_progetto.py (QET Toolkit). Potenza installata e corrente nominale: "
+              "se vuote le propone QET Toolkit dai carichi dello schema.", 6)
     return linee, testi
 
 
@@ -239,7 +239,7 @@ button{font:inherit;padding:10px 18px;border-radius:6px;border:1px solid var(--i
 def modulo(v, cartella, gettone):
     def campo(k):
         it, en = NOMI[k]
-        nota = " (vuoto: la calcola ControllaQET)" if k in CALCOLATI else ""
+        nota = " (vuoto: la calcola QET Toolkit)" if k in CALCOLATI else ""
         val = html.escape(v.get(k, ""), quote=True)
         box = ("<textarea id=%s name=%s>%s</textarea>" % (k, k, val) if k in LUNGHI
                else "<input id=%s name=%s value=\"%s\">" % (k, k, val))

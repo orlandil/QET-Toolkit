@@ -1,8 +1,13 @@
-# ControllaQET
+<img src="immagini/icona.svg" width="96" alt="">
 
-Controlla e corregge schemi [QElectroTech](https://qelectrotech.org) (`.qet`). Funziona su Linux e Windows, in locale, senza connessione. Serve solo Python 3.8 o successivo.
+# QET Toolkit
 
-*Checks and fixes QElectroTech projects locally: labels, cross references, wires, terminal strips, PLC addresses, protections, spelling, BOM data. It also builds PLC pages from an I/O table. The interface is in Italian for now.*
+*Tools for QElectroTech. Unofficial project, not affiliated with the QElectroTech team.*  
+Strumenti per QElectroTech. Progetto non ufficiale. Prima si chiamava ControllaQET.
+
+Strumenti per gli schemi [QElectroTech](https://qelectrotech.org) (`.qet`): pagine PLC, morsettiere, parametri anche con Excel, distinta, motori e carichi, controllo e correzione. Funziona su Linux e Windows, in locale, senza connessione. Serve solo Python 3.8 o successivo.
+
+*Local tools for QElectroTech projects: PLC pages from an I/O table, terminal strips, bulk editing (also through Excel), BOM data, motors and loads, checks and fixes. The interface is in Italian for now.*
 
 > **In sviluppo.** I controlli sono indicativi e non sostituiscono il progettista, i manuali e le norme. Progetto indipendente, non fa parte di QElectroTech.
 

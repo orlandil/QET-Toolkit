@@ -1,11 +1,11 @@
-CONTROLLA SCHEMA QET
+QET TOOLKIT
 
 Tieni insieme tutti i file di questa cartella.
 
 LINUX
   Una volta sola, dal terminale aperto in questa cartella:
       python3 controlla_qet.py --installa
-  Poi cerca "Controlla schema QET" tra le applicazioni.
+  Poi cerca "QET Toolkit" tra le applicazioni.
   Oppure, senza installare:  python3 controlla_qet.py
 
 WINDOWS
@@ -15,7 +15,7 @@ WINDOWS
 COME FUNZIONA
   1. Scegli lo schema (salvato in QET).
   2. Nel browser si apre la pagina con correzioni e segnalazioni.
-  3. Spunta le correzioni giuste e premi "Applica".
+  3. Nella scheda Controllo spunta le correzioni giuste e premi "Applica".
   4. Apri in QET la copia "<nome>_controllo.qet" e controllala.
   La copia e' una sola: ogni modifica la aggiorna. In alto nella pagina ci sono
   "Annulla ultima modifica" e "Riparti dall'originale". Se la copia e' aperta in
@@ -81,7 +81,7 @@ PARAMETRI
   numero), dati dei componenti, cartiglio, testi (grandezza, carattere,
   posizione), su tutto lo schema o solo su una parte. Prima mostra l'elenco.
   Per cambiare ogni elemento per conto suo: "Esporta in Excel", modifica le
-  colonne con il titolo blu, salva, "Leggi le modifiche", "Applica".
+  colonne con il titolo blu, salva, "Importa da Excel", "Applica".
 
 PAGINE PLC DA TABELLA
   Si fa dalla scheda PLC della pagina: "Inserisci nello schema" le mette in

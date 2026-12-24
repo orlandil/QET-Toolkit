@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# Copyright (C) 2026 gli autori di ControllaQET. SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 gli autori di QET Toolkit. SPDX-License-Identifier: GPL-2.0-or-later
 """Archivio materiali (personale/catalogo.csv): pagina locale per cercare, modificare, aggiungere e togliere articoli.
 
 Uso:   python3 catalogo.py
 
 Si apre una pagina nel browser, visibile solo da questo computer (127.0.0.1).
 Prima di ogni salvataggio la versione precedente viene copiata in personale/backup_catalogo/.
-Il file resta un CSV (separatore ;) che si apre anche con LibreOffice o Excel: ControllaQET legge lo stesso file.
+Il file resta un CSV (separatore ;) che si apre anche con LibreOffice o Excel: QET Toolkit legge lo stesso file.
 Serve solo Python 3.8 o successivo, nessuna libreria da installare. Scritto con l'aiuto di Claude (Anthropic).
 """
 import csv
@@ -47,7 +47,7 @@ def leggi():
 
 
 def scrivi(col, righe, data_letta):
-    """Salva il catalogo. Rifiuta se il file è stato cambiato da altri (Excel, ControllaQET) dopo la lettura."""
+    """Salva il catalogo. Rifiuta se il file è stato cambiato da altri (Excel, QET Toolkit) dopo la lettura."""
     if not col or not all(isinstance(c, str) and c.strip() for c in col):
         raise ValueError("colonne non valide")
     ora = str(FILE.stat().st_mtime_ns) if FILE.exists() else None

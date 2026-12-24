@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# Copyright (C) 2026 gli autori di ControllaQET. SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 gli autori di QET Toolkit. SPDX-License-Identifier: GPL-2.0-or-later
 """Controllo e correzione di uno schema QElectroTech (.qet). Linux e Windows.
 
 Uso:   python3 controlla_qet.py schema.qet
@@ -12,6 +12,7 @@ copia "<nome>_controllo.qet", sempre la stessa. Accanto allo schema viene scritt
 Serve solo Python 3.8 o successivo, nessuna libreria da installare.
 La cartella dati e il file dizionario_it_en.txt.gz devono stare nella stessa cartella di questo programma.
 """
+import base64
 import bisect
 import collections
 import copy
@@ -84,6 +85,7 @@ CATEGORIA_PLC = re.compile(r"plc(_\d+)?$")
 FORMATO_PAGINA = {"title", "order", "folio", "cols", "colsize", "rows", "rowsize", "displaycols", "displayrows", "height", "version"}
 TAG_XML = re.compile(rb"<[^\s/>]+(?:\s+[^\s=]+\s*=\s*(?:\"[^\"]*\"|'[^']*'))*\s*(/?)>")
 RIMANDI = ("next_report", "previous_report")
+NOME = "QET Toolkit"
 ERR, ATT, INFO = "errore", "attenzione", "info"
 
 
@@ -2417,14 +2419,21 @@ body.app{max-width:1280px}.man{flex-wrap:wrap;align-content:center}
 #dis{overflow-x:auto;margin:12px 0}#dis svg{border:1px solid var(--b);display:block;margin-bottom:12px}
 @media print{.schede,.nomi,.att,.op,#vc,#vd{display:none!important}.pt{border:0}.bl{break-inside:avoid;grid-template-columns:36px 1fr 0}}"""
 
+# Ogni scheda ha la stessa forma: descrizione, azioni principali (.azioni), messaggi, scelta della sezione (.nomi), contenuto
+CSS += """
+.azioni{position:sticky;top:0;z-index:6;background:var(--f);margin:0;padding:10px 0}
+.nomi{align-items:center;border-top:1px solid var(--b);padding-top:12px;margin:8px 0 12px}.nomi::before{content:attr(aria-label)":";color:var(--s);font-size:.9rem;margin-right:4px}
+.nomi button.m{border-color:transparent;border-radius:999px;padding:6px 13px;font-size:.9rem;background:color-mix(in srgb,var(--s) 13%,transparent)}
+.nomi button.m[aria-pressed=true]{border-color:var(--i);background:color-mix(in srgb,var(--i) 14%,transparent)}
+.barra:has(#msg:empty){display:none}"""
+
 HTML_MORS = """<div id=vm hidden>
-<p>Da qui ordini i morsetti e metti nello schema la pagina con il disegno della morsettiera.</p>
-<h2>1. Scegli la morsettiera</h2>
+<p>Metti in ordine i morsetti, poi inserisci il disegno in fondo alla copia dello schema. Se l'avevi già inserito da qui viene sostituito; le morsettiere disegnate a mano restano.</p>
+<div class="att azioni"><button class=p id=mi1>Inserisci</button><button class=p id=mit>Inserisci tutte le morsettiere</button><button id=mis hidden>Applica solo i fili spostati</button><button id=ved aria-expanded=false>Vedi disegno</button></div>
 <div class=nomi id=nomi role=group aria-label="Morsettiere"></div><p id=rie></p><p id=mpo></p>
-<h2>2. Metti in ordine i morsetti</h2>
 <div class=att><label>Tieni sopra la posizione <select id=sop></select></label><button class=m id=sopt>Usa per tutte le morsettiere</button></div>
 <div class=att><label>Ordina <select id=ord><option value="">scegli...</option><option value=n>per numero di filo</option><option value=p>per pagina dello schema</option><option value=u>per posizione e utenza</option></select></label>
-<label>Tipo di morsetti <select id=dop><option value="">scegli...</option><option value=1>tutti singoli</option><option value=2>tutti doppi (due piani)</option></select></label><button class=m id=ann>Annulla</button><button class=m id=ved aria-expanded=false>Vedi disegno</button><label><input type=checkbox id=rif> Riferimento di pagina</label></div>
+<label>Tipo di morsetti <select id=dop><option value="">scegli...</option><option value=1>tutti singoli</option><option value=2>tutti doppi (due piani)</option></select></label><button class=m id=ann>Annulla</button><label><input type=checkbox id=rif> Riferimento di pagina</label></div>
 <details><summary>Come si sposta a mano, scorte, stampa</summary>
 <p>Ogni riga è un morsetto. Trascina la riga per cambiarle posto. Il pulsante 1/2 a destra lo fa singolo o doppio.</p>
 <p>Le etichette (es. 20-D2) sono i punti dello schema collegati a quel morsetto. Trascinane una su un'altra riga, o sul nome di un'altra morsettiera, per spostare il filo. Senza trascinare: clicca l'etichetta e poi "Metti qui".</p>
@@ -2433,13 +2442,12 @@ HTML_MORS = """<div id=vm hidden>
 <details><summary>Come decide cosa va sopra e cosa sotto</summary><p>Ogni componente ha in QET il campo Posizione. I componenti nella posizione scelta in "Tieni sopra" stanno sopra, quelli in un'altra posizione stanno sotto. Con "automatica" il programma decide così:</p>
 <ul><li>se anche la morsettiera ha una posizione, è quadro quello che ha la stessa posizione e campo tutto il resto;</li><li>se la morsettiera non ce l'ha, sono quadro solo le posizioni scritte in Dati, Impostazioni, voce <b>posizioni_quadro</b>: adesso c'è scritto <b>__QUADRO__</b>;</li><li>i motori senza posizione sono campo; gli altri componenti senza posizione non contano.</li></ul>
 <p>In posizioni_quadro si scrive la posizione senza il +. Vale solo quella esatta: Q1 non comprende Q1.P1. Più posizioni si separano con uno spazio; con l'asterisco, Q* vale per tutte quelle che iniziano per Q.</p></details>
-<h2>3. Inserisci nello schema</h2>
-<p>La pagina va in fondo alla copia dello schema. Se la morsettiera l'avevi già inserita da qui, viene sostituita; quelle disegnate a mano restano.</p>
-<div class=att><button class=p id=mi1>Inserisci</button><button class=m id=mit>Inserisci tutte le morsettiere</button><button class=m id=mis hidden>Applica solo i fili spostati</button></div></div>"""
+</div>"""
 
 HTML_DIST = """<div id=vd hidden>
-<p>QET crea già la tabella della distinta (menu Progetto, "Aggiungi una nomenclatura"), ma mostra solo i dati compilati nei simboli. Qui li controlli e li compili; con "Applica" finiscono nella copia.</p>
-<div class=att><label><input type=checkbox id=sm> Solo quelli senza codice</label><label>Cerca <input type=text id=ce style="width:12rem"></label><button class=m id=c1>Scarica elenco CSV</button><button class=m id=c2>Scarica distinta raggruppata CSV</button></div>
+<p>Compila i dati dei componenti, poi premi "Applica": finiscono nella copia dello schema. In QET la tabella si crea dal menu Progetto, "Aggiungi una nomenclatura".</p>
+<div class="att azioni" data-ap><button id=c1>Scarica elenco CSV</button><button id=c2>Scarica distinta raggruppata CSV</button></div>
+<div class=att><label>Cerca <input type=text id=ce style="width:12rem"></label><label><input type=checkbox id=sm> Solo quelli senza codice</label></div>
 <p id=rd></p><div class=due><aside><h2>Catalogo</h2><p id=cn></p><input type=text id=cq placeholder="Cerca codice, marca, descrizione" aria-label="Cerca nel catalogo"><div id=cv></div>
 <p><button class=m id=ca>Aggiungi al catalogo i codici compilati</button></p></aside><div class=largo><table id=tdi></table></div></div></div>"""
 
@@ -2448,9 +2456,10 @@ CSS += """
 
 HTML_DATI = """<div id=vg hidden>
 <p>Tabelle e regole usate dal programma. Le modifiche finiscono nella cartella <b>personale</b> e valgono per tutti gli schemi; i valori di partenza nella cartella <b>dati</b> non cambiano.</p>
-<div class=nomi id=gn role=group aria-label="Tabelle"></div>
-<div class=att><button class=m id=gs>Salva</button><button class=m id=gp>+ Riga</button><button class=m id=gr>Torna ai valori di partenza</button><button class=m id=ga>Apri la cartella</button><label>Cerca <input type=text id=gc style="width:12rem"></label></div>
-<p id=gm role=status></p><div class=largo><table id=gt></table></div></div>"""
+<div class="att azioni"><button class=p id=gs>Salva</button><button class=p id=gp>+ Riga</button><button id=gr>Torna ai valori di partenza</button><button id=ga>Apri la cartella</button></div>
+<p id=gm role=status></p><div class=nomi id=gn role=group aria-label="Tabelle"></div>
+<div class=att><label>Cerca <input type=text id=gc style="width:12rem"></label></div>
+<div class=largo><table id=gt></table></div></div>"""
 
 CSS += """
 .plc td{padding:3px 6px 3px 0;vertical-align:middle}.plc td:first-child{white-space:nowrap;font-variant-numeric:tabular-nums;font-weight:600}.plc tr.ris td:first-child{font-weight:400;color:var(--s)}
@@ -2458,11 +2467,12 @@ CSS += """
 @media print{#vp{display:none!important}}"""
 
 HTML_PLC = """<div id=vp hidden>
-<p>Compila gli ingressi e le uscite, poi inserisci le pagine nella copia dello schema, oppure creale in un file .qet a parte. I canali lasciati vuoti diventano RISERVA. Puoi incollare più righe copiate da Excel.</p>
+<p>Aggiungi i moduli e compila ingressi e uscite, qui o in Excel; poi inserisci le pagine nella copia dello schema. I canali lasciati vuoti diventano RISERVA.</p>
+<div class="att azioni"><button class=p id=pl_xe>Esporta in Excel</button><button class=p id=pl_xl>Importa da Excel</button><button class=p id=pl_ins>Inserisci nello schema</button><button id=pl_crea>Crea file a parte</button><label>Per <select id=pl_v><option value=1>QET 0.100 (stabile)</option><option value="">QET 0.200 o successivo</option></select></label></div>
+<p id=pl_m role=status></p><ul id=pl_e class=errore></ul><details id=pl_x hidden><summary>Elenco delle modifiche importate</summary><div class=largo><table id=pl_xt></table></div></details>
 <div class=att><label>Codice <input type=text id=pl_cod list=pl_lista style="width:15rem" placeholder="es. NX-ID5442"></label><datalist id=pl_lista></datalist><button class=m id=pl_agg>+ Aggiungi modulo</button>
-<button class=m id=pl_xe>Esporta in Excel</button><button class=m id=pl_xl>Leggi da Excel</button><button class=m id=pl_apri>Apri tabella CSV</button><input type=file id=pl_file accept=".csv,.txt,.tsv" hidden><button class=m id=pl_scar>Scarica CSV</button><button class=m id=pl_salva>Salva tabella</button></div>
-<div class=nomi id=pl_nomi role=group aria-label="Moduli PLC"></div><p id=pl_m role=status></p><ul id=pl_e class=errore></ul><details id=pl_x hidden><summary>Elenco delle modifiche lette</summary><div class=largo><table id=pl_xt></table></div></details><div id=pl_t></div>
-<div class=att><label>Per <select id=pl_v><option value=1>QET 0.100 (stabile)</option><option value="">QET 0.200 o successivo</option></select></label><button class=p id=pl_ins>Inserisci nello schema</button><button class=m id=pl_crea>Crea file a parte</button></div></div>"""
+<button class=m id=pl_salva>Salva tabella</button><button class=m id=pl_apri>Apri tabella CSV</button><input type=file id=pl_file accept=".csv,.txt,.tsv" hidden><button class=m id=pl_scar>Scarica CSV</button></div>
+<div class=nomi id=pl_nomi role=group aria-label="Moduli PLC"></div><div id=pl_t></div></div>"""
 
 JS_PLC = r"""
 (()=>{let S=D.plc.moduli,i=0,mod=false,xb=null,tc,giro=0;const K=D.plc.codici,CO=D.plc.comuni,CA=[['des','Descrizione'],['campo','Apparecchio'],['mors','Morsettiera'],['com','Comune']],
@@ -2503,9 +2513,9 @@ el('pl_ins').onclick=async()=>{const b=el('pl_ins');b.disabled=true;dico('Aggior
 el('pl_scar').onclick=async()=>{const r=await manda('plc_testo');if(r.ok)scarica('\ufeff'+r.testo,'tabella_io.csv','text/csv')};
 el('pl_xe').onclick=async()=>{clearTimeout(tc);giro++;el('pl_x').hidden=true;let r=await chiedi('plc_excel',{m:S,base:xb});if(r.chiedi){if(!confirm(r.chiedi))return;r=await chiedi('plc_excel',{m:S,base:xb,forza:true})}
  if(r.ok){mod=false;xb=null;dico(r.messaggio)}else dico('Tabella non esportata.',r.errore.split('\n'))};
-el('pl_xl').onclick=async()=>{clearTimeout(tc);giro++;el('pl_x').hidden=true;dico('Leggo...');const r=await chiedi('plc_excel_leggi',{m:S,base:xb});if(!r.ok)return dico('Non ho cambiato nulla. Correggi questi punti nella tabella e rileggila:',r.errore.split('\n'));
+el('pl_xl').onclick=async()=>{clearTimeout(tc);giro++;el('pl_x').hidden=true;dico('Leggo...');const r=await chiedi('plc_excel_leggi',{m:S,base:xb});if(!r.ok)return dico('Non ho cambiato nulla. Correggi questi punti nella tabella e importala di nuovo:',r.errore.split('\n'));
  xb=r.base;S=r.moduli;mostra();if(r.quanti){mod=true;el('pl_x').hidden=false;el('pl_xt').innerHTML='<tr><th>Canale<th>Cosa cambia</tr>'+r.righe.map(x=>`<tr><td>${esc(x.dove)}<td>${esc(x.cosa)}</tr>`).join('')}
- dico((r.quanti?`Modifiche lette: ${r.quanti}. Sono già nei canali qui sotto: ora premi "Inserisci nello schema" oppure "Salva tabella".`:'Nessuna modifica trovata: hai salvato la tabella in Excel?')+` (${r.file}, salvata alle ${r.ora})`,r.avvisi)};
+ dico((r.quanti?`Modifiche importate: ${r.quanti}. Sono già nei canali qui sotto: ora premi "Inserisci nello schema" oppure "Salva tabella".`:'Nessuna modifica trovata: hai salvato la tabella in Excel?')+` (${r.file}, salvata alle ${r.ora})`,r.avvisi)};
 addEventListener('beforeunload',e=>{if(mod)e.preventDefault()});mostra();if(D.plc.errore)dico('Tabella non caricata: '+D.plc.file,D.plc.errore.split('\n'))})();
 """
 
@@ -2515,18 +2525,13 @@ CSS += """
 @media print{#vb{display:none!important}}"""
 
 HTML_BLOCCO = """<div id=vb hidden>
-<h2>Uno per uno, con Excel</h2>
-<p>Una tabella con una riga per ogni componente, filo, pagina e testo: ogni cella si cambia per conto suo.</p>
-<ol><li><button class=p id=x_esp>Esporta in Excel</button> La tabella si apre da sola. Si scrive solo nelle colonne con il titolo blu; quelle grigie, ID compreso, sono in sola lettura. Puoi filtrare e ordinare le righe come vuoi, con le freccette nei titoli o con "Espandi selezione".</li>
-<li>Cambia quello che vuoi e salva, lasciando il formato .xlsx. Una cella svuotata cancella il valore.</li>
-<li><button class=m id=x_leg>Leggi le modifiche</button> Qui sotto compare l'elenco di cosa cambia.</li>
-<li><button class=m id=x_ok disabled>Applica allo schema</button></li></ol>
-<p id=x_m role=status></p><ul id=x_e class=attenzione></ul><div class=largo><table id=x_t></table></div>
+<p>Cambia i parametri dello schema: uno per uno in Excel, oppure lo stesso valore su molti elementi qui sotto. In Excel si scrive nelle colonne con il titolo blu.</p>
+<div class="att azioni"><button class=p id=x_esp>Esporta in Excel</button><button class=p id=x_leg>Importa da Excel</button></div>
+<div class=att><p id=x_m role=status></p><button class=p id=x_ok hidden>Applica allo schema</button></div><ul id=x_e class=attenzione></ul><div class=largo><table id=x_t></table></div>
 <h2>Lo stesso valore su molti elementi</h2>
 <p>Una riga = una modifica. Simboli, morsetti e percorso dei fili restano dove sono.</p>
-<div id=bt></div>
-<p><button class=m id=b_piu>+ Altra modifica</button></p>
-<div class=att><button class=p id=b_ok disabled>Applica</button><p id=b_m role=status></p></div><ul id=b_e class=attenzione></ul>
+<div class=att><button class=p id=b_ok disabled>Applica</button><button id=b_piu>+ Altra modifica</button></div><p id=b_m role=status></p>
+<div id=bt></div><ul id=b_e class=attenzione></ul>
 <div class=largo><table id=b_t></table></div>
 <details><summary>Cosa non si può cambiare da qui</summary><p>I numeri di pagina e linea che QET scrive da solo sotto contatti e bobine: hanno una grandezza fissa dentro QET. Le scritte che fanno parte del disegno del simbolo (es. 1/L1 su certi contatti): si cambiano nell'editor dei simboli. Il programma non controlla se i testi ingranditi si toccano tra loro: guarda la copia in QET.</p></details></div>"""
 
@@ -2556,10 +2561,10 @@ el('b_piu').onclick=riga;
 // tabella Excel
 let letto='';const xd=(t,e)=>{el('x_m').textContent=t||'';el('x_e').innerHTML=(e||[]).map(x=>'<li>'+esc(x)).join('')},xt=v=>{el('x_t').innerHTML=v&&v.length?'<tr><th>Dove<th>Foglio<th>Elemento<th>Cosa cambia</tr>'+v.map(x=>`<tr><td>${esc(x.dove)}<td>${esc(x.nome)}<td>${esc(x.testo)}<td>${esc(x.cosa)}</tr>`).join(''):''};
 const xc=async(p,d)=>{try{return await invia(p,d)}catch(e){return{ok:false,errore:'Il programma non risponde: riavvialo.'}}};
-el('x_esp').onclick=async()=>{el('x_ok').disabled=true;xt();let r=await xc('excel_esporta',{});if(r.chiedi){if(!confirm(r.chiedi))return;r=await xc('excel_esporta',{forza:true})}xd(r.ok?r.messaggio:'',r.ok?[]:[r.errore])};
-el('x_leg').onclick=async()=>{el('x_ok').disabled=true;xd('Leggo...');const r=await xc('excel_leggi',{});if(!r.ok){xt();return xd('Niente da applicare finché non correggi questi punti nella tabella:',r.errore.split('\n'))}
- letto=r.letto;xt(r.righe);el('x_ok').disabled=!r.quanti;xd((r.quanti?`Modifiche: ${r.quanti}.`+(r.quanti>r.righe.length?` Qui sotto le prime ${r.righe.length}.`:''):'Nessuna modifica trovata: hai salvato la tabella?')+` (${r.file}, salvata alle ${r.ora})`,r.avvisi)};
-el('x_ok').onclick=async()=>{el('x_ok').disabled=true;xd('Aggiorno la copia...');const r=await xc('excel_scrivi',{letto});if(r.ok)rifatto({messaggio:r.messaggio});else xd('Non ho scritto nulla.',r.errore.split('\n'))};
+el('x_esp').onclick=async()=>{el('x_ok').hidden=true;xt();let r=await xc('excel_esporta',{});if(r.chiedi){if(!confirm(r.chiedi))return;r=await xc('excel_esporta',{forza:true})}xd(r.ok?r.messaggio:'',r.ok?[]:[r.errore])};
+el('x_leg').onclick=async()=>{el('x_ok').hidden=true;xd('Leggo...');const r=await xc('excel_leggi',{});if(!r.ok){xt();return xd('Niente da applicare finché non correggi questi punti nella tabella:',r.errore.split('\n'))}
+ letto=r.letto;xt(r.righe);el('x_ok').hidden=!r.quanti;xd((r.quanti?`Modifiche: ${r.quanti}.`+(r.quanti>r.righe.length?` Qui sotto le prime ${r.righe.length}.`:''):'Nessuna modifica trovata: hai salvato la tabella?')+` (${r.file}, salvata alle ${r.ora})`,r.avvisi)};
+el('x_ok').onclick=async()=>{el('x_ok').hidden=true;xd('Aggiorno la copia...');const r=await xc('excel_scrivi',{letto});if(r.ok)rifatto({messaggio:r.messaggio});else xd('Non ho scritto nulla.',r.errore.split('\n'))};
 el('b_ok').onclick=async()=>{clearTimeout(tc);giro++;const b=el('b_ok');b.disabled=true;dico('Aggiorno la copia...');const r=await chiedi('blocco_scrivi');if(r.ok)rifatto(r);else{dico('Non ho scritto nulla.',[r.errore]);b.disabled=false}};
 B.insertAdjacentHTML('afterend','<datalist id=b_col>'+D.testi.colori.map(x=>`<option value=${x}>`).join('')+'</datalist>');riga()})();
 """
@@ -2692,12 +2697,22 @@ el('c2').onclick=()=>{const G=new Map();for(const c of DI){const k=val(c,'design
  const R=[["Numero dell'articolo",'Descrizione testuale','Costruttore','Fornitore','Quantità','Etichette']];for(const {c,q:n,s} of G.values())R.push([val(c,'designation'),val(c,'description')||c.nome+(c.testo?' - '+c.testo:''),val(c,'manufacturer'),val(c,'supplier'),n,s.sort(cmp).join(', ')]);
  for(const [t,f] of [['Morsetto singolo',b=>b.length<2],['Morsetto doppio',b=>b.length>1&&!b[1].d],['Morsetto doppio con diodo',b=>b.length>1&&b[1].d]]){const x=M.filter(m=>m.nome!==D.senza).map(m=>[m.nome,m.blocchi.filter(f).length]).filter(z=>z[1]);if(x.length)R.push(['',t,'','',x.reduce((a,z)=>a+z[1],0),x.map(z=>z[0]+' ('+z[1]+')').join(', ')])}
  scarica(csv(R),'Distinta materiali.csv','text/csv')};
-const viste={tc:'vc',tm:'vm',tp:'vp',tb:'vb',td:'vd',tl:'vl',tg:'vg'},nomi_v={tc:'',tl:'carichi',tm:'morsettiere',tp:'plc',tb:'parametri',td:'distinta',tg:'dati'};
-q('.schede button').forEach(b=>b.onclick=()=>{for(const k in viste)el(viste[k]).hidden=k!==b.id;q('.schede button').forEach(x=>x.setAttribute('aria-selected',x===b));history.replaceState(null,'',location.pathname+location.search+(nomi_v[b.id]?'#'+nomi_v[b.id]:''));el('ap').hidden=!['tc','td'].includes(b.id)});
-for(const k in nomi_v)if(nomi_v[k]&&location.hash==='#'+nomi_v[k])el(k).click();
+const viste={tc:'vc',tm:'vm',tp:'vp',tb:'vb',td:'vd',tl:'vl',tg:'vg'},nomi_v={tc:'controllo',tl:'carichi',tm:'morsettiere',tp:'plc',tb:'parametri',td:'distinta',tg:'dati'};
+q('.schede button').forEach(b=>b.onclick=()=>{for(const k in viste)el(viste[k]).hidden=k!==b.id;q('.schede button').forEach(x=>x.setAttribute('aria-selected',x===b));history.replaceState(null,'',location.pathname+location.search+'#'+nomi_v[b.id]);const z=q('[data-ap]',el(viste[b.id]))[0];if(z)z.prepend(el('ap'))});
+el(Object.keys(nomi_v).find(k=>location.hash==='#'+nomi_v[k])||q('.schede button')[0].id).click();
 tabella();cerca();
 disegna();conta();
 """
+
+
+CSS += """
+.marchio{display:flex;align-items:center;gap:10px;font-size:1.05rem;font-weight:600;margin:0 0 8px;color:inherit}.marchio img{width:36px;height:36px}.marchio+h1{margin-top:0}"""
+
+
+def icona():
+    """Icona del programma come indirizzo da mettere dentro la pagina ("" se il file manca)"""
+    f = QUI / "immagini/icona.svg"
+    return "data:image/svg+xml;base64," + base64.b64encode(f.read_bytes()).decode() if f.exists() else ""
 
 
 def html_carichi(c):
@@ -2739,17 +2754,19 @@ CSS += """
 def rapporto(c, nome, gettone=None, mors=None, copia=""):
     h, conta = html.escape, collections.Counter(e[0] for e in c.esiti)
     o = ["<!DOCTYPE html><html lang=it><meta charset=utf-8><meta name=viewport content='width=device-width'>",
-         "<title>Controllo %s</title><style>%s</style><h1>Controllo di %s</h1>" % (h(nome), CSS, h(nome)),
+         "<title>%s - %s</title>%s<style>%s</style><p class=marchio>%s%s</p><h1>%s</h1>" % (h(nome), NOME, "<link rel=icon href='%s'>" % icona() if icona() else "", CSS, "<img src='%s' alt=''>" % icona() if icona() else "", NOME, h(nome)),
          "<p>%d pagine, %d simboli, %d fili controllati. Le posizioni sono pagina-riga-colonna, come nei rimandi di QET.</p>" % (len(c.pagine), len(c.simboli), len(c.fili))]
     o.append(copia)
     o += ["<p class=attenzione>%s</p>" % h(n) for n in c.note]
-    if gettone and (REGOLE["sigle_standard"] or REGOLE["standard_ordine_pagine"]):
-        o.append("<p><label><input type=checkbox%s onchange=\"location.search=this.checked?'standard=1':''\"> Controlla anche lo standard aziendale (sigle e ordine delle pagine)</label></p>" % (" checked" if c.con_standard else ""))
     if gettone:
-        o.append("<div class=schede role=tablist><button role=tab id=tc aria-selected=true>Controllo</button><button role=tab id=tm aria-selected=false>Morsettiere</button><button role=tab id=tl aria-selected=false>Motori e carichi</button><button role=tab id=tp aria-selected=false>PLC</button><button role=tab id=tb aria-selected=false>Parametri</button><button role=tab id=td aria-selected=false>Distinta</button><button role=tab id=tg aria-selected=false>Dati</button></div>")
-        o.append(HTML_MORS.replace("__QUADRO__", html.escape(REGOLE["posizioni_quadro"]) or "niente") + HTML_PLC + HTML_BLOCCO + HTML_DIST + HTML_DATI + "<div id=vl hidden>" + html_carichi(c) + "</div><div id=vc>")
+        o.append("<div class=schede role=tablist><button role=tab id=tl aria-selected=true>Motori e carichi</button><button role=tab id=tp aria-selected=false>PLC</button><button role=tab id=tb aria-selected=false>Parametri</button><button role=tab id=tm aria-selected=false>Morsettiere</button><button role=tab id=td aria-selected=false>Distinta</button><button role=tab id=tc aria-selected=false>Controllo</button><button role=tab id=tg aria-selected=false>Dati</button></div>")
+        o.append(HTML_MORS.replace("__QUADRO__", html.escape(REGOLE["posizioni_quadro"]) or "niente") + HTML_PLC + HTML_BLOCCO + HTML_DIST + HTML_DATI + "<div id=vl hidden><p>Protezioni, comandi, cavi e correnti dei motori e carico sulle fasi, letti dallo schema. Qui si guarda soltanto.</p>" + html_carichi(c) + "</div><div id=vc>")
+        o.append("<p>Errori e punti da verificare trovati nello schema. Spunta le correzioni giuste, modifica il testo se serve e premi \"Applica\".</p><div class='att azioni' data-ap><button class=p id=ap>Applica</button>")
+        if REGOLE["sigle_standard"] or REGOLE["standard_ordine_pagine"]:
+            o.append("<label><input type=checkbox%s onchange=\"location.href=location.pathname+(this.checked?'?standard=1':'')+'#controllo'\"> Controlla anche lo standard aziendale (sigle e ordine delle pagine)</label>" % (" checked" if c.con_standard else ""))
+        o.append("</div>")
     if gettone and c.proposte:
-        o.append("<section class=c><h2>Correzioni</h2><p>Spunta quelle giuste e modifica il testo se serve. Poi premi \"Applica\" in basso.</p>")
+        o.append("<section class=c><h2>Correzioni</h2>")
         per = collections.OrderedDict()
         for p in c.proposte:
             per.setdefault(p["gruppo"], []).append(p)
@@ -2789,7 +2806,7 @@ def rapporto(c, nome, gettone=None, mors=None, copia=""):
     if not gettone:
         o.append(html_carichi(c))
     if gettone:
-        o.append("</div><div class=barra><p id=msg role=status></p><button class=p id=ap>Applica</button></div>")
+        o.append("</div><div class=barra><p id=msg role=status></p></div>")
         o.append("<script>%s</script>" % (JS % json.dumps(gettone) + JS_MORS.replace("__DATI__", json.dumps(mors).replace("<", "\\u003c")) + JS_PLC + JS_BLOCCO))
     return "\n".join(o)
 
@@ -2927,7 +2944,7 @@ def plc_excel(cosa, x, M, f):
         salva_tabella_io(coppia(f)[0], M)
         if x.get("apri", True):
             apri(fx)
-        return {"messaggio": "Creata la tabella %s, accanto allo schema. Compila le colonne con il titolo blu, salvala e poi premi \"Leggi da Excel\"." % fx.name}
+        return {"messaggio": "Creata la tabella %s, accanto allo schema. Compila le colonne con il titolo blu, salvala e poi premi \"Importa da Excel\"." % fx.name}
     fogli, mem, base = leggi()
     avvisi = []
     tabella_excel.controlla_ordine(tab, fogli, base, mem.get("grigie", {}), avvisi)
@@ -3073,7 +3090,7 @@ def excel(cosa, x, c, f):
         scrivi_file(fj, json.dumps(dict(segno=segno, grigie=tabella_excel.grigie(c), strati=[dict(v=versione(c), base=tabella_excel.valori(c))]), ensure_ascii=False).encode("utf-8"))
         if x.get("apri", True):
             apri(fx)
-        return {"messaggio": "Creata la tabella %s, accanto allo schema. Modificala, salvala e poi premi \"Leggi le modifiche\"." % fx.name}
+        return {"messaggio": "Creata la tabella %s, accanto allo schema. Modificala, salvala e poi premi \"Importa da Excel\"." % fx.name}
     dati, fogli, mem = leggi_excel((fx, fj))
     tabella_excel.controlla_ordine(c, fogli, base_excel(mem, c), mem.get("grigie", {}))
     mod, righe, avvisi = tabella_excel.modifiche(c, fogli, base_excel(mem, c))
@@ -3082,7 +3099,7 @@ def excel(cosa, x, c, f):
     if cosa == "excel_leggi":
         return r
     if x.get("letto") != letto:
-        raise ValueError("la tabella è stata salvata di nuovo dopo la lettura: premi \"Leggi le modifiche\" e ricontrolla l'elenco")
+        raise ValueError("la tabella è stata salvata di nuovo dopo la lettura: premi \"Importa da Excel\" e ricontrolla l'elenco")
     if not mod:
         raise ValueError("nella tabella non c'è niente di cambiato")
     prima = dict(v=versione(c), base=base_excel(mem, c))
@@ -3314,9 +3331,9 @@ def installa():
     d.mkdir(parents=True, exist_ok=True)
     io = str(Path(__file__).resolve()).replace("\\", "\\\\").replace('"', '\\"').replace("%", "%%")
     (d / "controlla-qet.desktop").write_text(
-        "[Desktop Entry]\nType=Application\nName=Controlla schema QET\nComment=Controllo e correzione di schemi QElectroTech\n"
-        "Exec=python3 \"%s\" %%f\nIcon=accessories-text-editor\nTerminal=false\nMimeType=application/x-qet-project;\nCategories=Office;\n" % io, encoding="utf-8")
-    print("Fatto: cerca \"Controlla schema QET\" tra le applicazioni. Se sposti la cartella, ripeti questo comando.")
+        "[Desktop Entry]\nType=Application\nName=QET Toolkit\nComment=Strumenti per gli schemi QElectroTech: PLC, morsettiere, parametri, distinta, controllo\n"
+        "Exec=python3 \"%s\" %%f\nIcon=%s\nTerminal=false\nMimeType=application/x-qet-project;\nCategories=Office;\n" % (io, QUI / "immagini/icona.svg"), encoding="utf-8")
+    print("Fatto: cerca \"QET Toolkit\" tra le applicazioni. Se sposti la cartella, ripeti questo comando.")
 
 
 def main():
