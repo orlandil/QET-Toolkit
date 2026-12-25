@@ -373,7 +373,7 @@ class Prove(unittest.TestCase):
         for i, c in enumerate(dict.fromkeys(m["Codice"] for m in mod)):
             if not c.startswith("CP"):      # le CPU compatte non stanno insieme: indirizzi di partenza fissi
                 M.append(g.nuovo(M, "A%d" % i, c, mod, g.impostazioni()))
-        ad = [c["ad"] for m in M for q in m["gruppi"] if q["tipo"] != "NET" for c in q["canali"]]     # two CPUs may have the same port names
+        ad = [c["ad"] for m in M for q in m["gruppi"] if q["tipo"] not in g.COL_NOME for c in q["canali"]]     # names of ports and signals may repeat
         self.assertEqual(len(ad), len(set(ad)))
         md = [q["partenza"] for m in M if m["codice"] == "CJ2M-MD212" for q in m["gruppi"]]
         self.assertEqual(md, ["2960.00", "2961.00"])
@@ -407,6 +407,27 @@ class Prove(unittest.TestCase):
             c.esegui()
             self.assertEqual([e for e in c.esiti if e[0] == q.ERR and "Freccia di rimando" not in e[3]], [])
             self.assertFalse([e for e in c.esiti if "Bobina" in e[3] or "EtherCAT" in e[3]])
+        q.plc("plc_excel", {"m": M, "apri": False}, f)
+        self.assertEqual(q.plc("plc_excel_leggi", {"m": M}, f)["quanti"], 0)
+
+    def test_contatore_encoder(self):
+        """TM Count: inputs, outputs and encoder signals in one module; the signals have names, not addresses."""
+        f = Path(self.tmp.name) / "vuoto.qet"
+        f.write_text('<project title="x" version="0.100.0"><diagram order="1" title="A" cols="17" colsize="60" rows="8" rowsize="80" height="640"><elements/><conductors/></diagram><collection/></project>', encoding="utf-8")
+        M = []
+        for k in "01":          # two modules: same signal names, different addresses
+            M.append(q.plc("plc_nuovo", {"m": M, "codice": "6ES7138-6AA0%s-0BA0" % k}, f)["modulo"])
+        self.assertEqual([g["tipo"] for g in M[0]["gruppi"]], ["DI", "DO", "ENC"])
+        enc = M[0]["gruppi"][2]["canali"]
+        self.assertEqual([(c["ad"], c["pin"]) for c in enc], [("A", "1"), ("B", "3"), ("N", "5"), ("24VDC", "15"), ("M", "16")])
+        enc[0]["des"] = "ENCODER NASTRO"
+        self.assertEqual(q.plc("plc_controlla", {"m": M}, f)["errori"], [])
+        self.assertEqual(M, q.plc_leggi(q.plc_testo(M)))
+        for stabile in (True, False):
+            out, _ = self._inserisci(f, M, stabile)
+            pag = next(d for d in ET.fromstring(out.read_bytes()).findall("diagram") if "SEGNALI ENCODER" in d.get("title"))
+            self.assertIn("ENCODER NASTRO", [t.get("text") for t in pag.iter("input")])
+            self.assertIn("A1-A", [c.get("num") for c in pag.iter("conductor")])
         q.plc("plc_excel", {"m": M, "apri": False}, f)
         self.assertEqual(q.plc("plc_excel_leggi", {"m": M}, f)["quanti"], 0)
 

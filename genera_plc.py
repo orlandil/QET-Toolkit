@@ -13,9 +13,10 @@ from lingua import t as T_
 QUI=os.path.dirname(os.path.abspath(__file__))
 F='Liberation Sans,%d,-1,5,50,0,0,0,0,0,Regular'
 class Errore(Exception):pass
-# Types of a module: I/O channels, network ports (NET: the "address" is the name of the port) and modules without channels (MOD: only the supply, or nothing)
-TIPI=('DI','DO','AI','AO','NET','MOD')
-SENZA_IO=('NET','MOD')
+# Types of a module: I/O channels, network ports and encoder signals (NET, ENC: the "address" is the name of the port or signal) and modules without channels (MOD: only the supply, or nothing)
+TIPI=('DI','DO','AI','AO','NET','ENC','MOD')
+SENZA_IO=('NET','ENC','MOD')
+COL_NOME=('NET','ENC')      # channels with a name instead of an address
 def stile_fili():
     """Placement of the wire numbers as set in QElectroTech (Settings > New diagrams > Conductors).
     If it is not found: the defaults of QET (sources/conductorproperties.cpp: 270, 0, AlignRight, AlignBottom).
@@ -87,12 +88,12 @@ def prepara(righe,mod,imp=None):
             c=trova(cat,r['Codice'],t)
             if not c:err.append(f"{w}: modulo {s}, codice \"{r['Codice']}\" con tipo {t} non presente in Moduli PLC (moduli_plc.csv)");continue
             pin=c['pin']
-            if t=='NET':a,pin=zip(*[(z.split(':')+[''])[:2] for z in pin]) if pin else ((),())      # port:connector, e.g. X1.P3:RJ45
+            if t in COL_NOME:a,pin=zip(*[(z.split(':')+[''])[:2] for z in pin]) if pin else ((),())      # port:connector, e.g. X1.P3:RJ45
             else:
                 try:a=[indirizzo(r['Partenza'],k,c['passo']) for k in range(len(pin))]
                 except Errore as e:err.append(f'{w}: {e}');continue
             g[t]=dict(c=dict(c,Codice=r['Codice']),can=[dict(ad=x,pin=p,tipo=t,des='',campo='',mors='',com='') for x,p in zip(a,pin)])
-            for x in a if t!='NET' else ():     # two CPUs may well have the same port names
+            for x in a if t not in COL_NOME else ():     # two CPUs may well have the same port names
                 if x in usati:err.append(f'{w}: indirizzo {x} già usato dal modulo {usati[x]}');break
                 usati[x]=s
         elif r['Codice'] and r['Codice']!=g[t]['c']['Codice']:err.append(f"{w}: modulo {s} ha due codici diversi")
@@ -101,7 +102,7 @@ def prepara(righe,mod,imp=None):
         if not r['Canale'].isdigit() or int(r['Canale'])>=len(L):err.append(f"{w}: canale \"{r['Canale']}\" inesistente su {s} (0-{len(L)-1})");continue
         z=L[int(r['Canale'])]
         if z['des']:err.append(f"{w}: canale {r['Canale']} di {s} già assegnato a \"{z['des']}\"");continue
-        z.update(des=r['Descrizione'] or ('?' if t in ('DI','DO') and (r['Campo'] or r['Morsettiera'] or r.get('Comune')) else ''),campo=r['Campo'],mors=r['Morsettiera'],com='' if t in ('AI','AO','NET') else r.get('Comune') or imp['plc_comune_ingressi' if t=='DI' else 'plc_comune_uscite'])
+        z.update(des=r['Descrizione'] or ('?' if t in ('DI','DO') and (r['Campo'] or r['Morsettiera'] or r.get('Comune')) else ''),campo=r['Campo'],mors=r['Morsettiera'],com='' if t in ('AI','AO')+COL_NOME else r.get('Comune') or imp['plc_comune_ingressi' if t=='DI' else 'plc_comune_uscite'])
     if err:raise Errore('\n'.join(err))
     return M
 # --- I/O table edited on screen (PLC tab of controlla_qet.py): list of modules, each with all its channels
@@ -261,6 +262,9 @@ def genera(M,nat,frecce=True,uscite=(),numero=str):
     # network port: the socket. The texts are always written in the page, also in QET 0.200, where the PLC table has only inputs and outputs
     P.defi('canale_net','Porta di rete','slave',[('type','simple'),('state','NO'),('number','1')],(-50,-60,100,90),[(0,20,'s','1')],rt(-45,-50,90,60)+ln(0,10,0,20)+rt(22,-10,16,12)+ln(27,2,27,-2)+ln(33,2,33,-2)+ln(27,-2,33,-2),
         [(-43,-32,8,0,'UserText',''),(-43,-19,7,0,'UserText',''),(-43,-47,9,0,'UserText','')])
+    # encoder signal: same box, with a square wave
+    P.defi('canale_enc','Segnale encoder','slave',[('type','simple'),('state','NO'),('number','1')],(-50,-60,100,90),[(0,20,'s','1')],rt(-45,-50,90,60)+ln(0,10,0,20)+ln(20,2,24,2)+ln(24,2,24,-6)+ln(24,-6,30,-6)+ln(30,-6,30,2)+ln(30,2,36,2)+ln(36,2,36,-6)+ln(36,-6,40,-6),
+        [(-43,-32,8,0,'UserText',''),(-43,-19,7,0,'UserText',''),(-43,-47,9,0,'UserText','')])
     P.defi('morsetto','Morsetto','terminal',[('type','generic'),('function','generic')],(-10,-20,30,40),[(0,-10,'n','1'),(0,10,'s','2')],ln(0,-10,0,-5)+f'<ellipse x="-5" y="-5" width="10" height="10" style="{st}" antialias="true"/>'+ln(0,5,0,10),[(6,-9,8,0,'ElementInfo','label')])
     for w,y2,tit in (('',20,''),('_lungo',90,' (interno quadro)')):
         P.defi('campo_di'+w,'Contatto in campo'+tit,'simple',[],(-20,-30,50,y2//10*10+40),[(0,-20,'n','1'),(0,y2,'s','2')],ln(0,-20,0,-8)+ln(-8,-8,0,10)+ln(0,10,0,y2),[(6,-9,8,0,'ElementInfo','label')])
@@ -270,7 +274,7 @@ def genera(M,nat,frecce=True,uscite=(),numero=str):
     maestri=[];pag=[]
     for s,g in M.items():
         natm=nat and any(t not in SENZA_IO for t in g)      # native PLC table only if there is something to put in it
-        can=[c for t,b in g.items() for c in b['can'] if not (natm and t=='NET')];c0=next(iter(g.values()))['c'];n=len(can)
+        can=[c for t,b in g.items() for c in b['can'] if not (natm and t in COL_NOME)];c0=next(iter(g.values()))['c'];n=len(can)
         titolo=f"{s}  {c0['Codice']}  "+' + '.join(dict.fromkeys(T_(b['c']['Descrizione']) for b in g.values()))
         largh={0:0,1:70,2:240,3:80,4:80};nb=1 if n<=(24 if natm else 16) else 2;per=-(-n//nb);rows=20 if per<=24 else 17
         nome='modulo_'+re.sub(r'\W+','_',c0['Codice']).lower()
@@ -291,7 +295,7 @@ def genera(M,nat,frecce=True,uscite=(),numero=str):
         base=0
         for t,b in g.items():
             L=b['can']
-            alim=b['c']['alim'];nome=T_(dict(DI='INGRESSI',DO='USCITE',AI='INGRESSI ANALOGICI',AO='USCITE ANALOGICHE',NET='PORTE DI RETE',MOD='MODULO')[t]);io=nat and t not in SENZA_IO
+            alim=b['c']['alim'];nome=T_(dict(DI='INGRESSI',DO='USCITE',AI='INGRESSI ANALOGICI',AO='USCITE ANALOGICHE',NET='PORTE DI RETE',ENC='SEGNALI ENCODER',MOD='MODULO')[t]);io=nat and t not in SENZA_IO
             for q in range(0,max(len(L),-(-len(alim)//7)*8 if frecce else 0),8):
                 gr=L[q:q+8];p=P.pagina(f"{s} {nome} "+(' - '.join(dict.fromkeys((gr[0]['ad'],gr[-1]['ad']))) if gr else T_('ALIMENTAZIONE')+(f' {q//8+1}' if q else '')))
                 uso={};usi.append((p,uso))
@@ -317,7 +321,7 @@ def genera(M,nat,frecce=True,uscite=(),numero=str):
                             else:f=P.metti(p,'potenziale',x+dx,yy,val=[c['ad']+seg])
                             P.filo(p,z,k,f,0,c['ad']+seg)
                         c['campo']=c['mors']=''
-                    if t=='NET':            # the cable goes to the device on another page
+                    if t in COL_NOME:       # the cable goes to the device on another page
                         if c['des']:
                             f=P.metti(p,PARTE,x,250,giro=1) if frecce else P.metti(p,'potenziale',x,250,val=[c['ad']])
                             P.filo(p,z,0,f,0,f"{s}-{c['ad']}")
@@ -334,7 +338,7 @@ def genera(M,nat,frecce=True,uscite=(),numero=str):
                         linee[c['com']]=fine
                     r=a_capo(c['des'] or T_('RISERVA'),8,min(108,1034-x) if frecce else 118)     # below the channel: to the right of its wire, without touching the next one or the border
                     for h,v in enumerate(r):p['i'].append((x+6,390+h*(20 if len(r)<5 else 14),8,v) if frecce else (x-40,460+h*20,8,v))
-            if t!='NET' or not natm:base+=len(L)
+            if t not in COL_NOME or not natm:base+=len(L)
         if not natm:
             x0,y0=e['x'],e['y']
             T=dict(ad=T_('Indirizzo'),pin='Pin',des=T_('Funzione'),campo=T_('Campo'),pag=T_('Pagina'));tab=[(0,i,v) for i,v in enumerate([T]+can[:per])]+([(1,i,v) for i,v in enumerate([T]+can[per:])] if nb==2 else [])

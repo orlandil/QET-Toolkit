@@ -3,9 +3,9 @@
 # Codice: il codice del costruttore. Con * in fondo vale per tutta la serie, es. CP2E-N40*
 # Marca: il costruttore, es. OMRON
 # Descrizione: cosa si legge nel riepilogo, es. CPU 24 ingressi / 16 uscite
-# Tipo: DI = ingressi digitali, DO = uscite digitali, AI = ingressi analogici, AO = uscite analogiche, NET = porte di rete (CPU e bus adapter), MOD = modulo senza canali, con la sola alimentazione o niente
-# Canali: quanti canali di quel tipo. Deve essere uguale al numero dei pin. Per NET quante porte, per MOD 0
-# Pin: i morsetti dei canali in ordine, separati da uno spazio. Per gli analogici la coppia più/meno con la barra, es. X11.2/X11.1. Per NET porta:connettore, es. X1.P3:RJ45. Per MOD vuoto
+# Tipo: DI = ingressi digitali, DO = uscite digitali, AI = ingressi analogici, AO = uscite analogiche, NET = porte di rete (CPU e bus adapter), ENC = segnali di un encoder, MOD = modulo senza canali, con la sola alimentazione o niente
+# Canali: quanti canali di quel tipo. Deve essere uguale al numero dei pin. Per NET quante porte, per ENC quanti segnali, per MOD 0
+# Pin: i morsetti dei canali in ordine, separati da uno spazio. Per gli analogici la coppia più/meno con la barra, es. X11.2/X11.1. Per NET porta:connettore, es. X1.P3:RJ45. Per ENC segnale:morsetto, es. A:1. Per MOD vuoto
 # Passo: solo per gli indirizzi Omron tipo 0.00: dopo quanti canali cambia il numero prima del punto. Vuoto o 0 = 16
 # Alimentazioni: i morsetti di alimentazione e i comuni, separati da uno spazio. Ognuno è morsetto:nome:potenziale, es. X10.1:L+:+ oppure X10.3:PE:PE. Il + e il - diventano plc_positivo e plc_negativo delle Impostazioni
 # Fonte pin: manuale e pagina da cui vengono i pin. Se contiene VERIF il programma avvisa che sono da verificare
@@ -350,6 +350,12 @@ NX-SOD400;OMRON;4 uscite di sicurezza PNP;DO;4;A1 B1 A5 B5;0;;Datasheet Omron NX
 6ES7136-6DB00-0CA0;SIEMENS;ET200SP F-DQ 4 uscite di sicurezza PM;DO;4;1/9 2/10 3/11 4/12;8;L+:L+:+ M:M:-;"Manuale Siemens del modulo, A5E03858037 pag. 13: DQ-P/DQ-M; il carico torna su DQ-M, non sul comune (doppi su 5-8 e 13-16) (L+/M solo su base chiara)"
 750-430;WAGO;8 ingressi 24Vdc;DI;8;1 5 2 6 3 7 4 8;8;;Manuale Wago 750-430, pag. 8 (alimentazione dai contatti laterali)
 750-530;WAGO;8 uscite 24Vdc 0,5A;DO;8;1 5 2 6 3 7 4 8;8;;Manuale Wago 750-530, pag. 8 (alimentazione dai contatti laterali)
+6ES7138-6AA00-0BA0;SIEMENS;ET200SP TM Count 1x24V;DI;3;2 4 6;8;L+:L+:+ M:M:-;Manuale Siemens A5E33002342-AA (10/2013) pag. 20, base BU15-P16+A0+2B: DI0 DI1 DI2 (L+/M solo su base chiara). Se il modulo parte da I0 sono I14.5 I14.6 I14.7 (pag. 31)
+6ES7138-6AA00-0BA0;SIEMENS;ET200SP TM Count 1x24V;DO;2;8 10;8;;Manuale Siemens A5E33002342-AA (10/2013) pag. 20, base BU15-P16+A0+2B: DQ0 DQ1, M dei carichi sui morsetti 12 e 14. Se il modulo parte da Q0 sono Q9.3 Q9.4 (pag. 30)
+6ES7138-6AA00-0BA0;SIEMENS;ET200SP TM Count 1x24V;ENC;5;A:1 B:3 N:5 24VDC:15 M:16;;;Manuale Siemens A5E33002342-AA (10/2013) pag. 20, base BU15-P16+A0+2B: 24VDC = alimentazione encoder max 300 mA (pag. 43)
+6ES7138-6AA01-0BA0;SIEMENS;ET200SP TM Count 1x24V;DI;3;2 4 6;8;L+:L+:+ M:M:-;Disegno Siemens 6ES7138-6AA01-0BA0.ema (06/2019): DI0 DI1 DI2 (L+/M solo su base chiara). Indirizzi dal manuale della 6AA00: se il modulo parte da I0 sono I14.5 I14.6 I14.7
+6ES7138-6AA01-0BA0;SIEMENS;ET200SP TM Count 1x24V;DO;2;8 10;8;;Disegno Siemens 6ES7138-6AA01-0BA0.ema (06/2019): DQ0 DQ1, M dei carichi sui morsetti 12 e 14. Indirizzi dal manuale della 6AA00: se il modulo parte da Q0 sono Q9.3 Q9.4
+6ES7138-6AA01-0BA0;SIEMENS;ET200SP TM Count 1x24V;ENC;5;A:1 B:3 N:5 24VDC:15 M:16;;;Disegno Siemens 6ES7138-6AA01-0BA0.ema (06/2019): 24VDC = alimentazione encoder. Con la base BP20 ci sono anche i morsetti AUX 1A-10A, uniti tra loro
 6ES7510-1DJ01-0AB0;SIEMENS;CPU 1510SP-1 PN;NET;1;X1.P3:RJ45;;X80.1:1L+:+ X80.2:1M:- X80.3:2M:- X80.4:2L+:+;Manuale Siemens A5E03506268-AD pag. 21: 1L+/2L+ e 1M/2M ponticellati dentro, 2 = rilancio max 10 A. Porte X1.P1R e X1.P2R sul bus adapter
 6ES7510-1DK03-0AB0;SIEMENS;CPU 1510SP-1 PN;NET;1;X1.P3:RJ45;;X80.1:1L+:+ X80.2:1M:- X80.3:2M:- X80.4:2L+:+;VERIF: morsetti presi dal manuale della 6ES7510-1DJ01 (A5E03506268-AD pag. 21). 1L+/2L+ e 1M/2M ponticellati dentro, 2 = rilancio max 10 A. Porte X1.P1R e X1.P2R sul bus adapter
 6ES7510-1SJ01-0AB0;SIEMENS;CPU 1510SP F-1 PN;NET;1;X1.P3:RJ45;;X80.1:1L+:+ X80.2:1M:- X80.3:2M:- X80.4:2L+:+;VERIF: morsetti presi dal manuale della 6ES7510-1DJ01 (A5E03506268-AD pag. 21). 1L+/2L+ e 1M/2M ponticellati dentro, 2 = rilancio max 10 A. Porte X1.P1R e X1.P2R sul bus adapter
