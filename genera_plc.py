@@ -257,6 +257,15 @@ def sopra(t,w=114,alto=42):
 def tri(a,b):return f'<polygon x1="{a}" y1="-4" x2="{a}" y2="4" x3="{b}" y3="0" antialias="true" style="{st}"/>'
 FRECCE={'01coming_arrow':('previous_report','{52169153-2558-21ab-63ec-96ce53bfc7c1}','Rimando da pagina precedente',6,tri(-1,9)+ln(9,0,12,0),'{8ec41ce2-36d6-4fe3-b299-c8a48cb2182c}',-12,'AlignRight',('{d7fd0bec-9f05-4651-a50b-29d7ffabeb41}',13,0,'e','1')),
  '02going_arrow':('next_report','{5ec3a096-68e7-9b2c-d1b8-b960176e2512}','Rimando a pagina successiva',23,tri(-9,2)+ln(-9,0,-12,0),'{93888a84-3ffd-438d-acef-5396acba0750}',6,'AlignLeft',('{975add6f-4ba5-44af-a4c0-e1f1c2024601}',-13,0,'w','1'))}
+# other symbols of the collection, terminal and relay coil. The coil is a master, so that the contacts can be linked to it.
+# name: (link type, uuid, box, kind, names it/en/fr, texts, drawing, terminals); text: (uuid, x, y, size, source, value, how it is written on the page or None)
+DI_QET={'borne_continuite':('terminal','{bf19dfb4-0788-4a3f-b565-fcabc5a23978}',(-10,-20,20,40),(('type','generic'),('function','generic')),('Terminale di unione','Terminal block','Borne continuité'),
+  (('{4fd10592-5123-45bd-8350-1728f89bcab3}',5,-2.5,7,'UserText','_',None),('{7c991418-29d1-42a3-af6e-bae38c949416}',5,-18,10,'ElementInfo','',('{7c991418-29d1-42a3-af6e-bae38c949416}',3,-9,8,0,'ElementInfo','label'))),
+  ln(0,10,0,3)+ln(0,-10,0,-3)+f'<ellipse x="-2.5" y="-2.5" width="5" height="5" style="{st}" antialias="true"/>',
+  [('{396041da-b0d7-480a-8c0b-5bf2b1cca6f5}',0,-10,'n',''),('{ce25d169-cbfd-4df9-8f1a-b808b4167e9d}',0,10,'s','')]),
+ 'bobine3':('master','{793302b1-e96a-f7f8-70bc-dec53eeaab5b}',(-20,-32,40,60),(('type','coil'),),('Bobina','Coil','Bobine'),
+  tuple((i,x,y,pt,da,v,(i,x,y,pt,0,da,'label' if da=='ElementInfo' else '')) for i,x,y,pt,da,v in (('{7e98ddfe-fde0-4715-a926-9f60cf750078}',2,-24.67,4,'UserText','A1'),('{0a58bdda-9173-48ba-acaa-35f2dc00c4bb}',2,11.33,4,'UserText','A2'),('{3ef105d2-add6-4c4b-a4cd-120c40096202}',25,-9.17,9,'ElementInfo',''))),
+  rt(-14,-8,28,16)+ln(0,-20,0,-8)+ln(0,8,0,20),[('{8d0fa333-2d98-4a75-8a4e-21c81cce7ec3}',0,-20,'n','A1'),('{c5376fd7-bdf1-4c10-985a-0d7d5f52c8f9}',0,20,'s','A2')])}
 ARRIVA,PARTE=FRECCE
 def e_rimando(v):
     """Termination of a channel: RIMANDO (REFERENCE) = page arrow; RELAY (RELÈ) = coil of an interface relay; any other name is a terminal strip; empty = no wire."""
@@ -288,6 +297,12 @@ class Prog:
         if nome in s.def_:return
         link,uu,tit,hx,dis,ut,x,al,T=FRECCE[nome]
         s.def_[nome]=dict(T=[T],D=[],link=link,xml=f'<element name="{nome}.elmt"><definition version="0.100.0" type="element" link_type="{link}" width="30" height="20" hotspot_x="{hx}" hotspot_y="10"><uuid uuid="{uu}"/><names><name lang="it">{tit}</name></names><informations>Author: The QElectroTech team\nLicense: see http://qelectrotech.org/wiki/doc/elements_license</informations><description>{dis}<dynamic_text x="{x}" y="-11.5" z="3" text_width="-1" Halignment="{al}" Valignment="AlignTop" frame="false" rotation="0" text_from="ElementInfo" uuid="{ut}" font="{F%9}"><text></text><info_name>label</info_name></dynamic_text><terminal uuid="{T[0]}" name="{T[4]}" x="{T[1]}" y="{T[2]}" orientation="{T[3]}" type="Generic"/></description></definition></element>')
+    def di_qet(s,nome):
+        """A symbol of the QElectroTech collection (see DI_QET): same drawing and same uuids."""
+        link,uu,box,tipo,nomi,testi,dis,T=DI_QET[nome];x,y,w,h=box
+        tt=lambda i,x,y,pt,da,v,k:f'<dynamic_text x="{x}" y="{y}" z="{k}" text_width="-1" Halignment="AlignLeft" Valignment="AlignTop" frame="false" rotation="0" keep_visual_rotation="false" text_from="{da}" uuid="{i}" font="{F%pt}"><text>{v}</text>'+('<info_name>label</info_name>' if da=='ElementInfo' else '')+'</dynamic_text>'
+        s.def_[nome]=dict(T=T,D=[t[6] for t in testi if t[6]],link=link,xml=f'<element name="{nome}.elmt"><definition version="0.100.0" type="element" link_type="{link}" width="{w}" height="{h}" hotspot_x="{-x}" hotspot_y="{-y}"><uuid uuid="{uu}"/><names>'+''.join(f'<name lang="{k}">{v}</name>' for k,v in zip(('it','en','fr'),nomi))+'</names><kindInformations>'+''.join(f'<kindInformation name="{a}">{b}</kindInformation>' for a,b in tipo)+'</kindInformations><informations>Author: The QElectroTech team\nLicense: see http://qelectrotech.org/wiki/doc/elements_license</informations><description>'
+            +''.join(tt(*t[:6],k) for k,t in enumerate(testi,1))+dis+''.join(f'<terminal uuid="{i}" name="{n}" x="{a}" y="{b}" orientation="{o}" type="Generic"/>' for i,a,b,o,n in T)+'</description></definition></element>')
     def testo(s,tag,d,val):
         i,x,y,dim,rot,fonte,info=d
         return f'<{tag} x="{x}" y="{y}" z="5" text_width="-1" Halignment="AlignLeft" Valignment="AlignTop" frame="false" rotation="{rot}" keep_visual_rotation="false" text_from="{fonte}" uuid="{i}" font="{F%dim}"><text>{X(val)}</text>'+(f'<info_name>{info}</info_name>' if fonte=='ElementInfo' else '')+f'</{tag}>'
@@ -372,6 +387,7 @@ def genera(M,nat,frecce=True,uscite=(),numero=str,basi=None,elenco=None):
     """
     P=Prog(nat);R=[];ris=[];usi=[]
     for c in (c for g in M.values() if 'DO' in g for c in g['DO']['can'] if e_rele(c['mors'])):c['campo']=sigla_rele(c)
+    MORS='borne_continuite' if frecce else 'morsetto'
     X0,YC=(110,150) if frecce else (90,130)     # first drop and height of the channels
     if frecce:
         for z in FRECCE:P.freccia(z)
@@ -391,12 +407,12 @@ def genera(M,nat,frecce=True,uscite=(),numero=str,basi=None,elenco=None):
     # encoder signal: same box, with a square wave
     P.defi('canale_enc','Segnale encoder','slave',[('type','simple'),('state','NO'),('number','1')],(-50,-60,100,90),[(0,20,'s','1')],rt(-45,-50,90,60)+ln(0,10,0,20)+ln(20,2,24,2)+ln(24,2,24,-6)+ln(24,-6,30,-6)+ln(30,-6,30,2)+ln(30,2,36,2)+ln(36,2,36,-6)+ln(36,-6,40,-6),
         [(-43,-32,8,0,'UserText',''),(-43,-19,7,0,'UserText',''),(-43,-47,9,0,'UserText','')])
-    P.defi('morsetto','Morsetto','terminal',[('type','generic'),('function','generic')],(-10,-20,30,40),[(0,-10,'n','1'),(0,10,'s','2')],ln(0,-10,0,-5)+f'<ellipse x="-5" y="-5" width="10" height="10" style="{st}" antialias="true"/>'+ln(0,5,0,10),[(6,-9,8,0,'ElementInfo','label')])
+    if frecce:P.di_qet('borne_continuite')
+    else:P.defi('morsetto','Morsetto','terminal',[('type','generic'),('function','generic')],(-10,-20,30,40),[(0,-10,'n','1'),(0,10,'s','2')],ln(0,-10,0,-5)+f'<ellipse x="-5" y="-5" width="10" height="10" style="{st}" antialias="true"/>'+ln(0,5,0,10),[(6,-9,8,0,'ElementInfo','label')])
     for w,y2,tit in (('',20,''),('_lungo',90,' (interno quadro)')):
         P.defi('campo_di'+w,'Contatto in campo'+tit,'simple',[],(-20,-30,50,y2//10*10+40),[(0,-20,'n','1'),(0,y2,'s','2')],ln(0,-20,0,-8)+ln(-8,-8,0,10)+ln(0,10,0,y2),[(6,-9,8,0,'ElementInfo','label')])
         P.defi('campo_do'+w,'Utilizzatore'+tit,'simple',[],(-20,-30,60,y2//10*10+40),[(0,-20,'n','1'),(0,y2,'s','2')],ln(0,-20,0,-8)+rt(-12,-8,24,16)+ln(0,8,0,y2),[(14,-9,8,0,'ElementInfo','label')])
-    # the same coil as in the QElectroTech collection (bobine3): a master, so that the contacts can be linked to it
-    P.defi('bobina_rele','Bobina relè di interfaccia','master',[('type','coil')],(-20,-32,40,60),[(0,-20,'n','A1'),(0,20,'s','A2')],rt(-14,-8,28,16)+ln(0,-20,0,-8)+ln(0,8,0,20),[(25,-9,9,0,'ElementInfo','label'),(2,-25,4,0,'UserText',''),(2,11,4,0,'UserText','')])
+    P.di_qet('bobine3')
     if not frecce:P.defi('potenziale','Potenziale','simple',[],(-20,-10,50,40),[(0,0,'n','1')],ln(0,0,0,8)+ln(-7,8,7,8),[(-8,6,11,0,'UserText','')])
     P.defi('alimentazione','Alimentazione modulo','simple',[],(-40,-30,80,60),[(0,20,'s','1')],rt(-32,-22,64,32)+ln(0,10,0,20),[(-31,-24,7,0,'UserText',''),(-31,-10,8,0,'UserText','')])
     maestri=[];pag=[]
@@ -480,11 +496,11 @@ def genera(M,nat,frecce=True,uscite=(),numero=str,basi=None,elenco=None):
                     rele=t=='DO' and e_rele(c['mors'])
                     mors='' if rim or rele or c['mors']=='-' else c['mors']        # spares too: what is in the table is drawn. Empty = no wire and no terminal
                     if mors:
-                        m=P.metti(p,'morsetto',x,y,dict(label=mors));P.filo(p,*prec,m,0,c['ad']);prec=(m,1)
+                        m=P.metti(p,MORS,x,y,dict(label=mors));P.filo(p,*prec,m,0,c['ad']);prec=(m,1)
                     if (c['campo'] or rele) and not rim:
-                        f=P.metti(p,'bobina_rele',x,310,dict(label=c['campo'],function=c['des']),['A1','A2']) if rele else P.metti(p,'campo_'+t.lower()+('' if mors else '_lungo'),x,310,dict(label=c['campo']));P.filo(p,*prec,f,0,c['ad']);fine=(f,1)
+                        f=P.metti(p,'bobine3',x,310,dict(label=c['campo'],function=c['des']),['A1','A2']) if rele else P.metti(p,'campo_'+t.lower()+('' if mors else '_lungo'),x,310,dict(label=c['campo']));P.filo(p,*prec,f,0,c['ad']);fine=(f,1)
                         if mors:
-                            m=P.metti(p,'morsetto',x,390,dict(label=mors));P.filo(p,f,1,m,0,c['com']);fine=(m,1)
+                            m=P.metti(p,MORS,x,390,dict(label=mors));P.filo(p,f,1,m,0,c['com']);fine=(m,1)
                         if frecce:uso.setdefault(c['com'],[]).append(fine)
                         elif c['com'] in linee:P.filo(p,*linee[c['com']],*fine,c['com'])
                         else:P.filo(p,*fine,P.metti(p,'potenziale',x,440,val=[c['com']]),0,c['com'])

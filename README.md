@@ -86,5 +86,5 @@ The code was written with the help of Claude (Anthropic), following the directio
 
 - Code and tables: GNU GPL version 2 or later ([LICENSE](LICENSE)).
 - `dizionario_it_en.txt.gz`: derived from Italian Writing Aids (GNU GPL 3, A. Pescetti and others), SCOWL/Hunspell and pyspellchecker (MIT). The GPL 3 applies ([text](licenze/GPL-3.0.txt)), so the full package including the dictionary is distributed under the GPL 3. The program also works without it.
-- Cross-reference arrows in the PLC pages: symbols from the QElectroTech collection ([symbol licence](https://qelectrotech.org/wiki/doc/elements_license)).
+- Cross-reference arrows, terminals and relay coils in the PLC pages: symbols from the QElectroTech collection ([symbol licence](https://qelectrotech.org/wiki/doc/elements_license)).
 - Omron NX module pins: taken from [qet-io-builder](https://github.com/fa-yoshinobu/qet-io-builder) (MIT, [text](licenze/qet-io-builder-MIT.txt)).

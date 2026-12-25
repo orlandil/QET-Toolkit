@@ -86,5 +86,5 @@ Il codice è stato scritto con l'aiuto di Claude (Anthropic), su indicazioni e p
 
 - Codice e tabelle: GNU GPL versione 2 o successive ([LICENSE](LICENSE)).
 - `dizionario_it_en.txt.gz`: derivato da Italian Writing Aids (GNU GPL 3, A. Pescetti e altri), SCOWL/Hunspell e pyspellchecker (MIT). Vale la GPL 3 ([testo](licenze/GPL-3.0.txt)), quindi il pacchetto completo di dizionario si distribuisce con la GPL 3. Il programma funziona anche senza.
-- Frecce di rimando nelle pagine PLC: simboli della raccolta di QElectroTech ([licenza dei simboli](https://qelectrotech.org/wiki/doc/elements_license)).
+- Frecce di rimando, morsetti e bobine dei relè nelle pagine PLC: simboli della raccolta di QElectroTech ([licenza dei simboli](https://qelectrotech.org/wiki/doc/elements_license)).
 - Pin dei moduli Omron NX: presi da [qet-io-builder](https://github.com/fa-yoshinobu/qet-io-builder) (MIT, [testo](licenze/qet-io-builder-MIT.txt)).

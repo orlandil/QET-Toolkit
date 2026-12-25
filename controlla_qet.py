@@ -122,7 +122,8 @@ GENERATA = re.compile(r"^(?:MORSETTIERA|TERMINAL STRIP) (.+?)(?: \(\d+/\d+\))? -
 TITOLO_DISEGNO = r"(?:MORSETTIERA|TERMINAL STRIP)\s+(\S+)"       # text above every terminal strip drawing
 # symbols made by genera_plc.py, in the category "plc" (or plc_2, plc_3... when the first one is still in use)
 SIMBOLO_PLC = re.compile(r"import/plc(_\d+)?/(canale|modulo)_\w+\.elmt$")
-PAGINA_PLC = re.compile(r"import/plc(_\d+)?/(canale_(di|do|ai|ao|net|enc)(_pin_lungo)?|modulo_\w+|elenco_codici_\d+|campo_d[io](_lungo)?|bobina_rele|morsetto|potenziale|alimentazione|01coming_arrow|02going_arrow)\.elmt$")
+BOBINE_PLC = ("/bobine3.elmt", "/bobina_rele.elmt")       # coil of the interface relays: the one of QElectroTech, and ours of the first tests
+PAGINA_PLC = re.compile(r"import/plc(_\d+)?/(canale_(di|do|ai|ao|net|enc)(_pin_lungo)?|modulo_\w+|elenco_codici_\d+|campo_d[io](_lungo)?|bobina_rele|bobine3|borne_continuite|morsetto|potenziale|alimentazione|01coming_arrow|02going_arrow)\.elmt$")
 CATEGORIA_PLC = re.compile(r"plc(_\d+)?$")
 FORMATO_PAGINA = {"title", "order", "folio", "cols", "colsize", "rows", "rowsize", "displaycols", "displayrows", "height", "version"}
 TAG_XML = re.compile(rb"<[^\s/>]+(?:\s+[^\s=]+\s*=\s*(?:\"[^\"]*\"|'[^']*'))*\s*(/?)>")
@@ -2276,8 +2277,8 @@ class Controllo:
         elenco = {i for i, v in di.items() if any("/elenco_codici_" in s.tipo_file for s in v)}      # the list of part numbers has no labels
         nostre = {p.i for p in self.pagine if (sigle.get(p.i) or p.i in elenco) and all(PAGINA_PLC.search(s.tipo_file) for s in di[p.i])
                   and not any(len(p.xml.findall(k)) for k in ("shapes/*", "images/*", "tables/*"))}
-        bobine = collections.Counter(s.sigla for i in nostre for s in di[i] if s.tipo_file.endswith("/bobina_rele.elmt"))
-        rifatta = lambda s: s.tipo_file.endswith("/bobina_rele.elmt") and s.sigla in rele and bobine[s.sigla] == 1
+        bobine = collections.Counter(s.sigla for i in nostre for s in di[i] if s.tipo_file.endswith(BOBINE_PLC))
+        rifatta = lambda s: s.tipo_file.endswith(BOBINE_PLC) and s.sigla in rele and bobine[s.sigla] == 1
         while True:
             fisse = set().union(*(sigle.get(p.i, set()) for p in self.pagine if p.i not in nostre))
             via = {i for i in nostre if sigle[i] & fisse or any(
@@ -2381,10 +2382,10 @@ class Controllo:
             for x in d.findall("elements/element/terminals/terminal"):
                 x.set("id", str(base + int(x.get("id"))))
         # a relay coil drawn again is still the same symbol: it keeps its identifier, so the contacts on the other pages stay linked
-        bobine = {s.sigla: s for s in self.simboli.values() if s.pag.i in nostre and s.sigla and s.tipo_file.endswith("/bobina_rele.elmt") and any(u in self.simboli for u in s.link)}
+        bobine = {s.sigla: s for s in self.simboli.values() if s.pag.i in nostre and s.sigla and s.tipo_file.endswith(BOBINE_PLC) and any(u in self.simboli for u in s.link)}
         for d in nuovo.findall("diagram"):
             for e in d.findall("elements/element"):
-                s = bobine.pop(next((x.text or "" for x in e.iter("elementInformation") if x.get("name") == "label"), ""), None) if e.get("type").endswith("/bobina_rele.elmt") else None
+                s = bobine.pop(next((x.text or "" for x in e.iter("elementInformation") if x.get("name") == "label"), ""), None) if e.get("type").endswith(BOBINE_PLC) else None
                 if s:
                     for w in d.iter("conductor"):
                         for k in ("element1", "element2"):
@@ -3994,7 +3995,7 @@ def installa():
     print(T("Fatto: cerca \"QET Toolkit\" tra le applicazioni. Se sposti la cartella, ripeti questo comando."))
 
 
-VERSIONE = "2.0.0"      # also the name of the release on GitHub
+VERSIONE = "2.0.1"      # also the name of the release on GitHub
 AIUTO_IT = """Controllo e correzione di uno schema QElectroTech (.qet). Linux e Windows.
 
 Uso:   python3 controlla_qet.py schema.qet

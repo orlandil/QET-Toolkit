@@ -601,7 +601,7 @@ class Prove(unittest.TestCase):
         for p in P.pag:
             di = {e["u"]: e for e in p["e"]}
             for a, ta, b, tb, num, _ in p["c"]:
-                if di[b]["n"] == "morsetto" and tb == P.def_["morsetto"]["T"][0][0] and di[a]["n"].startswith("canale_"):
+                if di[b]["n"] == "borne_continuite" and tb == P.def_["borne_continuite"]["T"][0][0] and di[a]["n"].startswith("canale_"):
                     fili[num].append(di[b]["info"]["label"])
                     y.add(di[b]["y"])
         cerca = lambda t: [c["ad"] for m in M for x in m["gruppi"] if x["tipo"] == t for c in x["canali"]]
