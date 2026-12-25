@@ -462,6 +462,8 @@ I numeri di filo che si ripetono in tutto lo schema senza frecce di rimando, sep
 Pagine PLC: il numero di filo del positivo di alimentazione, dove la tabella Moduli PLC ha il segno +;PLC pages: the wire number of the positive supply, where the PLC modules table has the + sign
 Pagine PLC: il numero di filo del negativo di alimentazione, dove la tabella Moduli PLC ha il segno -;PLC pages: the wire number of the negative supply, where the PLC modules table has the - sign
 Pagine PLC: il numero di filo che alimenta i contatti in ingresso, se lasci vuoto il Comune del canale;PLC pages: the wire number feeding the input contacts, if you leave the Common of the channel empty
+Pagine PLC: la terminazione già scritta sugli ingressi digitali quando aggiungi un modulo: il nome della morsettiera, oppure RIMANDO. Se svuoti la casella il canale resta senza filo;PLC pages: the termination already written on the digital inputs when you add a module: the name of the terminal strip, or REFERENCE. If you empty the cell the channel has no wire
+Pagine PLC: la terminazione già scritta sulle uscite digitali quando aggiungi un modulo: il nome della morsettiera, oppure RIMANDO. Se svuoti la casella il canale resta senza filo;PLC pages: the termination already written on the digital outputs when you add a module: the name of the terminal strip, or REFERENCE. If you empty the cell the channel has no wire
 Pagine PLC: il numero di filo di ritorno degli utilizzatori in uscita, se lasci vuoto il Comune del canale;PLC pages: the return wire number of the output loads, if you leave the Common of the channel empty
 Morsettiere: le posizioni dentro il quadro, che stanno sopra quando la scelta è automatica e la morsettiera non ha una posizione. Senza il +, separate da uno spazio. Q1 = solo Q1, Q* = tutte quelle che iniziano per Q;Terminal strips: the locations inside the panel, which are on top when the choice is automatic and the terminal strip has no location. Without the +, separated by a space. Q1 = only Q1, Q* = all those starting with Q
 Sigle usate due volte o mancanti;Labels used twice or missing
@@ -762,7 +764,6 @@ Ingresso;Input
 Uscita;Output
 Ingresso analogico;Analogue input
 Uscita analogica;Analogue output
-{1} (nel tuo catalogo);{1t} (in your catalogue)
 senza sigla {1};no label {1}
 "Nessun modulo: scrivi un codice e premi ""Aggiungi modulo"", oppure apri una tabella.";"No module: write a part number and press ""Add module"", or open a table."
 Togli modulo;Remove module
@@ -775,7 +776,14 @@ Indirizzo;Address
 Pin;Pin
 riserva;spare
 Descrizione {1};Description {1}
-Apparecchio {1};Device {1}
+Componente {1};Component {1}
+Terminazione {1};Termination {1}
+Terminazione;Termination
+RIMANDO;REFERENCE
+Nome della morsettiera, RIMANDO per la freccia verso un'altra pagina, RELAY per la bobina di un relè (solo uscite). Vuoto = nessun filo;Name of the terminal strip, REFERENCE for the arrow to another page, RELAY for the coil of a relay (outputs only). Empty = no wire
+Bobina relè di interfaccia;Interface relay coil
+{1}: RELAY vale solo per le uscite. Per un ingresso dal contatto di un relè lascia vuota la Terminazione e scrivi la sigla in Componente;{1}: RELAY is only for outputs. For an input from the contact of a relay leave the Termination empty and write the label in Component
+Queste bobine hanno contatti collegati e non verrebbero ridisegnate: {1}. Non ho inserito nulla.;These coils have linked contacts and would not be drawn again: {1}. Nothing was inserted.
 Comune {1};Common {1}
 Tolgo {1} con i canali compilati?;Remove {1} with its filled-in channels?
 Incollate {1} righe su {2}: il modulo non ha altri canali.;Pasted {1} rows of {2}: the module has no more channels.
@@ -790,6 +798,7 @@ Modulo;Module
 "Creata la tabella {1}, accanto allo schema. Compila le colonne con il titolo blu, salvala e poi premi ""Importa da Excel"".";"Created the table {1}, next to the diagram. Fill in the columns with a blue title, save it and then press ""Import from Excel""."
 Salvata in {1}.;Saved in {1}.
 canale {1};channel {1}
+{1n} pagine PLC in fondo allo schema ({2n} moduli);{1} PLC pages at the end of the diagram ({2} modules)
 Aggiornata la copia {1}: {2} pagine PLC in fondo allo schema ({3} moduli).;Updated the copy {1}: {2} PLC pages at the end of the diagram ({3} modules).
 Sostituite {1} pagine PLC create in precedenza.;Replaced {1} PLC pages created earlier.
 Segnalazioni: errori da {1} a {2}, da verificare da {3} a {4}.;Findings: errors from {1} to {2}, to verify from {3} to {4}.
@@ -827,6 +836,9 @@ MORSETTIERA {1} - GENERATA;TERMINAL STRIP {1} - GENERATED
 MORSETTIERA {1};TERMINAL STRIP {1}
 RISERVA;SPARE
 RIEPILOGO PLC;PLC SUMMARY
+ALIMENTATORE;POWER SUPPLY
+ELENCO CODICI PLC;PLC PART NUMBERS
+Elenco codici PLC;PLC part numbers
 INGRESSI;INPUTS
 USCITE;OUTPUTS
 INGRESSI ANALOGICI;ANALOGUE INPUTS
@@ -1044,7 +1056,7 @@ tutte le colonne;all columns
 + Nuovo articolo;+ New article
 Marche…;Brands…
 Marche;Brands
-Clic su una cella per modificarla · clic sull'intestazione per ordinare · il codice in rosso è doppio (stesso codice e stessa marca) · prima di ogni salvataggio la versione precedente va in personale/backup_catalogo.;Click a cell to edit it · click a header to sort · a part number in red is duplicated (same number and same brand) · before each save the previous version goes to personale/backup_catalogo.
+Clic su una cella per modificarla · la stella mette l'articolo tra i preferiti, che stanno in cima · clic sull'intestazione per ordinare · il codice in rosso è doppio (stesso codice e stessa marca) · prima di ogni salvataggio la versione precedente va in personale/backup_catalogo.;Click a cell to edit it · the star adds the article to the favourites, which come first · click a header to sort · a part number in red is duplicated (same number and same brand) · before each save the previous version goes to personale/backup_catalogo.
 Scrivi il nuovo nome e premi Rinomina: cambia su tutti gli articoli di quella marca (se il nome esiste già, le due marche si uniscono). Poi ricordati di salvare.;Write the new name and press Rename: it changes on all the articles of that brand (if the name already exists, the two brands are merged). Then remember to save.
 Filtra marche;Filter brands
 Articoli;Articles
@@ -1284,6 +1296,32 @@ PORTE DI RETE;NETWORK PORTS
 Segnali encoder;Encoder signals
 Segnale encoder;Encoder signal
 SEGNALI ENCODER;ENCODER SIGNALS
+Basetta;BaseUnit
+Disegna;Draw
+Alimentazione;Supply
+Disegna tutti o nessuno;Draw all or none
+Disegna {1};Draw {1}
+Morsetti di alimentazione da disegnare;Supply terminals to draw
+scrivi sì oppure no;write yes or no
+★ Preferiti;★ Favourites
+Sono gli stessi dell'archivio materiali e stanno in cima all'elenco dei codici. Per aggiungerne uno cercalo qui e premi la stella. Per toglierlo premila di nuovo.;The same as in the materials catalogue, and they come first in the list of part numbers. To add one, search for it here and press the star. Press it again to remove it.
+★ solo preferiti;★ favourites only
+solo preferiti;favourites only
+Preferito non salvato: {1};Favourite not saved: {1t}
+scrivi prima il codice dell'articolo;write the part number first
+Moduli preferiti;Favourite modules
+descrizione o codice;description or part number
+nei tuoi preferiti;in your favourites
+Togli dai preferiti;Remove from favourites
+Aggiungi ai preferiti;Add to favourites
+Preferiti: {1n};Favourites: {1}
+Trovati: {1n};Found: {1}
+Basette;BaseUnits
+nessuna;none
+chiara, con alimentazione;light, with supply
+scura, senza alimentazione;dark, without supply
+BaseUnit chiara, con alimentazione;Light BaseUnit, with supply
+BaseUnit scura, senza alimentazione;Dark BaseUnit, without supply
 MODULO;MODULE
 Niente da compilare: nelle pagine vanno la sigla, il codice e i morsetti di alimentazione, se ne ha.;Nothing to fill in: the pages show the label, the part number and the supply terminals, if any.
 CPU CJ2M con EtherNet/IP;CJ2M CPU with EtherNet/IP
@@ -1300,3 +1338,24 @@ Alimentazione supplementare moduli NX;NX additional unit supply
 Alimentazione supplementare I/O NX 4 A;NX additional I/O supply 4 A
 Alimentazione supplementare I/O NX 10 A;NX additional I/O supply 10 A
 CPU di sicurezza NX;NX safety CPU
+Compila le terminazioni vuote;Fill in the empty terminations
+Terminazioni compilate: {1n};Terminations filled in: {1}
+Scrive la morsettiera nei canali digitali senza terminazione, esclusi quelli con il componente;Writes the terminal strip on the digital channels without termination, except those with a component
+A cosa serve: il tuo modo di numerare gli ingressi e le uscite di una serie di PLC. Se la tabella è vuota, o nessuna riga va bene, valgono gli indirizzi soliti: I0.0 per Siemens, 0.00 e 100.00 per Omron CP e CJ, I001 per Omron NX.;What it is for: your own way of numbering the inputs and outputs of a PLC series. If the table is empty, or no row fits, the usual addresses apply: I0.0 for Siemens, 0.00 and 100.00 for Omron CP and CJ, I001 for Omron NX.
+Quale riga viene usata: la prima che va bene, dall'alto. Metti prima i casi particolari.;Which row is used: the first one that fits, from the top. Put the special cases first.
+l'inizio del codice dei moduli con l'asterisco, es. CP2E*. Più serie si separano con uno spazio;the start of the part number of the modules with the asterisk, e.g. CP2E*. Several series are separated by a space
+la riga vale solo se nella tabella PLC c'è anche un modulo di questa serie, es. CJ*. Vuoto = sempre;the row applies only if the PLC table also has a module of this series, e.g. CJ*. Empty = always
+DI = ingressi, DO = uscite, AI e AO = analogici;DI = inputs, DO = outputs, AI and AO = analogue
+il primo indirizzo proposto. Con canale e continuo: lettera, canale e due cifre, es. I000 = canale 0 punto 00, Q500 = canale 5 punto 00. Con parola: lettere e numero, es. AI300, oppure DI+1 e DO+1 = subito dopo l'ultimo canale digitale;the first address proposed. With canale and continuo: letter, channel and two digits, e.g. I000 = channel 0 point 00, Q500 = channel 5 point 00. With parola: letters and number, e.g. AI300, or DI+1 and DO+1 = right after the last digital channel
+canale = ogni 16 punti si passa al canale dopo (o prima, se il modulo ne ha meno per canale) e ogni modulo inizia un canale nuovo. continuo = si resta nello stesso canale anche oltre il 16. parola = un numero in più per ogni ingresso o uscita;canale = every 16 points you go to the next channel (or earlier, if the module has fewer per channel) and every module starts a new channel. continuo = you stay in the same channel even beyond 16. parola = one more number for every input or output
+solo con parola: quanto si aggiunge per ogni modulo già presente della stessa riga, es. 20 = AI300, AI320, AI340. Vuoto = si continua dall'ultimo usato;only with parola: how much is added for every module of the same row already there, e.g. 20 = AI300, AI320, AI340. Empty = it goes on from the last one used
+per te, non viene usata;for you, it is not used
+Serie;Series
+Insieme a;Together with
+Primo;First
+Conteggio;Count
+Salto;Step
+canale;canale
+continuo;continuo
+parola;parola
+riga {1}: primo indirizzo non valido: {2};row {1}: first address not valid: {2}

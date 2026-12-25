@@ -4,9 +4,11 @@
 
 🇬🇧 [English](README.md) · 🇮🇹 Italiano
 
+### 📖 [Guida completa, con schermate](GUIDA.md)
+
 Strumenti per gli schemi [QElectroTech](https://qelectrotech.org) (`.qet`): pagine PLC, morsettiere, modifiche in blocco (anche con Excel), distinta, motori e carichi, controllo e correzione. Funziona su Linux e Windows, sul tuo computer, senza connessione. Serve solo Python 3.8 o successivo.
 
-La pagina è in italiano e in inglese: segue la lingua del computer e si cambia in alto a destra. Le istruzioni complete, i nomi nel codice e le intestazioni dei file dei dati sono in italiano; i commenti nel codice sono in inglese. Il progetto prima si chiamava ControllaQET.
+La pagina è in italiano e in inglese: segue la lingua del computer e si cambia in alto a destra. La guida è in tutte e due le lingue. I nomi nel codice e le intestazioni dei file dei dati sono in italiano; i commenti nel codice sono in inglese. Il progetto prima si chiamava ControllaQET.
 
 > **In sviluppo.** I controlli sono indicativi e non sostituiscono il progettista, i manuali e le norme. Progetto indipendente e non ufficiale, non fa parte di QElectroTech.
 
@@ -23,7 +25,7 @@ La pagina si apre nel browser, con una scheda per ogni lavoro:
 | Scheda | A cosa serve |
 |---|---|
 | **Motori e carichi** | La catena di ogni motore (protezione, comando, inverter, morsetti, cavo) e il carico sulle fasi |
-| **PLC** | Pagine PLC da una tabella I/O, anche per CPU, bus adapter e alimentatori con porte di rete e morsetti di alimentazione; compilata nella pagina o in Excel, in una copia dello schema o in un file a parte |
+| **PLC** | Pagine PLC da una tabella I/O, anche per CPU, bus adapter e alimentatori con porte di rete e morsetti di alimentazione; compilata nella pagina o in Excel, in una copia dello schema o in un file a parte. Ogni canale digitale finisce su un morsetto, un rimando di pagina o la bobina di un relè di interfaccia. Una pagina elenca i codici da ordinare |
 | **Parametri** | Modifiche in blocco di fili, dati dei componenti, cartiglio e testi, su tutto lo schema o su una parte; oppure uno per uno, esportando una tabella Excel e rileggendola |
 | **Morsettiere** | Ordine e disegno delle morsettiere, singole e doppie |
 | **Distinta** | Dati per la distinta di QElectroTech, con un catalogo proprio |
@@ -59,7 +61,7 @@ python3 controlla_qet.py esempi/nastro_di_prova.qet    # apre subito uno schema
 python3 controlla_qet.py --help                        # tutte le opzioni
 ```
 
-Su Windows fai doppio clic su `avvia_windows.bat` o trascinaci sopra lo schema `.qet`. Le istruzioni complete sono in [LEGGIMI.txt](LEGGIMI.txt).
+Su Windows fai doppio clic su `avvia_windows.bat` o trascinaci sopra lo schema `.qet`. Tutte le funzioni, scheda per scheda, sono nella [guida](GUIDA.md).
 
 ## Dati modificabili
 

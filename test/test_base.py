@@ -1,4 +1,5 @@
 """python3 -m unittest discover test   (nessuna libreria da installare)"""
+import collections
 import ast
 import base64
 import csv
@@ -410,6 +411,320 @@ class Prove(unittest.TestCase):
         q.plc("plc_excel", {"m": M, "apri": False}, f)
         self.assertEqual(q.plc("plc_excel_leggi", {"m": M}, f)["quanti"], 0)
 
+    def test_basette_et200sp(self):
+        """The BaseUnit is an accessory of the module: one component, supply terminals only on the light one, counted in the bill of materials."""
+        f = Path(self.tmp.name) / "vuoto.qet"
+        f.write_text('<project title="x" version="0.100.0"><diagram order="1" title="A" cols="17" colsize="60" rows="8" rowsize="80" height="640"><elements/><conductors/></diagram><collection/></project>', encoding="utf-8")
+        M = []
+        for k in ("6ES7131-6BH01-0BA0", "6ES7131-6BH01-0BA0", "6ES7135-6HD00-0BA1", "6ES7510-1DJ01-0AB0"):
+            M.append(q.plc("plc_nuovo", {"m": M, "codice": k}, f)["modulo"])
+        self.assertEqual([m["bas"] for m in M], [g.CHIARA, g.SCURA, g.SCURA, ""])
+        self.assertEqual(M, q.plc_leggi(q.plc_testo(M)))
+        vecchia = q.plc_testo(M).replace(";Basetta", "").replace(";" + g.CHIARA, "").replace(";" + g.SCURA, "")
+        self.assertEqual({m["bas"] for m in q.plc_leggi(vecchia)}, {""})
+        for stabile in (True, False):
+            out, _ = self._inserisci(f, M, stabile)
+            pag = ET.fromstring(out.read_bytes()).findall("diagram")
+            morsetti = lambda s: [t.text for d in pag if d.get("title").startswith(s + " ") for t in d.iter("text") if t.text in ("L+", "M")]
+            self.assertEqual(sorted(set(morsetti("A1"))), ["L+", "M"])
+            self.assertEqual(morsetti("A2") + morsetti("A3"), [])
+            c = q.Controllo(out)
+            c.esegui()
+            v = {x["sigla"]: x for x in c.componenti()}
+            self.assertEqual([[a["designation"] for a in v[s]["acc"]] for s in ("A1", "A2", "A3", "A4")], [[g.CHIARA], [g.SCURA], [g.SCURA], []])
+            self.assertEqual(v["A1"]["campi"]["designation"], "6ES7131-6BH01-0BA0")
+        M[1]["bas"] = "6ES7193-XXXX"
+        self.assertIn("non riconosciuta", q.plc("plc_controlla", {"m": M}, f)["errori"][0])
+
+    def test_elenco_codici_plc(self):
+        """The list has every module with its BaseUnit, goes on to a second page, and is made again without copies."""
+        f = Path(self.tmp.name) / "vuoto.qet"
+        f.write_text('<project title="x" version="0.100.0"><diagram order="1" title="A" cols="17" colsize="60" rows="8" rowsize="80" height="640"><elements/><conductors/></diagram><collection/></project>', encoding="utf-8")
+        M = []
+        for k in ["6ES7510-1DJ01-0AB0"] + ["6ES7131-6BH01-0BA0"] * 14:
+            M.append(q.plc("plc_nuovo", {"m": M, "codice": k}, f)["modulo"])
+        atteso = [("A1", "6ES7510-1DJ01-0AB0"), ("A2", "6ES7131-6BH01-0BA0"), ("", g.CHIARA)]
+        for n in range(3, 16):
+            atteso += [("A%d" % n, "6ES7131-6BH01-0BA0"), ("", g.SCURA)]
+        for giro in range(2):
+            out, r = self._inserisci(f, M, True)
+            righe = []
+            pag = [d for d in ET.fromstring(out.read_bytes()).findall("diagram") if d.get("title").startswith("ELENCO CODICI PLC")]
+            self.assertEqual([d.get("title")[-1] for d in pag], ["1", "2"])
+            for d in pag:
+                t = [i.get("text") for i in d.findall("inputs/input")]
+                self.assertEqual(t[:3], ["Sigla", "Codice", "Descrizione"])
+                v = collections.defaultdict(list)
+                for i in d.findall("inputs/input")[3:]:
+                    v[int(i.get("y"))].append(i)
+                v = [v[y] for y in sorted(v)]
+                self.assertEqual(len(v[0]), 3)          # a BaseUnit never starts a page
+                self.assertGreater(int(v[-1][-2].get("x")), int(v[0][1].get("x")))      # and is indented
+                righe += [(z[0].get("text") if len(z) == 3 else "", z[-2].get("text")) for z in v]
+            self.assertEqual(righe, atteso)
+            c = q.Controllo(out)
+            c.esegui()
+            self.assertEqual(len(c.componenti()), 15)          # the list is not a component of the bill of materials
+
+    def test_preferiti(self):
+        """One list of favourites for the catalogue, the bill of materials and the PLC tab; the catalogue file is not touched."""
+        a, prima = q.archivio, q.archivio.FILE
+        a.FILE = Path(self.tmp.name) / "catalogo.csv"
+        try:
+            dati = "Codice;Descrizione;Produttore\r\nABC1;rele;X\r\nABC2;rele;X\r\n6ES7510-1DK03-0AB0;CPU;Siemens\r\n".encode()
+            a.FILE.write_bytes(dati)
+            f = Path(self.tmp.name) / "x.qet"
+            codici = lambda: [(v["c"], v["pref"]) for v in q.plc_pagina(f)["codici"]]
+            self.assertEqual(a.preferiti(), set())
+            self.assertEqual(codici()[0], ("6ES7510-1DK03-0AB0", False))        # without favourites, those in the catalogue come first
+            a.segna_preferito("ABC2", True)
+            self.assertEqual([(v["designation"], v["pref"]) for v in q.cerca_catalogo("rele")[0]], [("ABC2", True), ("ABC1", False)])
+            r = q.plc("plc_preferito", {"codice": "NX-ID5442", "si": True}, f)        # also a module that is not in the catalogue
+            self.assertEqual(r["preferiti"], ["NX-ID5442"])
+            self.assertEqual(a.preferiti(), {"ABC2", "NX-ID5442"})
+            a.segna_preferito("CP1E-N30DR-D", True)          # one of a series
+            serie = [c for c, p in codici() if p and c.endswith("*")]
+            if serie:
+                q.plc("plc_preferito", {"codice": serie[0], "si": False}, f)
+                self.assertNotIn("CP1E-N30DR-D", a.preferiti())
+            a.segna_preferito("ABC2", False)
+            self.assertNotIn("ABC2", a.preferiti())
+            self.assertRaises(ValueError, a.segna_preferito, " ", True)
+            self.assertEqual(a.FILE.read_bytes(), dati)
+        finally:
+            a.FILE = prima
+
+    def test_titoli_pagine_plc(self):
+        """The title says the kind of module, the same on all its pages."""
+        v = {"6ES7510-1DJ01-0AB0": "CPU", "6ES7214-1AG40-0XB0": "CPU", "6ES7138-6AA01-0BA0": "TM COUNT", "6ES7193-6AR00-0AA0": "BUS ADAPTER", "6ES7131-6BH01-0BA0": "DIGITAL INPUT",
+             "6ES7132-6BH01-0BA0": "DIGITAL OUTPUT", "6ES7223-1BH32-0XB0": "DIGITAL INPUT/OUTPUT", "6ES7135-6HD00-0BA1": "ANALOG OUTPUT", "NX-ID5442": "DIGITAL INPUT"}
+        mod = g.dati("moduli_plc")
+        for k, atteso in v.items():
+            with self.subTest(codice=k):
+                M = g.prepara(g.righe([g.nuovo([], "A1", k, mod, q.REGOLE)]), mod, q.REGOLE)
+                t = [p["t"] for p in g.genera(M, False).pag if p["t"].startswith("A1 ")]
+                self.assertTrue(t)
+                self.assertEqual(len(t), len(set(t)))
+                self.assertTrue(all(re.match(re.escape("A1 " + atteso) + r" (%?[IQ]?\d|A[IQ]\d|X\d|A, )", x) for x in t), t)
+
+    def test_disegna_e_accorpa(self):
+        """Channels and supply terminals without the tick are not drawn; the short groups of a module share the page."""
+        mod = g.dati("moduli_plc")
+        nuovo = lambda k, M=(): g.nuovo(list(M), "A%d" % (len(M) + 1), k, mod, q.REGOLE)
+        pagine = lambda M, **k: [p for p in g.genera(g.prepara(g.righe(M), mod, q.REGOLE), False, **k).pag if re.match(r"A\d ", p["t"])]
+        morsetti = lambda p: [e["val"][0] for e in p["e"] if e["n"] == "alimentazione"]
+        tm = nuovo("6ES7138-6AA01-0BA0")
+        self.assertEqual([p["t"] for p in pagine([tm])], ["A1 TM COUNT I0.0 - I0.2, Q0.0 - Q0.1", "A1 TM COUNT A, B, N, 24VDC, M"])
+        for x in tm["gruppi"]:
+            for c in x["canali"]:
+                c["dis"] = "" if c["ad"] in ("A", "B", "24VDC", "M") else "no"
+        p, = pagine([tm])
+        self.assertEqual((p["t"], morsetti(p)), ("A1 TM COUNT A, B, 24VDC, M", ["L+", "M"]))
+        self.assertEqual(sum(e["n"].startswith("canale_") for e in p["e"]), 4)
+        self.assertEqual([tm], q.plc_leggi(q.plc_testo([tm])))
+        # dark base: supply terminals listed without the tick; it can be put, and taken off the light one
+        M = [tm, nuovo("6ES7131-6BH01-0BA0", [tm])]
+        self.assertEqual([a["dis"] for a in M[1]["alim"]], ["no", "no"])
+        self.assertEqual([morsetti(p) for p in pagine(M)][1:], [[], []])
+        M[1]["alim"][0]["dis"], M[0]["alim"][1]["dis"] = "", "no"
+        self.assertEqual(M, q.plc_leggi(q.plc_testo(M)))
+        self.assertEqual([morsetti(p) for p in pagine(M)], [["L+"], ["L+"], []])
+        self.assertIn("non riconosciuto", g.verifica([dict(M[0], alim=[dict(pin="L+=x y", dis="no")])], mod, q.REGOLE)[0])
+        # nothing to draw: no page, but the module stays in the summary
+        for x in M[1]["gruppi"][0]["canali"]:
+            x["dis"] = "no"
+        M[1]["alim"][0]["dis"] = "no"
+        self.assertEqual(len(pagine(M)), 1)
+        # the native table of QET 0.200 keeps the position of the channels drawn
+        P = g.genera(g.prepara(g.righe([tm]), mod, q.REGOLE), True)
+        self.assertEqual([p["t"] for p in P.pag if p["t"].startswith("A1 ")], ["A1 TM COUNT A, B, 24VDC, M"])
+        # Excel: yes/no on channels and terminals
+        tab = q.tabella_excel.fogli_plc(M)
+        base = q.tabella_excel.valori(tab)["PLC"]
+        self.assertEqual(sorted({v["dis"] for v in base.values()}), ["no", "sì"])
+        k = next(k for k in base if k.startswith("A2|") and "|ALIM|" in k)
+        titoli = [t for t, _ in tab[0][1]]
+        righe = [(n, [i] + list(v[0])) for n, (i, v) in enumerate(tab[0][2].items(), 2)]
+        for _, x in righe:
+            if x[0] == k:
+                x[-1] = "SI"
+        cambi = q.tabella_excel.modifiche(tab, {"PLC": (["ID"] + titoli, righe)}, {"PLC": base})[0]
+        self.assertEqual(list(cambi.items()), [((k, "plc", "dis"), "")])
+        q.tabella_excel.canali_plc(M)[k][2]["dis"] = ""
+        self.assertEqual(M[1]["alim"][0]["dis"], "")
+        self.assertIn(b'type="list"', zipfile.ZipFile(io.BytesIO(q.tabella_excel.scrivi_xlsx(tab, "x"))).read("xl/worksheets/sheet1.xml"))
+
+    def test_uscite_analogiche_aq(self):
+        """Analogue outputs are AQ1, AQ2...; the tables saved with AO1 are read with the new name."""
+        mod = g.dati("moduli_plc")
+        a = g.nuovo([], "A1", "6ES7135-6HD00-0BA1", mod, q.REGOLE)
+        b = g.nuovo([a], "A2", "6ES7135-6HD00-0BA1", mod, q.REGOLE)
+        self.assertEqual([c["ad"] for m in (a, b) for x in m["gruppi"] for c in x["canali"]], ["AQ%d" % n for n in range(1, 9)])
+        testo = q.plc_testo([a, b])
+        self.assertEqual(q.plc_leggi(testo.replace("AQ", "AO")), [a, b])
+        self.assertEqual(q.plc_leggi(testo.replace(";AO;", ";AQ;")), [a, b])
+
+    def test_descrizioni_sopra(self):
+        """Channel descriptions: above the block, centred on its wire, at most in the space of three lines, never on the title of the page."""
+        mod = g.dati("moduli_plc")
+        m = g.nuovo([], "A1", "6ES7131-6BH01-0BA0", mod, q.REGOLE)
+        testi = ["START", "MODALITA' MANUALE AUTOMATICO", "READY INVERTER TRASPORTATORE PRODOTTO LATO SINISTRO", "PRESSOSTATO GENERALE " * 9, "X" * 60]
+        for c, t in zip(m["gruppi"][0]["canali"], testi):
+            c["des"] = t.strip()
+        p = next(p for p in g.genera(g.prepara(g.righe([m]), mod, q.REGOLE), False).pag if p["t"].startswith("A1 "))
+        blocchi = [e for e in p["e"] if e["n"] == "canale_di"]
+        righe = [0] * 8
+        for x, y, pt, t in p["i"][1:]:
+            k = min(range(8), key=lambda k: abs(x + 4 + g.preciso(t, pt) / 2 - blocchi[k]["x"]))
+            righe[k] += 1
+            self.assertLessEqual(abs(x + 4 + g.preciso(t, pt) / 2 - blocchi[k]["x"]), 1, t)
+            self.assertLessEqual(g.preciso(t, pt), 114)
+            self.assertTrue(50 <= y <= blocchi[k]["y"] - 70, (y, t))
+        self.assertEqual((righe[:3], righe[5:]), ([1, 2, 3], [1, 1, 1]))
+        self.assertLessEqual(max(righe), 4)
+
+    def test_canali_a_morsetto(self):
+        """Every digital channel, spares too, is wired to a terminal of the panel with its number; the analogue ones are not."""
+        mod, M = g.dati("moduli_plc"), []
+        for k in ("6ES7131-6BH01-0BA0", "6ES7132-6BH01-0BA0", "6ES7135-6HD00-0BA1", "6ES7138-6AA01-0BA0"):
+            M.append(g.nuovo(M, "A%d" % (len(M) + 1), k, mod, q.REGOLE))
+        can = M[0]["gruppi"][0]["canali"]
+        can[1].update(des="START", campo="SB1")
+        can[2].update(des="PRESSOSTATO", campo="SP1", mors="X7")
+        can[3].update(des="INTERNO", campo="KA1", mors="")        # inside the panel: straight to the device
+        can[4]["mors"] = ""
+        can[5].update(des="CONSENSO", campo="KA7", mors="RIMANDO")      # arrow to the page of KA7
+        M[1]["gruppi"][0]["canali"][6]["mors"] = "rimando"
+        self.assertEqual(M, q.plc_leggi(q.plc_testo(M)))
+        fili, y = collections.defaultdict(list), set()
+        P = g.genera(g.prepara(g.righe(M), mod, q.REGOLE), False)
+        for p in P.pag:
+            di = {e["u"]: e for e in p["e"]}
+            for a, ta, b, tb, num, _ in p["c"]:
+                if di[b]["n"] == "morsetto" and tb == P.def_["morsetto"]["T"][0][0] and di[a]["n"].startswith("canale_"):
+                    fili[num].append(di[b]["info"]["label"])
+                    y.add(di[b]["y"])
+        cerca = lambda t: [c["ad"] for m in M for x in m["gruppi"] if x["tipo"] == t for c in x["canali"]]
+        xi, xq = q.REGOLE["plc_terminazione_ingressi"], q.REGOLE["plc_terminazione_uscite"]
+        vuole = dict({k: [xi] for k in cerca("DI")}, **{k: [xq] for k in cerca("DO")})
+        vuole[can[2]["ad"]] = ["X7"]
+        rimandi = [can[5]["ad"], M[1]["gruppi"][0]["canali"][6]["ad"]]
+        for k in [can[3]["ad"], can[4]["ad"]] + rimandi:
+            del vuole[k]
+        frecce = [(di[c[2]]["n"], c[4]) for p in P.pag for di in [{e["u"]: e for e in p["e"]}] for c in p["c"] if c[4] in rimandi]
+        self.assertEqual(frecce, [(g.ARRIVA, rimandi[0]), (g.PARTE, rimandi[1])])
+        self.assertFalse([e for p in P.pag for e in p["e"] if e["info"].get("label") == "KA7"])
+        self.assertEqual((dict(fili), len(y)), (vuole, 1))
+        # emptied: only the block, no wire
+        numeri = [c[4] for p in P.pag for c in p["c"]]
+        self.assertEqual((numeri.count(can[4]["ad"]), numeri.count(can[3]["ad"])), (0, 1))
+        self.assertFalse([t for p in P.pag for t in p["i"] if t[3] == "?"])
+
+    def test_uscita_a_rele(self):
+        """RELAY: coil of an interface relay between output and negative; its contacts stay linked when the pages are made again."""
+        mod, f = g.dati("moduli_plc"), Path(self.tmp.name) / "rele.qet"
+        f.write_bytes((BASE / "esempi/nastro_di_prova.qet").read_bytes())
+        M = [g.nuovo([], "A21", "6ES7132-6BH01-0BA0", mod, q.REGOLE)]
+        M[0]["gruppi"][0]["partenza"] = "Q30.0"
+        for i, c in enumerate(M[0]["gruppi"][0]["canali"]):
+            c["ad"] = "Q%d.%d" % (30 + i // 8, i % 8)
+        c = M[0]["gruppi"][0]["canali"][2]
+        c.update(des="CONSENSO ROBOT", campo="KA30", mors="Relè")
+        M[0]["gruppi"][0]["canali"][5]["mors"] = "RELAY"        # without label: KA + number of the output
+        self.assertEqual(M, q.plc_leggi(q.plc_testo(M)))
+        for stabile in (True, False):
+            q.ripristina(f, "riparti")
+            a, _ = self._inserisci(f, M, stabile)
+            x = q.Controllo(a)
+            bob, = [s for s in x.simboli.values() if s.sigla == "KA30"]
+            fili = sorted(q.num(w[1]) for k in (0, 1) for w in x.fili_di[(bob.uuid, k)])
+            self.assertEqual((bob.tipo, bob.sottotipo, fili), ("master", "coil", sorted([c["ad"], q.REGOLE["plc_comune_uscite"]])))
+            self.assertEqual([s.tipo for s in x.simboli.values() if s.sigla == "KA30.5"], ["master"])
+            # a contact of the diagram is linked to it by hand in QElectroTech
+            t = ET.parse(a)
+            el = {e.get("uuid"): e for e in t.getroot().iter("element") if e.get("uuid")}
+            con = next(s for s in x.simboli.values() if s.tipo == "slave" and s.link and not s.e_plc)
+            for u in con.link:
+                for k in list(el[u].find("links_uuids")):
+                    if k.get("uuid") == con.uuid:
+                        el[u].find("links_uuids").remove(k)
+            for uno, altro in ((con.uuid, bob.uuid), (bob.uuid, con.uuid)):
+                lk = el[uno].find("links_uuids")
+                for k in list(lk):
+                    lk.remove(k)
+                ET.SubElement(lk, "link_uuid", uuid=altro)
+            t.write(a, encoding="utf-8")
+            M[0]["gruppi"][0]["canali"][3]["des"] = "NUOVA %s" % stabile
+            b, r = self._inserisci(a, M, stabile)
+            self.assertFalse([v for v in r["avvisi"] if "Non inseriti" in v])
+            x = q.Controllo(b)
+            bob, = [s for s in x.simboli.values() if s.sigla == "KA30"]
+            self.assertEqual((bob.link, x.simboli[con.uuid].link, len(x.fili_di[(bob.uuid, 0)])), ([con.uuid], [bob.uuid], 1))
+            self.assertIn(("NUOVA %s" % stabile).encode(), b.read_bytes())
+            # the relay is no longer in the table: the module with the linked coil stays as it is
+            N = json.loads(json.dumps(M))
+            N[0]["gruppi"][0]["canali"][2]["campo"] = "KA31"
+            with self.assertRaisesRegex(ValueError, "collegate al resto"):
+                q.plc("plc_inserisci", dict(m=N, stabile=stabile), b, x)
+        N[0] = g.nuovo([], "A1", "6ES7131-6BH01-0BA0", mod, q.REGOLE)
+        N[0]["gruppi"][0]["canali"][0]["mors"] = "RELAY"
+        self.assertIn("solo per le uscite", g.verifica(N, mod, q.REGOLE)[0])
+
+    def test_indirizzi_a_regola(self):
+        """Table indirizzi_plc: empty = usual addresses; with rows, channel and two digits, continuous, words, words after the digital ones."""
+        mod = g.dati("moduli_plc")
+        self.assertEqual(q.tabella("indirizzi_plc", True), [])
+        col = q.SCHEMI["indirizzi_plc"][1].split(";")
+        regole = [dict(zip(col, x.split(";"))) for x in (
+            "CP1W-ADB21* CP1W-DAB21*;;AI;AI30;parola;10;", "CP1W-ADB21* CP1W-DAB21*;;AO;AQ35;parola;10;", "CP*;;DI;I000;canale;;", "CP*;;DO;Q2000;canale;;",
+            "NX1P2*;;DI;I000;continuo;;", "NX-*;CP*;DI;I5000;canale;;", "NX-*;CP*;AI;DI+1;parola;;", "NX-*;;DI;I100;canale;;")]
+        self.assertFalse(q.controlla_righe("indirizzi_plc", regole))
+        self.assertTrue(q.controlla_righe("indirizzi_plc", [dict(regole[2], Primo="0.00")]))
+
+        def prova(codici, r):
+            """{part number: [(first, last)] of every group}, with the round trip of the table."""
+            imp, M = dict(q.REGOLE, indirizzi_plc=r), []
+            for k in codici:
+                M.append(g.nuovo(M, "A%d" % (len(M) + 1), k, mod, imp))
+            self.assertEqual(g.moduli(g.righe(M), mod, imp), M)
+            return [(x["canali"][0]["ad"], x["canali"][-1]["ad"]) for m in M for x in m["gruppi"]]
+        cp = ["CP2E-N30DT1-D", "CP1W-8ED", "CP1W-ADB21", "CP1W-DAB21V"]
+        self.assertEqual(prova(cp, []), [("0.00", "1.05"), ("100.00", "101.03"), ("2.00", "2.07"), ("AI1", "AI2"), ("AQ1", "AQ2")])
+        self.assertEqual(prova(cp, regole), [("I000", "I105"), ("Q2000", "Q2103"), ("I200", "I207"), ("AI30", "AI31"), ("AQ45", "AQ46")])
+        nx = ["NX-ID5442", "NX-ID5442", "NX-AD4203"]
+        self.assertEqual(prova(["NX1P2-1040DT1"] + nx[:2], regole)[0], ("I000", "I023"))
+        self.assertEqual(prova(["NX1P2-1040DT1"] + nx[:2], regole)[2:], [("I100", "I115"), ("I200", "I215")])
+        self.assertEqual(prova(cp[:1] + nx, regole)[2:], [("I5000", "I5015"), ("I5100", "I5115"), ("AI52", "AI59")])
+        self.assertEqual(prova(["6ES7131-6BH01-0BA0"], regole), [("I0.0", "I1.7")])
+        self.assertEqual(g.sigla_rele(dict(campo="", ad="Q2000")), "KA2000")
+
+    def test_linee_fisse(self):
+        """Digital pages always have the positive and the negative, every potential at the same height on every page, on the grid."""
+        mod, M = g.dati("moduli_plc"), []
+        for k in ("6ES7131-6BH01-0BA0", "6ES7131-6BH01-0BA0", "6ES7132-6BH01-0BA0", "6ES7135-6HD00-0BA1", "6ES7214-1AG40-0XB0"):
+            M.append(g.nuovo(M, "A%d" % (len(M) + 1), k, mod, q.REGOLE))
+        M[1]["gruppi"][0]["canali"][7]["com"] = "+2"
+        P = g.genera(g.prepara(g.righe(M), mod, q.REGOLE), False)
+        pos, neg = q.REGOLE["plc_positivo"], q.REGOLE["plc_negativo"]
+        viste = {}
+        for p in P.pag:
+            di = {e["u"]: e for e in p["e"]}
+            linee = {}
+            for a, _, b, _, num, _ in p["c"]:
+                for e in (di[a], di[b]):
+                    if e["n"] in g.FRECCE and not e["giro"]:
+                        linee.setdefault(num, set()).add(e["y"])
+            for num, y in linee.items():
+                viste.setdefault(num, set()).update(y)
+            if "DIGITAL" in p["t"]:
+                self.assertTrue({pos, neg} <= set(linee), p["t"])
+                self.assertEqual("+2" in linee, p["t"] == "A2 DIGITAL INPUT I2.0 - I2.7", p["t"])
+            if "ANALOG" in p["t"]:
+                self.assertFalse(linee)
+        self.assertEqual((viste[pos], viste[neg], viste["+2"]), ({580}, {600}, {560}))
+        self.assertTrue(all(len(y) == 1 and not next(iter(y)) % 10 for y in viste.values()), viste)
+        self.assertEqual(len({min(y) for y in viste.values()}), len(viste))
+
     def test_contatore_encoder(self):
         """TM Count: inputs, outputs and encoder signals in one module; the signals have names, not addresses."""
         f = Path(self.tmp.name) / "vuoto.qet"
@@ -425,7 +740,7 @@ class Prove(unittest.TestCase):
         self.assertEqual(M, q.plc_leggi(q.plc_testo(M)))
         for stabile in (True, False):
             out, _ = self._inserisci(f, M, stabile)
-            pag = next(d for d in ET.fromstring(out.read_bytes()).findall("diagram") if "SEGNALI ENCODER" in d.get("title"))
+            pag = next(d for d in ET.fromstring(out.read_bytes()).findall("diagram") if d.get("title").endswith("TM COUNT A, B, N, 24VDC, M"))
             self.assertIn("ENCODER NASTRO", [t.get("text") for t in pag.iter("input")])
             self.assertIn("A1-A", [c.get("num") for c in pag.iter("conductor")])
         q.plc("plc_excel", {"m": M, "apri": False}, f)
@@ -448,7 +763,8 @@ class Prove(unittest.TestCase):
             c = q.Controllo(f)
             c.esegui()
             self.assertFalse([e for e in c.esiti if "nessun filo collegato" in e[3]])
-            self.assertTrue([e for e in c.esiti if "canali di riserva" in e[3]])
+            self.assertTrue([e for e in c.esiti if "canali di riserva" in e[3]])        # wired to a free terminal
+            self.assertFalse([e for e in c.esiti if "di riserva" in e[3] and "I0.0" in e[3]])
             visti = {t for s in c.simboli.values() for t in s.indirizzi}
             self.assertLessEqual({"I0.0", "I001", "5.00", "100.00"}, visti)
         # indirizzo Omron doppio
@@ -545,7 +861,7 @@ class Prove(unittest.TestCase):
             self.assertEqual(catena("next_report")[0], 0)
             self.assertEqual(len(catena("next_report")), len(catena("previous_report")))
             self.assertFalse([s for s in fr if not s.link and any(q.num(x[1]) == pos for x in c.fili_di[(s.uuid, 0)])])
-            self.assertEqual(len(c.pagine), 9)          # la mia, due riepiloghi, tre di ingressi e due di uscite della CPU, una dell'espansione
+            self.assertEqual(len(c.pagine), 10)         # la mia, l'elenco codici, due riepiloghi, tre di ingressi e due di uscite della CPU, una dell'espansione
 
     def test_excel_plc(self):
         """Tabella I/O in Excel: andata e ritorno, righe riordinate, modifiche a video che non si perdono."""
@@ -575,7 +891,7 @@ class Prove(unittest.TestCase):
         self.assertEqual((r["quanti"], r["moduli"], r["avvisi"]), (0, M, []))
         libero = [c["ad"] for c in M[0]["gruppi"][0]["canali"] if not c["des"]]
         a, b = libero[:2] if len(libero) > 1 else [c["ad"] for c in M[0]["gruppi"][0]["canali"]][:2]
-        ritocca(ordina=True, **{a: ("Descrizione", "Pulsante  marcia"), b: ("Morsettiera", "=X9")})
+        ritocca(ordina=True, **{a: ("Descrizione", "Pulsante  marcia"), b: ("Terminazione", "=X9")})
         r = fai("plc_excel_leggi", M)
         self.assertEqual(r["quanti"], 2)
         self.assertEqual((canale(r["moduli"], a)["des"], canale(r["moduli"], b)["mors"]), ("Pulsante marcia", "=X9"))
@@ -587,14 +903,21 @@ class Prove(unittest.TestCase):
         fai("plc_salva", N, base=r["base"])
         r = fai("plc_excel_leggi", N)
         self.assertEqual((r["quanti"], canale(r["moduli"], a)["des"]), (0, "A VIDEO"))
+        # casella Terminazione svuotata in Excel: resta vuota
+        dig = next(c for c in g.nuovo([], "A98", "6ES7131-6BH01-0BA0", g.dati("moduli_plc"), dict(q.REGOLE, plc_terminazione_ingressi="X"))["gruppi"][0]["canali"])
+        self.assertEqual(dig["mors"], "X")
+        canale(N, b)["mors"] = "X"
+        fai("plc_excel", N, forza=True)
+        ritocca(**{b: ("Terminazione", "")})
+        self.assertEqual(canale(fai("plc_excel_leggi", N)["moduli"], b)["mors"], "")
         # una colonna grigia mischiata ferma tutto; negli analogici si scrive solo la descrizione
         ritocca(**{a: ("Modulo", "ALTRO")})
         with self.assertRaisesRegex(ValueError, "Espandi selezione"):
             fai("plc_excel_leggi", N)
         an = next(c["ad"] for m in M for z in m["gruppi"] if z["tipo"][0] == "A" for c in z["canali"])
         fai("plc_excel", N, forza=True)
-        ritocca(**{an: ("Morsettiera", "X1")})
-        with self.assertRaisesRegex(ValueError, "Morsettiera: su questa riga"):
+        ritocca(**{an: ("Terminazione", "X1")})
+        with self.assertRaisesRegex(ValueError, "Terminazione: su questa riga"):
             fai("plc_excel_leggi", N)
 
     def test_riepilogo_plc(self):

@@ -31,11 +31,12 @@ VECCHI = {
     "Fili": {"Numero": "Testo", "Sezione": "Sezione del filo", "Colore del filo (scritta)": "Colore del filo", "Tensione / protocollo": "Tensione / Protocollo", "Colore della linea": "Colore",
              "Spessore della linea": "Dimensione del tratto", "Colore del numero": "Colore del testo", "Numero visibile (sì/no)": "Testo visibile (sì/no)", "Grandezza del numero": "Dimensione del testo"},
     "Pagine": {"Titolo della pagina": "Titolo", "Impianto": "Installazione (=)", "Posizione": "Posizione (+)", "Revisione": "Indice della revisione"},
+    "PLC": {"Apparecchio": "Componente", "Device": "Componente", "Morsettiera": "Terminazione", "Terminal strip": "Terminazione"},
     "Testi": {"Grandezza": "Dimensione", "X": "Posizione X", "Y": "Posizione Y"},
 }
 # titles written by the program: when a table is read they go back to Italian from any language
 FOGLI = ("Componenti", "Fili", "Pagine", "Testi", "PLC")
-TITOLI = (["Dove", "Simbolo", "Pagina", "Da", "A", "Componente", "Tipo", "Modulo", "Codice", "Indirizzo", "Pin", "Descrizione", "Apparecchio", "Morsettiera", "Comune"]
+TITOLI = (["Dove", "Simbolo", "Pagina", "Da", "A", "Componente", "Tipo", "Modulo", "Codice", "Indirizzo", "Pin", "Descrizione", "Terminazione", "Comune", "Disegna"]
           + [v for d in (COMPONENTI, ALTRI, FILI, blocco.PAGINE, TESTI) for v in d.values()])
 NUMERI = {"numsize", "condsize", "pt", "x", "y", "rotation"}
 NS = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
@@ -55,6 +56,11 @@ def uguale(par, a, b):
             return abs(float(a.replace(",", ".")) - float(b.replace(",", "."))) < .005
         except ValueError:
             pass
+    if par == "dis":        # an empty cell means yes
+        try:
+            return _disegna(a) == _disegna(b)
+        except ValueError:
+            return False
     if par in ("color", "text_color", "displaytext"):
         a, b = (originale(x.strip().lower(), [*blocco.COLORI, "sì", "no"]).replace("ì", "i") for x in (a, b))     # yes and sì are the same value
     return a.strip() == b.strip()
@@ -171,21 +177,47 @@ def fogli(c):
     return r
 
 
-TIPI_PLC = {"DI": "Ingresso", "DO": "Uscita", "AI": "Ingresso analogico", "AO": "Uscita analogica", "NET": "Porta di rete", "ENC": "Segnale encoder", "MOD": "Senza canali"}
-CANALI = (("des", "Descrizione"), ("campo", "Apparecchio"), ("mors", "Morsettiera"), ("com", "Comune"))
+TIPI_PLC = {"DI": "Ingresso", "DO": "Uscita", "AI": "Ingresso analogico", "AO": "Uscita analogica", "NET": "Porta di rete", "ENC": "Segnale encoder", "MOD": "Senza canali", "ALIM": "Alimentazione"}
+CANALI = (("des", "Descrizione"), ("campo", "Componente"), ("mors", "Terminazione"), ("com", "Comune"), ("dis", "Disegna"))
+
+
+def ALIM(m):
+    """The supply terminals of a module as one more group: only "Disegna" can be changed."""
+    return dict(tipo="ALIM", canali=[a if "ad" in a else _Morsetto(a) for a in m.get("alim") or []])
+
+
+class _Morsetto(dict):
+    """A supply terminal seen as a channel: what is written on it goes to the terminal."""
+    def __init__(self, a):
+        super().__init__(ad=a["nome"], pin=a["pin"], des="", campo="", mors="", com=a["pot"], dis=a["dis"])
+        self.vero = a
+
+    def __setitem__(self, k, v):
+        super().__setitem__(k, v)
+        self.vero[k] = v
+
+
+def _disegna(v):
+    """Yes/no of the Disegna column, however it is written: "" = draw, "no" = do not draw."""
+    x = originale(v.strip().lower(), ["sì", "no"])
+    if x in ("", "sì", "si", "s", "x", "1", "yes", "y"):
+        return ""
+    if x in ("no", "n", "0"):
+        return "no"
+    raise ValueError("scrivi sì oppure no")
 
 
 def canali_plc(M):
     """{ID: (module, group, channel)}. The ID contains the part number: if the module is replaced by another one, the old rows do not apply."""
-    return collections.OrderedDict(("|".join((m["sigla"], m["codice"], g["tipo"], str(k))), (m, g, x)) for m in M for g in m["gruppi"] for k, x in enumerate(g["canali"]))
+    return collections.OrderedDict(("|".join((m["sigla"], m["codice"], g["tipo"], str(k))), (m, g, x)) for m in M for g in m["gruppi"] + [ALIM(m)] for k, x in enumerate(g["canali"]))
 
 
 def fogli_plc(M):
     """The I/O table of the PLC tab: a single sheet, one row per channel. M: the modules of genera_plc.moduli."""
     voci = collections.OrderedDict()
     for chiave, (m, g, x) in canali_plc(M).items():
-        voci[chiave] = ([m["sigla"], m["codice"], T(TIPI_PLC[g["tipo"]]), x["ad"], x["pin"]] + [x[p] for p, _ in CANALI], "%s, %s" % (m["sigla"], x["ad"]), "canale " + x["ad"],
-                        lambda p, v, chiave=chiave: [((chiave, "plc", p), " ".join(v.split()))], ("campo", "mors", "com") if g["tipo"] in ("AI", "AO", "NET", "ENC") else ())
+        voci[chiave] = ([m["sigla"], m["codice"], T(TIPI_PLC[g["tipo"]]), x["ad"], x["pin"]] + [T("no" if x["dis"] == "no" else "sì") if p == "dis" else x[p] for p, _ in CANALI], "%s, %s" % (m["sigla"], x["ad"]), "canale " + x["ad"],
+                        lambda p, v, chiave=chiave: [((chiave, "plc", p), _disegna(v) if p == "dis" else " ".join(v.split()))], ("des", "campo", "mors", "com") if g["tipo"] == "ALIM" else ("campo", "mors", "com") if g["tipo"] in ("AI", "AO", "NET", "ENC") else ())
     return [("PLC", [(t, None) for t in ("Modulo", "Codice", "Tipo", "Indirizzo", "Pin")] + [(t, p) for p, t in CANALI], voci)]
 
 
@@ -332,8 +364,9 @@ def scrivi_xlsx(c, segno):
         for n, (k, v) in enumerate(voci.items(), 2):
             o.append('<row r="%d">' % n + cella(0, n, k, 4) + "".join(cella(i, n, x, 1 if col[i][1] and col[i][1] not in v[4] else 4) for i, x in enumerate(v[0], 1)) + "</row>")
         # a protected sheet cannot be sorted: the read-only columns refuse typing through a validation rule
+        scelta = "".join('<dataValidation type="list" allowBlank="1" showErrorMessage="1" sqref="%s2:%s%d"><formula1>"%s,%s"</formula1></dataValidation>' % (_colonna(i), _colonna(i), len(voci) + 1, T("sì"), T("no")) for i, (_, p) in enumerate(col) if p == "dis")
         ferme = " ".join("%s1:%s%d" % (_colonna(i), _colonna(i), len(voci) + 1) for i, (_, p) in enumerate(col) if not p)
-        o.append('</sheetData><autoFilter ref="A1:%s%d"/><dataValidations count="1"><dataValidation type="custom" errorStyle="stop" allowBlank="0" showErrorMessage="1" errorTitle="%s" error="%s" sqref="%s"><formula1>FALSE</formula1></dataValidation></dataValidations></worksheet>' % (_colonna(len(col) - 1), len(voci) + 1, T("Sola lettura"), T("Questa colonna serve a ritrovare la riga: non si modifica. Scrivi nelle colonne con il titolo blu."), ferme))
+        o.append('</sheetData><autoFilter ref="A1:%s%d"/><dataValidations count="%d">%s<dataValidation type="custom" errorStyle="stop" allowBlank="0" showErrorMessage="1" errorTitle="%s" error="%s" sqref="%s"><formula1>FALSE</formula1></dataValidation></dataValidations></worksheet>' % (_colonna(len(col) - 1), len(voci) + 1, 1 + bool(scelta), scelta, T("Sola lettura"), T("Questa colonna serve a ritrovare la riga: non si modifica. Scrivi nelle colonne con il titolo blu."), ferme))
         tab.append((T(nome), "".join(o)))
     tab.append((SEGNO, '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="%s"><sheetData><row r="1">%s</row></sheetData></worksheet>' % (NS[1:-1], cella(0, 1, segno, 4))))
     tipo = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/"

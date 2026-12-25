@@ -1,0 +1,475 @@
+<p align="center"><img src="immagini/icona.svg" width="80" alt="QET Toolkit"></p>
+
+# QET Toolkit guide
+
+🇬🇧 English · 🇮🇹 [Italiano](GUIDA.md)
+
+QET Toolkit works on [QElectroTech](https://qelectrotech.org) diagrams (`.qet`). It draws PLC pages and terminal strips, changes many data at once, prepares the bill of materials and checks the diagram before you deliver it.
+
+You use it in the browser, but everything stays on your computer: no connection is needed and no file is sent anywhere.
+
+**Contents**
+
+1. [What you can do](#1-what-you-can-do)
+2. [Install and start](#2-install-and-start)
+3. [The first five minutes](#3-the-first-five-minutes)
+4. [How it works: original and copy](#4-how-it-works-original-and-copy)
+5. [New project](#5-new-project)
+6. [PLC tab](#6-plc-tab)
+7. [Terminal strips tab](#7-terminal-strips-tab)
+8. [Parameters tab](#8-parameters-tab)
+9. [Catalogue and Bill of materials tab](#9-catalogue-and-bill-of-materials-tab)
+10. [Motors and loads tab](#10-motors-and-loads-tab)
+11. [Check tab](#11-check-tab)
+12. [Compare tab](#12-compare-tab)
+13. [Data tab: adapting it to the way you work](#13-data-tab-adapting-it-to-the-way-you-work)
+14. [A complete job, step by step](#14-a-complete-job-step-by-step)
+15. [Common problems](#15-common-problems)
+16. [Files created and command line](#16-files-created-and-command-line)
+
+---
+
+## 1. What you can do
+
+| I want to... | Go to |
+|---|---|
+| Start a diagram with the cover page and title block already filled in | Start page, **New project** |
+| Draw the PLC pages from a list of inputs and outputs | **PLC** |
+| Write the channel descriptions in Excel | **PLC**, Export to Excel |
+| Get the list of PLC part numbers to order | **PLC**: the *PLC part numbers* page is created automatically |
+| Sort and draw the terminal strips | **Terminal strips** |
+| Set the cross-section or colour of all the wires, or change the date on every page | **Parameters** |
+| Change labels, wires, pages and texts one by one in a table | **Parameters**, Export to Excel |
+| Assign part numbers to the components for the bill of materials | **Bill of materials** |
+| Keep an archive of your materials, with favourites | **Open the catalogue** |
+| See whether every motor has protection, control and cable, and how much current the panel draws | **Motors and loads** |
+| Find duplicate labels, wires without a number, open references, spelling mistakes | **Check** |
+| Know what changed since the previous revision | **Compare** |
+| Change tables, rules and initial values | **Data** |
+
+---
+
+## 2. Install and start
+
+All you need is Python 3.8 or later. Download the zip from the [latest release](https://github.com/orlandil/QET-Toolkit/releases/latest), extract it anywhere and keep all the files together.
+
+**Linux.** Open a terminal in the folder and type, only once:
+
+```
+python3 controlla_qet.py --installa
+```
+
+Then look for **QET Toolkit** among your applications. If you prefer not to install it, start it with `python3 controlla_qet.py`.
+
+**Windows.** Install Python from [python.org](https://www.python.org), then double-click `avvia_windows.bat`. You can also drop a `.qet` file on it.
+
+The start page opens:
+
+![Start page](immagini/guide/avvio.png)
+
+- **Open a diagram**: choose a `.qet` file and the work tabs open.
+- **New project**: creates a diagram with the cover page filled in ([chapter 5](#5-new-project)).
+- **Open the catalogue**: the archive of your materials ([chapter 9](#9-catalogue-and-bill-of-materials-tab)).
+
+You can change the language, English or Italian, at the top right. It also applies to the Excel tables and to the pages drawn in the diagram. The names of files and folders, and of the items in the settings, are in Italian in both languages.
+
+**Updating.** Extract the new version and copy your old `personale/` folder into it: it holds everything you have customised.
+
+---
+
+## 3. The first five minutes
+
+Try it on the sample diagram, which contains mistakes made on purpose. Its texts are in Italian:
+
+1. Start the program, press **Open a diagram** and choose `esempi/nastro_di_prova.qet`.
+2. Open the **Check** tab: you see errors, points to verify and corrections ready to apply.
+3. Tick a correction and press **Apply**. A file called `nastro_di_prova_controllo.qet` appears next to the diagram.
+4. Press **Close and open in QET**, at the top right: the program closes and QElectroTech opens the corrected copy.
+
+The original is still as it was.
+
+---
+
+## 4. How it works: original and copy
+
+**The original diagram is never modified.** The first change creates a copy, `<name>_controllo.qet`. All later changes, from any tab, update that same copy.
+
+| Button at the top | What it does |
+|---|---|
+| **Undo last change** | Goes back one step, only one |
+| **Start again from the original** | Removes the copy and all its changes, including those made in QElectroTech |
+| **Close and open in QET** | Closes the program and opens the copy in QElectroTech |
+
+**Moving between QElectroTech and the Toolkit.** You can edit the copy by hand in QElectroTech, and your edits stay. Just remember two things:
+
+- before making changes from the Toolkit, **save and close** the copy in QElectroTech;
+- after saving in QElectroTech, **reload the Toolkit page**.
+
+**Positions** are written as page-row-column, as in QElectroTech cross-references: `2-F7` is page 2, row F, column 7.
+
+---
+
+## 5. New project
+
+![New project](immagini/guide/nuovo.png)
+
+You fill in the data only once. They go into the cover page, the title block of every page (including the ones you add later) and the project properties.
+
+- Empty fields show a dash and can be completed later.
+- The **title block** is chosen, with a preview, from the ones installed with QElectroTech and your own. To always have yours in the list, put the `.titleblock` file in `personale/cartigli/`.
+- In your own title block you can use `%{cliente}` (customer), `%{commessa}` (job), `%{quadro}` (panel) and the other fields of the form.
+- You can leave installed power and rated current empty: when the diagram is finished, the Check tab proposes them.
+- To change the values already written when the form opens, copy `dati/copertina.csv` to `personale/` and edit the copy.
+
+If the file already exists it is not overwritten: the new one is called `_2`, `_3` and so on.
+
+---
+
+## 6. PLC tab
+
+You fill in a table of inputs and outputs, and the program draws the pages.
+
+![PLC tab](immagini/guide/plc.png)
+
+### In short
+
+1. Type the part number or the description of the module and press **+ Add module**. Label, addresses and pins are filled in automatically.
+2. Fill in the channels, here or in Excel. The ones left empty become SPARE.
+3. Choose the QElectroTech version and press **Insert in the diagram**. The pages go at the end of the copy.
+
+**Create a separate file** writes `<name>_plc.qet` instead, with the PLC pages only.
+
+### Known modules
+
+- **Siemens**: S7-1200, S7-1500, ET 200SP, bus adapters, TM Count.
+- **Omron**: CP1E, CP1L, CP1W, CP2E, CJ1, CJ2, NJ, NX, NX1P2, NX102.
+- **Wago**: 750-430 and 750-530.
+
+They include digital, analogue, temperature and safety modules, CPUs with their network ports, and power supplies. If a module is missing, add it in **Data**, *PLC modules*, copying the pins from the manual. The *Pin source* column says where the pins come from and which ones to verify: read it before wiring.
+
+For CP1L and CP2E choose the full part number on the label (e.g. `CP2E-N40DR-A`), because the terminals change with the power supply and the type of output.
+
+**★ Favourites** opens the list of the modules you use most. The star puts them first in the search.
+
+### The columns
+
+| Column | What to write |
+|---|---|
+| **Draw** | Without the tick the channel is not drawn, but it stays in the summary |
+| **Description** | The function, e.g. START PUSH-BUTTON. Empty = SPARE |
+| **Component** | The label of what is connected, e.g. SB1. If present, it is drawn with the return to the common. With `RELAY` you can leave it empty |
+| **Termination** | Where the wire ends: the name of a terminal strip, `REFERENCE` or `RELAY`. It is already filled in with `X` on all digital channels |
+| **Common** | Only if the potential is not the usual one, e.g. `+2` |
+
+Enter moves to the row below, Shift+Enter to the one above. You can paste a block of cells copied from Excel. For analogue channels, network ports and encoders only the description is filled in.
+
+### How a digital channel is drawn
+
+| Termination | Component | Result |
+|---|---|---|
+| name, e.g. `X` or `XA30` | filled in | Wire, terminal, component, terminal and return to the common |
+| name, e.g. `X` or `XA30` | empty | Numbered wire down to the terminal, free below it: ready for the machine wiring or for spares |
+| `REFERENCE` | ignored | Wire with the page reference arrow: the component is drawn on another page |
+| `RELAY` (outputs only) | empty or filled in | Wire straight to the coil of an interface relay, with return to the common. The label is `KA` + output number, e.g. `KA4.0` for Q4.0, unless you write another one |
+| empty | filled in | Wire straight to the component, without terminals (inside the panel) |
+| empty | empty | Only the channel, without a wire |
+
+![Digital input page](immagini/guide/qet_ingressi.png)
+
+The wire number is the address of the channel. With `REFERENCE` the arrow is linked automatically if the diagram has only one free arrow with that wire number and the right direction; otherwise link it in QElectroTech.
+
+The `RELAY` coil is a normal QElectroTech symbol: link its contacts as usual. When you redo the PLC pages the contacts stay linked, as long as the relay label does not change. For an **input** driven by a relay contact, leave the termination empty and write the relay label in *Component*.
+
+**Fill in the empty terminations** writes the initial name in the digital channels that have neither a termination nor a component: use it for tables made with earlier versions.
+
+### Power supply lines
+
+- Every page with digital inputs or outputs always has the positive and the negative line, **at the same height on every page**. The other potentials have a fixed height too.
+- The lines are linked from one PLC page to the next with reference arrows. The first arrow is linked automatically if the diagram has only one free arrow with the same wire number; otherwise link it in QElectroTech.
+- The last arrow stays free: link it if the line goes on, otherwise delete it. As long as it is free, the Check tab reports it.
+- If a channel uses another potential, write it in the **Common** column: its line appears automatically.
+
+### ET 200SP BaseUnits
+
+Choose the BaseUnit next to the label. The **light** one (`…0DA0`) brings in the supply and has its L+ and M terminals drawn. The **dark** one (`…0BA0`) takes the supply from the unit on its left, so L+ and M start without a tick. The first module gets a light one, the others a dark one: set a light one where a new supply group begins.
+
+The BaseUnit goes into the bill of materials as an auxiliary article of the module.
+
+### The pages you get
+
+- **PLC part numbers**: label, part number and description of all the modules, with the BaseUnit indented below its module.
+- **PLC summary**: all the channels of each module, with the page where they are.
+- **Module pages**: up to 8 channels per page. Small groups of the same module are put together, to use fewer pages.
+
+![PLC part numbers](immagini/guide/qet_elenco_codici.png)
+
+![PLC summary](immagini/guide/qet_riepilogo.png)
+
+### Filling in the table in Excel
+
+1. Add the modules and press **Export to Excel**: a table opens with one row per channel.
+2. Fill in the columns with a **blue** title. The grey ones are read-only. You can filter, sort and fill in blocks of cells.
+3. Save as `.xlsx` and press **Import from Excel**: you see the list of what changes.
+4. Press **Insert in the diagram**.
+
+LibreOffice works too. If you later add modules or change labels and addresses, export again.
+
+### Redoing the pages
+
+Change the table and press **Insert in the diagram** again: the PLC pages are replaced, without duplicates.
+
+> **Take care with manual edits.** If you added a symbol, a drawing or a reference to a PLC page, that page and its module stay as they are, and the program tells you so. If you only deleted something, drew a wire or changed a number, the page is redone and the edit is lost. Write the changes you want to keep in the table.
+
+---
+
+## 7. Terminal strips tab
+
+It reads the terminals of the diagram, lets you choose their order and draws the terminal strip.
+
+![Terminal strips tab](immagini/guide/morsettiere.png)
+
+1. Choose the terminal strip.
+2. Put it in order: with **Sort** (by wire number, by page, by location and load) or by dragging the rows.
+3. Check it with **Show drawing** and press **Insert ... in the diagram**, or **Insert all terminal strips**.
+
+![Terminal strip drawn in the diagram](immagini/guide/qet_morsettiera.png)
+
+**What else you can do**
+
+- **Single or double terminals** (two levels): the button on the right of the row, or *Terminal type* for all of them.
+- **Move a wire**: drag its tag (e.g. `20-D2`) to another terminal or to the name of another terminal strip. In the copy the name of the terminal changes.
+- **Add spares**, single or double.
+- **Page reference**: shows or hides the page next to each component.
+- **Download** the drawing as SVG or the list as CSV, or print it.
+
+**What goes on top and what below.** With **Keep this location on top** you choose the location shown on top, usually the panel; everything else goes below. The program looks at the *Location* field of the components, which you can fill in for many of them at once from the Parameters tab. With *automatic* it decides by itself, using the location of the terminal strip or the `posizioni_quadro` item in Data, Settings.
+
+The order you choose is saved. A page called `TERMINAL STRIP X1 - GENERATED` is redone from scratch when you insert it again: to keep manual edits, change its title in QElectroTech. Terminal strips you drew yourself are not touched.
+
+---
+
+## 8. Parameters tab
+
+Two ways to change the data of the diagram without opening one component at a time. Symbols, terminals and wire routes stay where they are.
+
+![Parameters tab](immagini/guide/parametri.png)
+
+### The same value on many elements
+
+Choose **What**, **Parameter** and **New value**. The list of what changes appears below; if it is right, press **Apply**. With **+ Another change** you can make several at once.
+
+| What | Parameters |
+|---|---|
+| **Wires** | Cross-section, wire colour, function, voltage / protocol, cable; line colour and width; size, colour and visibility of the number |
+| **Component data** | Article number, description, manufacturer, supplier, quantity, comment, function, installation, location |
+| **Page title block** | Title, author, date, installation, location, revision, file |
+| **Texts** (labels, terminals, PLC addresses, ratings, references, free texts...) | Size, font, position |
+
+**How to write the values**
+
+| Write | Meaning |
+|---|---|
+| `6` | Size 6 for all |
+| `+1`, `-1`, `+20%`, `-10%` | Larger or smaller than now |
+| `empty` | Deletes the value |
+
+**Only on some** limits the change to certain pages `3, 5-8`, labels `KM, FU3`, wire numbers `L1, 24*` (the asterisk means "anything that follows"), or to the current value. If you write `empty` in *Where it is now*, only the elements not yet filled in are changed.
+
+Examples: cross-section 1.5 for all the `24*` wires; location `+Q1` for all the `KM`; the new date on every page.
+
+### Each element on its own, in Excel
+
+1. **Export to Excel** creates a table with the sheets Components, Wires, Pages and Texts, one row per element.
+2. Change the columns with a **blue** title and save. An emptied cell deletes the value. Do not touch the grey columns and the ID.
+3. **Import from Excel** shows the list of changes. If a value is wrong it tells you the sheet, row and column, and writes nothing.
+4. Press **Apply to the diagram**.
+
+You can sort and filter the rows, as long as you keep them whole. Only what you changed counts: an old table does not undo changes made elsewhere. Contacts are not listed, because they take their data from the coil.
+
+---
+
+## 9. Catalogue and Bill of materials tab
+
+### The catalogue
+
+The archive of the materials you use. Open it from the start page or from the Bill of materials tab. At first you see a small sample; yours is created when you save.
+
+![Catalogue](immagini/guide/catalogo.png)
+
+- **Search** in all the fields: with several words it finds the articles that contain all of them.
+- **Edit** directly in the cells; **+ New article**, **Copy** and **Remove** for the rows.
+- **★** adds an article to the **favourites**, which always come first. There is a single list, also used in the Bill of materials and PLC tabs.
+- **Brands…** merges brands written in different ways.
+- **Export to Excel / Import from Excel** for long jobs. Leave the ID empty in new rows.
+- Duplicate part numbers are in red. The previous version is kept before every save.
+
+### The bill of materials
+
+![Bill of materials tab](immagini/guide/distinta.png)
+
+1. Look for an article in the catalogue, on the left.
+2. Drag it onto the component, or click it and press "Put here".
+3. Press **Apply**: the data go into the copy.
+4. In QElectroTech create the table from the *Project* menu, by adding a nomenclature.
+
+*Only those without part number* shows what is missing. **Add the filled-in part numbers to the catalogue** saves the new ones. **Download grouped bill of materials as CSV** adds up identical parts and also counts auxiliary articles, such as PLC BaseUnits.
+
+If you fill in the **Symbol** column of the catalogue with a word from the name of the symbol, the program warns you when you put that part number on an unrelated symbol.
+
+---
+
+## 10. Motors and loads tab
+
+This tab is for viewing only: everything is read from the diagram.
+
+![Motors and loads tab](immagini/guide/motori.png)
+
+- **Motor chain**: protection, control, inverter, terminals and cable of each motor. The last column says what is missing.
+- **Load on the phases**: current per phase, unbalance and minimum rating of the main switch including the reserve.
+
+The power is read from the texts with the kW next to the motors. Loads without a written power are not included and are listed. Voltages, cos φ and reserve can be changed in Data, Settings.
+
+---
+
+## 11. Check tab
+
+![Check tab](immagini/guide/controllo.png)
+
+At the top are the **corrections** ready to apply, and below them all the **findings**, divided into errors, points to verify and information.
+
+1. Look at the *Becomes* column and change the text if needed.
+2. Tick the right corrections and press **Apply**.
+3. Fix the rest in QElectroTech, using the position shown.
+
+**What it checks**
+
+| Subject | Examples |
+|---|---|
+| Labels | Used twice or missing |
+| References | Arrows, contacts and coils not linked |
+| Wires and terminals | Wires without a number or with different numbers on the same connection, terminals without a wire |
+| Terminal strips | Differences between the diagram and the drawing of the terminal strip |
+| PLC | Addresses used twice, inputs and outputs swapped |
+| Fuses and overload relays | Comparison with wires, load and tables |
+| Motors and inverters | Missing protection, control or cable, unbalanced phases, inverters too small or too large |
+| Contactors | Interlocks, too many auxiliary contacts |
+| Bill of materials | Part numbers, brands and quantities missing or in conflict |
+| Texts | Spelling (Italian and English words), units, different terms for the same thing |
+| Pages and title block | Empty pages, titles, overlapping symbols, fields not filled in |
+
+- If a word is right but is reported, press **It is correct**: it will not be reported again.
+- You can turn off a check you do not need in **Data**, *Active checks*. There you can also turn on the ones that start switched off: selectivity, auxiliary contact of motor circuit breakers, fuse on the neutral, different positives on the same push-button panel.
+
+> The comparisons on fuses, overload relays and currents are **indicative**. They do not verify short circuit, inrush current and full selectivity, and they do not replace the sizing, the manuals and the standards.
+
+---
+
+## 12. Compare tab
+
+It shows what changed between two revisions: components, wires, terminals, PLC channels, texts and title block. It does not modify either diagram.
+
+![Compare tab](immagini/guide/confronto.png)
+
+- **Choose the other revision** and select the other `.qet` file. If it is the newer one, clear the tick on *The other revision is the older one*.
+- **Compare with the original** shows everything you changed in the copy.
+- **Export to Excel** creates the list with a *Done* column, to be ticked off in the workshop. **Print** prints it.
+
+---
+
+## 13. Data tab: adapting it to the way you work
+
+All the tables and rules of the program can be changed here. Above each table you find what it is for and how to fill in each column.
+
+![Data tab](immagini/guide/dati.png)
+
+| Table | What it is for |
+|---|---|
+| Overload relays and motor circuit breakers | The setting range for each motor power |
+| Fuses | The fuse for inverters, power supplies and other devices |
+| Wire current-carrying capacity | The amperes for each cross-section |
+| Settings | Voltages, cos φ, reserve, potentials, initial PLC values, panel locations |
+| Active checks | Turns each check on and off |
+| Words | Correct words, preferred terms, phrases to correct, brands |
+| Pages | Pages excluded from the checks, fields required on the cover page |
+| Standard labels | The label rules of your own standard |
+| PLC modules | Pins and supplies of the modules |
+| PLC addresses | Your own numbering of inputs and outputs, if it differs from the usual one. It starts empty |
+
+Your changes go to the `personale/` folder and apply to all diagrams. The initial values, in `dati/`, do not change: **Back to the initial values** restores them.
+
+**The settings to look at first**
+
+| Item | What it decides |
+|---|---|
+| `plc_positivo`, `plc_negativo` | The wire numbers of the supply on the PLC pages (initially `+24V` and `0V`) |
+| `plc_comune_ingressi`, `plc_comune_uscite` | The common of the inputs and of the outputs |
+| `plc_terminazione_ingressi`, `plc_terminazione_uscite` | The termination already written on input and output channels (initially `X`) |
+| `posizioni_quadro` | Which locations are inside the panel |
+| `tensione_trifase`, `tensione_monofase`, `cos_fi` | Three-phase voltage, single-phase voltage and power factor for the current calculations |
+| `riserva_generale_percento` | The reserve, in percent, for the rating of the main switch |
+
+The initial values are indicative: verify them before using them.
+
+---
+
+## 14. A complete job, step by step
+
+1. **New project**: fill in the cover page and create the file.
+2. In **QElectroTech** draw power and control circuits. Write the kW next to the motors, save and close.
+3. Open the diagram in the Toolkit, **PLC** tab: add the modules, fill in the channels in Excel, import them and insert the pages.
+4. **Close and open in QET**: link the supply arrows and finish the machine wiring. Save and close.
+5. Open it again in the Toolkit, **Parameters** tab: location of the components, cross-section and colour of the wires.
+6. **Terminal strips**: sort them and insert them all.
+7. **Bill of materials**: assign the part numbers.
+8. **Motors and loads**: check that nothing is missing.
+9. **Check**: apply the corrections and fix the rest in QElectroTech, until no errors are left.
+10. At the next revision, **Compare** gives you the list of what changed.
+
+The Toolkit opens the working copy again by itself, if there already is one.
+
+---
+
+## 15. Common problems
+
+| Problem | What to do |
+|---|---|
+| Windows says Python was not found | Install Python 3 from python.org and try again |
+| The page no longer responds | The program stops a few minutes after you close the page: start it again |
+| I made changes in QElectroTech and the Toolkit does not see them | Save in QElectroTech and reload the page |
+| The changes made by the Toolkit are gone | The copy was open in QElectroTech and you saved over it. Always close it before making changes from the Toolkit |
+| The import from Excel finds no changes | Save the table in Excel, in `.xlsx` format, then import it |
+| The import from Excel stops | The rows were sorted without all their columns: use "Expand the selection", or export again |
+| "Page reference arrow not linked" on the PLC pages | It is the start or the end of a supply line, or a channel with REFERENCE: link it in QElectroTech, or delete it if you do not need it |
+| A PLC module is not redone | It is on a page edited by hand. Delete its pages in the copy and insert it again |
+| The part number of the module is unknown | Add it in Data, PLC modules, with the pins taken from the manual |
+
+To report a bug, open an issue on [GitHub](https://github.com/orlandil/QET-Toolkit/issues), with a made-up diagram and no customer data.
+
+---
+
+## 16. Files created and command line
+
+The files are created next to the diagram:
+
+| File | What it is |
+|---|---|
+| `<name>_controllo.qet` | **The working copy**, the one to deliver |
+| `<name>_controllo.bak` | The version before the last change |
+| `<name>_controllo.html` | The check report |
+| `<name>_tabella_io.csv`, `.xlsx`, `.json` | The PLC table |
+| `<name>_parametri.xlsx`, `.json` | The parameters table |
+| `<name>_lavoro.json` | The order of the terminal strips |
+| `<name>_confronto.xlsx` | The list of differences |
+| `<name>_plc.qet` | The PLC pages only, with *Create a separate file* |
+
+The program needs the `.json` files: keep them as long as you work on the diagram.
+
+```
+python3 controlla_qet.py                          start page
+python3 controlla_qet.py diagram.qet              opens a diagram
+python3 controlla_qet.py diagram.qet --rapporto   only the report in the browser, without changes
+python3 controlla_qet.py diagram.qet --stampa     list of the findings in the terminal
+python3 controlla_qet.py --help                   all the options
+```
+
+The code of QET Toolkit was written with the help of Claude (Anthropic).

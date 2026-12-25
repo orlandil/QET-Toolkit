@@ -1,6 +1,9 @@
 QET TOOLKIT
 
 Tieni insieme tutti i file di questa cartella.
+La guida completa, con le schermate, e' in GUIDA.md: si legge meglio su
+https://github.com/orlandil/QET-Toolkit/blob/main/GUIDA.md
+English guide: GUIDE.md
 
 LINUX
   Una volta sola, dal terminale aperto in questa cartella:
@@ -106,7 +109,8 @@ PAGINE PLC DA TABELLA
   scrive <nome>_plc.qet, per QET 0.100 o 0.200.
   Codice e Partenza servono solo nella prima riga di ogni modulo e tipo.
   Il Canale parte da 0; i canali non scritti diventano RISERVA.
-  Morsettiera vuota = apparecchio interno. Comune vuoto = quello delle
+  Terminazione: nome della morsettiera, RIMANDO (freccia) o RELAY (bobina
+  di rele', solo uscite); vuota = niente morsetto. Comune vuoto = quello delle
   impostazioni. Controlla sul manuale i moduli con "DA VERIFICARE".
 
 CONFRONTO

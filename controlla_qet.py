@@ -98,6 +98,7 @@ SCHEMI = {
     "pagine": ("Pagine", "Tipo;Testo;Unita", {"Tipo": ["esclusa", "morsettiere", "copertina", "ordine"], "Testo": "t"}),
     "sigle_standard": ("Sigle standard", "Simbolo contiene;Morsetti minimi;Regola;Sigla;Descrizione", {"Simbolo contiene": "t", "Morsetti minimi": "n?", "Regola": ["inizia con", "contiene"], "Sigla": "t"}),
     "moduli_plc": ("Moduli PLC", "Codice;Marca;Descrizione;Tipo;Canali;Pin;Passo;Alimentazioni;Fonte pin", {"Codice": "t", "Tipo": list(genera_plc.TIPI), "Canali": "n", "Passo": "n?"}),
+    "indirizzi_plc": ("Indirizzi PLC", "Serie;Insieme a;Tipo;Primo;Conteggio;Salto;Nota", {"Serie": "t", "Tipo": ["DI", "DO", "AI", "AO"], "Primo": "t", "Conteggio": ["canale", "continuo", "parola"], "Salto": "n?"}),
 }
 NOTA_CSV = re.compile(r'\s*"?#')          # explanation lines in the CSV files: skipped when reading the data
 A_RIGHE = ("impostazioni", "controlli")     # here the personal file may contain only the changed rows
@@ -112,7 +113,7 @@ SENZA_SIGLA = re.compile(r"terre|earth|diode|scherm|ecran|network_supplies|/plc/
 
 SENZA_NOME = "(SENZA NOME)"
 CODA = "_controllo"           # the working copy is <name>_controllo.qet
-# PLC addresses. Siemens ones (I0.0, %Q1.7, E0.0, A0.0) are recognised everywhere. Omron CJ/CP (0.00, 100.15) and NX (I001, Q15000,
+# PLC addresses. Siemens ones (I0.0, %Q1.7, E0.0, A0.0) are recognised everywhere. Omron CJ/CP (0.00, 100.15) and NX (I001, Q500,
 # AI109) look like settings and labels: they count only on PLC symbols (see Simbolo.indirizzi).
 IND_SIEMENS = re.compile(r"^%?[IQEA]\d+\.[0-7]$")
 IND_OMRON = re.compile(r"^(\d{1,4}\.(0\d|1[0-5])|[IQ]\d{3,5}|A[IQO]\d{1,5})$")
@@ -121,7 +122,7 @@ GENERATA = re.compile(r"^(?:MORSETTIERA|TERMINAL STRIP) (.+?)(?: \(\d+/\d+\))? -
 TITOLO_DISEGNO = r"(?:MORSETTIERA|TERMINAL STRIP)\s+(\S+)"       # text above every terminal strip drawing
 # symbols made by genera_plc.py, in the category "plc" (or plc_2, plc_3... when the first one is still in use)
 SIMBOLO_PLC = re.compile(r"import/plc(_\d+)?/(canale|modulo)_\w+\.elmt$")
-PAGINA_PLC = re.compile(r"import/plc(_\d+)?/(canale_(di|do|ai|ao|net|enc)(_pin_lungo)?|modulo_\w+|campo_d[io](_lungo)?|morsetto|potenziale|alimentazione|01coming_arrow|02going_arrow)\.elmt$")
+PAGINA_PLC = re.compile(r"import/plc(_\d+)?/(canale_(di|do|ai|ao|net|enc)(_pin_lungo)?|modulo_\w+|elenco_codici_\d+|campo_d[io](_lungo)?|bobina_rele|morsetto|potenziale|alimentazione|01coming_arrow|02going_arrow)\.elmt$")
 CATEGORIA_PLC = re.compile(r"plc(_\d+)?$")
 FORMATO_PAGINA = {"title", "order", "folio", "cols", "colsize", "rows", "rowsize", "displaycols", "displayrows", "height", "version"}
 TAG_XML = re.compile(rb"<[^\s/>]+(?:\s+[^\s=]+\s*=\s*(?:\"[^\"]*\"|'[^']*'))*\s*(/?)>")
@@ -173,6 +174,8 @@ def controlla_righe(nome, righe, inizio=2):
             err.append("riga %d: il minimo è più alto del massimo" % n)
         if nome == "moduli_plc" and not err and len(x["Pin"].split()) != numero(x["Canali"]):
             err.append("riga %d: %d pin per %s canali" % (n, len(x["Pin"].split()), x["Canali"]))
+        if nome == "indirizzi_plc" and not err and not re.match(r"[A-Z]+\d+$|D[IO]\+1$" if x["Conteggio"] == "parola" else r"[A-Z]+\d{3,}$", x["Primo"]):
+            err.append("riga %d: primo indirizzo non valido: %s" % (n, x["Primo"]))
         if nome in ("pagine", "sigle_standard"):
             try:
                 re.compile(x.get("Testo") or x.get("Simbolo contiene") or "")
@@ -319,6 +322,7 @@ def carica_regole():
     R["standard_ordine_pagine"] = pag["ordine"]
     R["copertina"] = [(x["Testo"], x["Unita"]) for x in T["pagine"] if x["Tipo"] == "copertina"]
     R["sigle_standard"] = [(x["Simbolo contiene"], int(numero(x["Morsetti minimi"] or 0)), x["Regola"], x["Sigla"].upper(), x["Descrizione"]) for x in T["sigle_standard"]]
+    R["indirizzi_plc"] = T["indirizzi_plc"]
     # everything read without errors: from here on the rules change
     REGOLE.clear()
     REGOLE.update(R)
@@ -380,16 +384,15 @@ def catalogo(esempio=False):
 
 
 def cerca_catalogo(t, quanti=40):
-    """(first entries containing all the words of t, how many there are in total)."""
-    parole = t.lower().split()
-    r, n = [], 0
+    """(first entries containing all the words of t, favourites on top; how many there are in total)."""
+    parole, pref = t.lower().split(), archivio.preferiti()
+    r = []
     for v in catalogo(True):
         testo = " ".join(v.values()).lower()
         if all(p in testo for p in parole):
-            n += 1
-            if len(r) < quanti:
-                r.append(v)
-    return r, n
+            r.append(dict(v, pref=v["designation"] in pref))
+    r.sort(key=lambda v: not v["pref"])
+    return r[:quanti], len(r)
 
 
 def aggiungi_catalogo(righe):
@@ -836,6 +839,10 @@ class Controllo:
             # free terminals, except those already reported because they touch another symbol
             lib = [t for k, t in enumerate(s.term) if not self.fili_di.get((s.uuid, k)) and (s.uuid, k) not in toccano]
             if not lib:
+                # a spare channel may be wired to a terminal with nothing on the other side
+                oltre = [self.simboli.get(x[0]) for k in range(len(s.term)) for f in self.fili_di[(s.uuid, k)] for x in f[2:4] if x[0] != s.uuid]
+                if s.riserva and all(o and o.tipo == "terminal" and sum(bool(self.fili_di.get((o.uuid, k))) for k in range(len(o.term))) == 1 for o in oltre):
+                    riserve[s.sigla or "PLC"].append((s.indirizzi or [s.pos])[0])
                 continue
             nomi = [t["nome"] for t in lib if t["nome"]]
             coda = " (%s)" % ", ".join(nomi) if nomi else ""
@@ -1996,7 +2003,8 @@ class Controllo:
             testi = [t for t in testi if t.upper() != s.sigla.upper() and re.search(r"[A-Z]", t) and re.search(r"\d", t) and len(t) > 1
                      and not re.match(r"^([A-Z]{0,2}\d|[A-Z]\d+[+-]?|%?[IQ]\d+\.\d|[IQ]\d{3,5}|A[IQO]\d+|\d+ \S+|(SLOT|RAC|Pin)\b.*)$", t)]
             r.append(dict(u=s.uuid, sigla=s.sigla, nome=s.nome, tipo=s.tipo_file.split("import/")[-1].replace("/", " ").replace("_", " "), pos=", ".join(sorted({q.pos for q in v})), testo=" · ".join(sorted(set(testi), key=len, reverse=True)[:2])[:70],
-                          campi={k: s.info.get(k, "").strip() for k in self.CAMPI_DISTINTA}))
+                          campi={k: s.info.get(k, "").strip() for k in self.CAMPI_DISTINTA},
+                          acc=[{k: s.info.get("%s_auxiliary%d" % (k, i), "").strip() for k in self.CAMPI_DISTINTA} for i in range(1, 5) if s.info.get("designation_auxiliary%d" % i, "").strip()]))
         return r
 
     def distinta(self):
@@ -2186,7 +2194,7 @@ class Controllo:
                         o.append(("t", x + 3, (alto + basso) / 2 + largo(n, 7) / 2 + 4, 270, 7, n))
                     dx = (z * 11 - 2) if doppia else 4
                     for lato, chiave in ((0, "a"), (1, "b")):
-                        t = corto(" + ".join(dict.fromkeys(d if m.get("rif", True) else re.sub(r" \([^()]*\)$", "", d) for p in punti for d in p[chiave])), 38)
+                        t = corto(" + ".join(dict.fromkeys(d if m.get("rif", True) else re.sub(r" \([^()]*\)$", "", d) for p in punti for d in (T(z) if z.startswith(("rimando non", "morsetto senza")) else z for z in p[chiave]))), 38)
                         if t:
                             o.append(("t", x + dx, su + 1 if not lato else giu + 7 + largo(t, 6), 270, 6, t))
             pagine.append(o)
@@ -2254,8 +2262,9 @@ class Controllo:
         return nuovo, len(fatte)
 
     # ---------------- PLC pages inside the diagram ----------------
-    def pagine_plc(self):
+    def pagine_plc(self, rele=()):
         """(PLC pages made by the program and never touched, labels and PLC addresses drawn on the other pages).
+        rele: labels of the relay coils that will be drawn again: they keep their contacts.
 
         A page changed by hand, or linked to symbols of other pages, cannot be made again without losing work:
         it stays as it is, and with it the other pages of the same modules.
@@ -2264,12 +2273,15 @@ class Controllo:
         for s in self.simboli.values():
             di[s.pag.i].append(s)
         sigle = {i: {s.sigla for s in v if s.sigla and SIMBOLO_PLC.search(s.tipo_file)} for i, v in di.items()}
-        nostre = {p.i for p in self.pagine if sigle.get(p.i) and all(PAGINA_PLC.search(s.tipo_file) for s in di[p.i])
+        elenco = {i for i, v in di.items() if any("/elenco_codici_" in s.tipo_file for s in v)}      # the list of part numbers has no labels
+        nostre = {p.i for p in self.pagine if (sigle.get(p.i) or p.i in elenco) and all(PAGINA_PLC.search(s.tipo_file) for s in di[p.i])
                   and not any(len(p.xml.findall(k)) for k in ("shapes/*", "images/*", "tables/*"))}
+        bobine = collections.Counter(s.sigla for i in nostre for s in di[i] if s.tipo_file.endswith("/bobina_rele.elmt"))
+        rifatta = lambda s: s.tipo_file.endswith("/bobina_rele.elmt") and s.sigla in rele and bobine[s.sigla] == 1
         while True:
             fisse = set().union(*(sigle.get(p.i, set()) for p in self.pagine if p.i not in nostre))
             via = {i for i in nostre if sigle[i] & fisse or any(
-                u in self.simboli and self.simboli[u].pag.i not in nostre and s.tipo not in RIMANDI for s in di[i] for u in s.link)}
+                u in self.simboli and self.simboli[u].pag.i not in nostre and s.tipo not in RIMANDI and not rifatta(s) for s in di[i] for u in s.link)}
             if not via:
                 break
             nostre -= via
@@ -2283,7 +2295,7 @@ class Controllo:
         Steps: remove the previous PLC pages and their unused symbols, generate the new ones, take title block and numbering from the diagram,
         link the supply arrows to those already drawn, then read everything back and compare it with the original.
         """
-        nostre, altri = self.pagine_plc()
+        nostre, altri = self.pagine_plc({genera_plc.sigla_rele(c) for g in moduli.values() for t, b in g.items() if t == "DO" for c in b["can"] if c["dis"] != "no" and genera_plc.e_rele(c["mors"])})
         gia, usate = collections.OrderedDict(), collections.OrderedDict()
         plc = [s for s in altri if s.e_plc or s.indirizzi]
         for nome, g in moduli.items():
@@ -2368,6 +2380,22 @@ class Controllo:
                 d.insert(0, modello.find("properties"))
             for x in d.findall("elements/element/terminals/terminal"):
                 x.set("id", str(base + int(x.get("id"))))
+        # a relay coil drawn again is still the same symbol: it keeps its identifier, so the contacts on the other pages stay linked
+        bobine = {s.sigla: s for s in self.simboli.values() if s.pag.i in nostre and s.sigla and s.tipo_file.endswith("/bobina_rele.elmt") and any(u in self.simboli for u in s.link)}
+        for d in nuovo.findall("diagram"):
+            for e in d.findall("elements/element"):
+                s = bobine.pop(next((x.text or "" for x in e.iter("elementInformation") if x.get("name") == "label"), ""), None) if e.get("type").endswith("/bobina_rele.elmt") else None
+                if s:
+                    for w in d.iter("conductor"):
+                        for k in ("element1", "element2"):
+                            if w.get(k) == e.get("uuid"):
+                                w.set(k, s.uuid)
+                    e.set("uuid", s.uuid)
+                    for u in s.link:
+                        if u in self.simboli:
+                            ET.SubElement(e.find("links_uuids"), "link_uuid", uuid=u)
+        if bobine:
+            raise ValueError("Queste bobine hanno contatti collegati e non verrebbero ridisegnate: %s. Non ho inserito nulla." % ", ".join(sorted(bobine)))
         # link the arrows of the new pages to those of the diagram and write the references with the real page numbers
         dove = {e.get("uuid"): (n, float(e.get("x")), float(e.get("y"))) for n, d in enumerate(resta.findall("diagram") + nuovo.findall("diagram"), 1) for e in d.iter("element") if e.get("uuid")}
         legami, usati = {}, set()
@@ -2743,8 +2771,8 @@ HTML_DATI = """<div id=vg hidden>
 <div class="riq largo"><table id=gt></table></div></div>"""
 
 CSS += """
-.plc td{padding:3px 6px 3px 0;vertical-align:middle}.plc td:first-child{white-space:nowrap;font-variant-numeric:tabular-nums;font-weight:600}.plc tr.ris td:first-child{font-weight:400;color:var(--s)}
-.plc th:nth-child(1){width:6rem}.plc th:nth-child(2){width:4.5rem}.plc th:nth-child(3){width:46%}#vp h2 input{width:8rem;font-weight:400;font-size:1rem}#pl_e{margin:8px 0;padding:0 0 0 1.2rem}
+.plc td{padding:3px 6px 3px 0;vertical-align:middle}.plc td:nth-child(2){white-space:nowrap;font-variant-numeric:tabular-nums;font-weight:600}.plc tr.nod td:not(:first-child){opacity:.4}.plc tr.ris td:nth-child(2){font-weight:400;color:var(--s)}
+.plc th:nth-child(1){width:5.5rem}.plc th:nth-child(2){width:6rem}.plc th:nth-child(3){width:4.5rem}.plc th:nth-child(4){width:42%}.plc th:nth-child(4):last-child{width:auto}#pl_al label{margin-right:18px;white-space:nowrap}#vp h2 input{width:8rem;font-weight:400;font-size:1rem}#pl_e{margin:8px 0;padding:0 0 0 1.2rem}
 @media print{#vp{display:none!important}}"""
 
 HTML_PLC = """<div id=vp hidden>
@@ -2752,47 +2780,70 @@ HTML_PLC = """<div id=vp hidden>
 """ + stile.esito("", "plc", "", "", id_="es_tp") + """
 <div class="att azioni"><button class="i i-su" id=pl_xe>Esporta in Excel</button><button class="i i-giu" id=pl_xl>Importa da Excel</button><button class="p i i-giu" id=pl_ins>Inserisci nello schema</button><button id=pl_crea>Crea file a parte</button><label>Per <select id=pl_v><option value=1>QET 0.100 (stabile)</option><option value="">QET 0.200 o successivo</option></select></label></div>
 <p id=pl_m role=status></p><ul id=pl_e class=errore></ul><details id=pl_x hidden><summary>Elenco delle modifiche importate</summary><div class=largo><table id=pl_xt></table></div></details>
-<div class=att><label>Codice <input type=text id=pl_cod list=pl_lista style="width:15rem" placeholder="es. NX-ID5442"></label><datalist id=pl_lista></datalist><button class=m id=pl_agg>+ Aggiungi modulo</button>
-<button class=m id=pl_salva>Salva tabella</button><button class=m id=pl_apri>Apri tabella CSV</button><input type=file id=pl_file accept=".csv,.txt,.tsv" hidden><button class=m id=pl_scar>Scarica CSV</button></div>
-<div class=nomi id=pl_nomi role=group aria-label="Moduli PLC"></div><div id=pl_t></div></div>"""
+<div class=att><label>Codice <input type=text id=pl_cod list=pl_lista style="width:15rem" placeholder="es. NX-ID5442"></label><datalist id=pl_lista></datalist><datalist id=pl_term></datalist><button class=m id=pl_agg>+ Aggiungi modulo</button><button class=m id=pl_pf aria-expanded=false aria-controls=pl_pp>★ Preferiti</button>
+<button class=m id=pl_mo title="Scrive la morsettiera nei canali digitali senza terminazione, esclusi quelli con il componente">Compila le terminazioni vuote</button><button class=m id=pl_salva>Salva tabella</button><button class=m id=pl_apri>Apri tabella CSV</button><input type=file id=pl_file accept=".csv,.txt,.tsv" hidden><button class=m id=pl_scar>Scarica CSV</button></div>
+<div class=riq id=pl_pp hidden><h2>Moduli preferiti</h2><p class=spi>Sono gli stessi dell'archivio materiali e stanno in cima all'elenco dei codici. Per aggiungerne uno cercalo qui e premi la stella. Per toglierlo premila di nuovo.</p>
+<div class=att><label>Cerca <input type=text id=pl_pc style="width:18rem" placeholder="descrizione o codice"></label><span class=spi id=pl_pn role=status></span></div><div class=largo style="max-height:50vh;overflow-y:auto"><table id=pl_pt style="width:100%"></table></div></div>
+<div class=nomi id=pl_nomi role=group aria-label="Moduli PLC"></div><p class=spi id=pl_bt></p><div id=pl_t></div></div>"""
 
 JS_PLC = r"""
-(()=>{let S=D.plc.moduli,i=0,mod=false,xb=null,tc,giro=0;const K=D.plc.codici,CO=D.plc.comuni,CA=[['des','Descrizione'],['campo','Apparecchio'],['mors','Morsettiera'],['com','Comune']],
+(()=>{let S=D.plc.moduli,i=0,mod=false,xb=null,tc,giro=0;const K=D.plc.codici,BA=D.plc.basette,CO=D.plc.comuni,CA=[['des','Descrizione'],['campo','Componente'],['mors','Terminazione'],['com','Comune']],
  TI={DI:'Ingressi',DO:'Uscite',AI:'Ingressi analogici',AO:'Uscite analogiche',NET:'Porte di rete',ENC:'Segnali encoder',MOD:'Modulo senza canali'};
 const dico=(t,e)=>{el('pl_m').textContent=t||'';el('pl_e').innerHTML=(e||[]).map(x=>'<li>'+esc(x)).join('')};
 // S = modules, i = module shown, mod = unsaved changes, xb = Excel file last exported, giro = number of the last request
-const pieno=c=>CA.some(([k])=>c[k]),col=g=>/^[ANE]/.test(g.tipo)?CA.slice(0,1):CA;
+const pieno=c=>CA.some(([k])=>k!=='mors'&&c[k]),stile_=c=>(pieno(c)?'':'ris')+(c.dis==='no'?' nod':''),col=g=>/^[ANE]/.test(g.tipo)?CA.slice(0,1):CA;
 // channel types of the module, also for codes ending with * in the data file
-const tipi=m=>(K.find(k=>k.c===m.codice)||K.find(k=>k.c.endsWith('*')&&m.codice.startsWith(k.c.slice(0,-1)))||{t:[]}).t;
-el('pl_lista').innerHTML=K.map(k=>`<option value="${esc(k.c)}">${esc(k.d+(k.mio?' (nel tuo catalogo)':''))}</option>`).join('');
+const voce=m=>K.find(k=>k.c===m.codice)||K.find(k=>k.c.endsWith('*')&&m.codice.startsWith(k.c.slice(0,-1))),tipi=m=>(voce(m)||{t:[]}).t;
+const PF=()=>K.filter(k=>k.pref),stella=k=>`<button class=m data-pf="${esc(k.c)}" aria-pressed=${!!k.pref} title="${k.pref?'Togli dai preferiti':'Aggiungi ai preferiti'}" aria-label="${k.pref?'Togli dai preferiti':'Aggiungi ai preferiti'}">${k.pref?'★':'☆'}</button>`;
+// list of the part numbers: favourites first
+function lista(){el('pl_lista').innerHTML=[...PF(),...K.filter(k=>!k.pref)].map(k=>`<option value="${esc(k.c)}">${esc(_t(k.d)+' - '+k.c+(k.pref?' ('+_t('nei tuoi preferiti')+')':''))}</option>`).join('')}
+// favourites panel: without a search only the favourites, otherwise every module with all the words written
+function preferiti(){const w=el('pl_pc').value.toLowerCase().split(/\s+/).filter(Boolean),v=w.length?K.filter(k=>{const t=(k.d+' '+_t(k.d)+' '+k.c).toLowerCase();return w.every(x=>t.includes(x))}):PF();
+ el('pl_pn').textContent=w.length?`Trovati: ${v.length}`:`Preferiti: ${v.length}`;
+ el('pl_pt').innerHTML='<tr><th style="width:3rem"><th>Descrizione<th style="width:14rem">Codice<th style="width:12rem"></tr>'+v.map(k=>`<tr><td>${stella(k)}<td>${esc(_t(k.d))}<td>${esc(k.c)}<td>${k.c.endsWith('*')?'':`<button class=m data-agg="${esc(k.c)}">+ Aggiungi modulo</button>`}</tr>`).join('')}
+async function segnala(c){const k=K.find(k=>k.c===c),r=await chiedi('plc_preferito',{codice:c,si:!k.pref});if(!r.ok)return dico('',[r.errore]);aggiornaP(r.preferiti);const b=q('[data-pf]',el('pl_pt')).find(b=>b.dataset.pf===c);if(b&&!el('pl_pp').hidden)b.focus()}
+function aggiornaP(v){K.forEach(k=>k.pref=v.includes(k.c));lista();preferiti();q('[data-pf]',el('pl_t')).forEach(b=>b.outerHTML=stella(voce(S[i])))}
+// back from the catalogue page: the favourites may have changed there
+addEventListener('focus',async()=>{if(el('vp').hidden)return;const r=await chiedi('plc_preferiti',{});if(r.ok&&r.preferiti.join()!==K.filter(k=>k.pref).map(k=>k.c).sort().join())aggiornaP(r.preferiti)});
+lista();preferiti();el('pl_term').innerHTML=[...new Set(Object.values(D.plc.strisce).filter(Boolean))].map(x=>`<option value="${esc(x)}">`).join('')+['RIMANDO','RELAY'].map(x=>`<option value="${_t(x)}">`).join('');
+el('pl_pf').onclick=()=>{const p=el('pl_pp');p.hidden=!p.hidden;el('pl_pf').setAttribute('aria-expanded',!p.hidden);if(!p.hidden){preferiti();el('pl_pc').focus()}};
+el('pl_pc').oninput=preferiti;
+el('pl_pp').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.pf)segnala(b.dataset.pf);else if(b.dataset.agg)aggiungi(b.dataset.agg)};
 // buttons with the modules
 function nomi(){el('pl_nomi').innerHTML=S.map((m,n)=>`<button class=m data-i=${n} aria-pressed=${n===i}>${esc(m.sigla||'senza sigla')} ${esc(m.codice)} (${m.gruppi.reduce((a,g)=>a+g.canali.filter(pieno).length,0)}/${m.gruppi.reduce((a,g)=>a+g.canali.length,0)})</button>`).join('')}
 // result box: how many modules and how many channels have a text
 function riassunto(){const C=S.flatMap(m=>m.gruppi.flatMap(g=>g.canali)),n=C.filter(pieno).length;conto('tp',S.length);
+ el('pl_bt').textContent=BA.map(([k])=>[k,S.filter(m=>m.bas===k).length]).filter(z=>z[1]).map(([k,z])=>_t('Basette')+` ${k}: ${z}`).join(' · ');
  if(S.length)esito('es_tp','v',S.length===1?'1 modulo PLC':`${S.length} moduli PLC`,`${n} canali compilati su ${C.length}: gli altri diventano RISERVA.`);else esito('es_tp','','Nessun modulo PLC nella tabella','Scrivi un codice qui sotto e premi "Aggiungi modulo", oppure apri una tabella.')}
 // tables of the module shown, one per channel type
 function mostra(){i=Math.max(0,Math.min(i,S.length-1));nomi();riassunto();const m=S[i];el('pl_ins').disabled=el('pl_crea').disabled=el('pl_salva').disabled=el('pl_scar').disabled=el('pl_xe').disabled=el('pl_xl').disabled=!m;
  if(!m){el('pl_t').innerHTML='';return}
- el('pl_t').innerHTML=`<div class=att><label>Sigla <input type=text id=pl_sig value="${esc(m.sigla)}" style="width:7rem"></label><span>${esc(m.codice)}</span>${tipi(m).filter(t=>!m.gruppi.some(g=>g.tipo===t)).map(t=>`<button class=m data-piu=${t}>+ ${TI[t]}</button>`).join('')}<button class=m data-via=1>Togli modulo</button></div>`+
- m.gruppi.map((g,n)=>`<div class=riq>${g.tipo==='MOD'?`<h2>${TI.MOD}</h2><p class=spi>Niente da compilare: nelle pagine vanno la sigla, il codice e i morsetti di alimentazione, se ne ha.</p></div>`:g.tipo==='NET'||g.tipo==='ENC'?`<h2>${TI[g.tipo]}</h2>`:`<h2>${TI[g.tipo]}, dal primo indirizzo <input type=text data-p=${n} aria-label="Primo indirizzo, ${TI[g.tipo]}" value="${esc(g.partenza)}"></h2>`}${g.tipo==='MOD'?'':`<div class=largo><table class=plc><tr><th>Indirizzo<th>Pin${col(g).map(c=>'<th>'+c[1]).join('')}</tr>${g.canali.map((c,k)=>`<tr data-g=${n} data-k=${k} class="${pieno(c)?'':'ris'}"><td>${esc(c.ad)}<td>${esc(c.pin)}${col(g).map(([x,t])=>`<td><input type=text data-c=${x} aria-label="${t} ${esc(c.ad)}" value="${esc(c[x])}" placeholder="${x==='des'?_t('riserva'):x==='com'?esc(CO[g.tipo]||''):''}">`).join('')}</tr>`).join('')}</table></div></div>`}`).join('')}
+ el('pl_t').innerHTML=`<div class=att><label>Sigla <input type=text id=pl_sig value="${esc(m.sigla)}" style="width:7rem"></label><span>${esc(m.codice)}</span>${voce(m)?stella(voce(m)):''}${/^6ES713\d-6/.test(m.codice)?`<label>Basetta <select id=pl_bas><option value="">nessuna</option>${BA.map(([k,t])=>`<option value="${k}"${m.bas===k?' selected':''}>${k.slice(-4)} ${esc(_t(t))}</option>`).join('')}</select></label>`:''}${tipi(m).filter(t=>!m.gruppi.some(g=>g.tipo===t)).map(t=>`<button class=m data-piu=${t}>+ ${TI[t]}</button>`).join('')}<button class=m data-via=1>Togli modulo</button></div><div id=pl_al></div>`+
+ m.gruppi.map((g,n)=>`<div class=riq>${g.tipo==='MOD'?`<h2>${TI.MOD}</h2><p class=spi>Niente da compilare: nelle pagine vanno la sigla, il codice e i morsetti di alimentazione, se ne ha.</p></div>`:g.tipo==='NET'||g.tipo==='ENC'?`<h2>${TI[g.tipo]}</h2>`:`<h2>${TI[g.tipo]}, dal primo indirizzo <input type=text data-p=${n} aria-label="Primo indirizzo, ${TI[g.tipo]}" value="${esc(g.partenza)}"></h2>`}${g.tipo==='MOD'?'':`<div class=largo><table class=plc><tr><th><label title="Disegna tutti o nessuno"><input type=checkbox data-tutti=${n}${g.canali.every(c=>c.dis!=='no')?' checked':''}> Disegna</label><th>Indirizzo<th>Pin${col(g).map(c=>c[0]==='mors'?`<th title="Nome della morsettiera, RIMANDO per la freccia verso un'altra pagina, RELAY per la bobina di un relè (solo uscite). Vuoto = nessun filo">${c[1]}`:'<th>'+c[1]).join('')}</tr>${g.canali.map((c,k)=>`<tr data-g=${n} data-k=${k} class="${stile_(c)}"><td><input type=checkbox data-dis=1 aria-label="Disegna ${esc(c.ad)}"${c.dis==='no'?'':' checked'}><td>${esc(c.ad)}<td>${esc(c.pin)}${col(g).map(([x,t])=>`<td><input type=text data-c=${x}${x==='mors'?' list=pl_term':''} aria-label="${t} ${esc(c.ad)}" value="${esc(c[x])}" placeholder="${x==='des'?_t('riserva'):x==='com'?esc(CO[g.tipo]||''):x==='campo'&&g.tipo==='DO'&&/^(relay|rel[eèé]'?)$/i.test((c.mors||'').trim())?'KA'+esc(c.ad.replace(/^%?Q?/,'')):''}">`).join('')}</tr>`).join('')}</table></div></div>`}`).join('');morsetti()}
+// supply terminals of the module, each with its tick
+function morsetti(){const v=(S[i]||{}).alim||[];if(el('pl_al'))el('pl_al').innerHTML=v.length?`<div class=riq><h2>Morsetti di alimentazione da disegnare</h2><p>${v.map((a,n)=>`<label><input type=checkbox data-al=${n}${a.dis==='no'?'':' checked'}> <b>${esc(a.pin)}</b>${a.nome!==a.pin?' '+esc(a.nome):''} (${esc(a.pot)})</label>`).join(' ')}</p></div>`:''}
 async function chiedi(p,d){try{return await invia(p,d)}catch(e){return{ok:false,errore:'Il programma non risponde: riavvialo.'}}}
 // addresses and errors come from the server; an answer older than the last request is ignored
 async function controlla(){const n=++giro,r=await chiedi('plc_controlla',{m:S});if(n!==giro)return;if(!r.ok)return dico('',[r.errore]);
- if(r.moduli){r.moduli.forEach((m,a)=>m.gruppi.forEach((g,b)=>g.canali.forEach((c,k)=>S[a].gruppi[b].canali[k].ad=c.ad)));q('tr[data-k]',el('pl_t')).forEach(t=>{t.cells[0].textContent=S[i].gruppi[t.dataset.g].canali[t.dataset.k].ad})}
+ if(r.moduli){r.moduli.forEach((m,a)=>{S[a].alim=m.alim});if(!el('pl_al').contains(document.activeElement))morsetti();r.moduli.forEach((m,a)=>m.gruppi.forEach((g,b)=>g.canali.forEach((c,k)=>S[a].gruppi[b].canali[k].ad=c.ad)));q('tr[data-k]',el('pl_t')).forEach(t=>{t.cells[1].textContent=S[i].gruppi[t.dataset.g].canali[t.dataset.k].ad})}
  dico(mod?'Modifiche da salvare.':'',r.errori)}
 // check again 0.3 s after the last key
-function tocca(){mod=true;clearTimeout(tc);tc=setTimeout(controlla,300)}
+function tocca(){mod=true;giro++;clearTimeout(tc);tc=setTimeout(controlla,300)}
 el('pl_nomi').onclick=e=>{const b=e.target.closest('button');if(b){i=+b.dataset.i;mostra()}};
 // add a module
-el('pl_agg').onclick=async()=>{const c=el('pl_cod').value.trim();if(!c)return el('pl_cod').focus();
- const r=await chiedi('plc_nuovo',{m:S,codice:c});if(!r.ok)return dico('',[r.errore]);S.push(r.modulo);i=S.length-1;el('pl_cod').value='';mostra();tocca()};
+async function aggiungi(c){const r=await chiedi('plc_nuovo',{m:S,codice:c});if(!r.ok)return dico('',[r.errore]);S.push(r.modulo);i=S.length-1;el('pl_cod').value='';mostra();tocca()}
+el('pl_agg').onclick=()=>{const c=el('pl_cod').value.trim();c?aggiungi(c):el('pl_cod').focus()};
+// tables made before every channel had its terminal: only the empty cells, not the devices inside the panel
+el('pl_mo').onclick=()=>{let n=0;S.forEach(m=>m.gruppi.forEach(g=>g.canali.forEach(c=>{const x=D.plc.strisce[g.tipo];if(x&&!c.mors&&!c.campo){c.mors=x;n++}})));if(n){mostra();tocca()}dico(`Terminazioni compilate: ${n}`)};
 el('pl_cod').onkeydown=e=>{if(e.key==='Enter')el('pl_agg').click()};
 // remove the module, or add another group of channels to it
-el('pl_t').onclick=async e=>{const b=e.target.closest('button');if(!b)return;const m=S[i];
+el('pl_t').onclick=async e=>{const b=e.target.closest('button');if(!b)return;const m=S[i];if(b.dataset.pf)return segnala(b.dataset.pf);
  if(b.dataset.via){if(m.gruppi.some(g=>g.canali.some(pieno))&&!confirm('Tolgo '+(m.sigla||m.codice)+' con i canali compilati?'))return;S.splice(i,1);mostra();tocca()}
  else if(b.dataset.piu){const r=await chiedi('plc_nuovo',{m:S,codice:m.codice,sigla:m.sigla,tipi:[b.dataset.piu]});if(!r.ok)return dico('',[r.errore]);m.gruppi.push(...r.modulo.gruppi);mostra();tocca()}};
-el('pl_t').oninput=e=>{const x=e.target,m=S[i],r=x.closest('tr');if(x.id==='pl_sig')m.sigla=x.value.trim();else if(x.dataset.p)m.gruppi[x.dataset.p].partenza=x.value.trim();
- else{const c=m.gruppi[r.dataset.g].canali[r.dataset.k];c[x.dataset.c]=x.value;r.className=pieno(c)?'':'ris'}nomi();riassunto();tocca()};
+el('pl_t').oninput=e=>{const x=e.target,m=S[i],r=x.closest('tr');if(x.id==='pl_sig')m.sigla=x.value.trim();else if(x.id==='pl_bas'){m.bas=x.value;m.alim.forEach(a=>{if(a.pin==='L+'||a.pin==='M')a.dis=x.value===BA[1][0]?'no':''});morsetti()}
+ else if(x.dataset.al)m.alim[x.dataset.al].dis=x.checked?'':'no';
+ else if(x.dataset.tutti){m.gruppi[x.dataset.tutti].canali.forEach(c=>c.dis=x.checked?'':'no');q(`tr[data-g="${x.dataset.tutti}"]`,el('pl_t')).forEach(t=>{const c=m.gruppi[t.dataset.g].canali[t.dataset.k];q('[data-dis]',t)[0].checked=x.checked;t.className=stile_(c)})}else if(x.dataset.p)m.gruppi[x.dataset.p].partenza=x.value.trim();
+ else{const c=m.gruppi[r.dataset.g].canali[r.dataset.k];if(x.dataset.dis){c.dis=x.checked?'':'no';q('[data-tutti]',r.closest('table'))[0].checked=m.gruppi[r.dataset.g].canali.every(c=>c.dis!=='no')}else c[x.dataset.c]=x.value;r.className=stile_(c)}nomi();riassunto();tocca()};
 // Enter goes down one row, Shift+Enter up
 el('pl_t').onkeydown=e=>{const r=e.target.closest('tr');if(e.key!=='Enter'||!r||!e.target.dataset.c)return;const n=e.shiftKey?r.previousElementSibling:r.nextElementSibling,z=n&&q(`[data-c=${e.target.dataset.c}]`,n)[0];if(z)z.focus()};
 // paste a block of cells copied from Excel or LibreOffice
@@ -2999,13 +3050,14 @@ let VO=[],vs=null,vt=null;const adatto=(v,c)=>{const p=(v.simbolo||'').toLowerCa
 // search in the catalogue; an answer to an older search is ignored
 async function cerca(){const t=el('cq').value,r=await invia('cerca',{t});if(t!==el('cq').value)return;VO=r.voci||[];vs=null;
  el('cn').textContent=r.totale?(r.trovate>VO.length?`Prime ${VO.length} voci su ${r.trovate}: restringi la ricerca.`:`${r.trovate} ${r.trovate===1?'voce':'voci'}.`)+' Trascina una voce sul componente, oppure cliccala e poi premi "Metti qui".'+(r.esempio?' Questo è il catalogo di esempio: il tuo nasce quando aggiungi i codici o salvi dalla pagina del catalogo.':''):'Il catalogo è vuoto. Compila i codici e aggiungili con il pulsante qui sotto, oppure metti un file catalogo.csv nella cartella personale.';mostraV()}
-function mostraV(){el('cv').innerHTML=VO.map((v,i)=>`<button class=voce translate=no draggable=true data-v=${i} aria-pressed=${vs===i}><b>${esc(v.designation)}</b> ${esc(v.manufacturer)}<small>${esc(v.description)}${v.simbolo?' ['+esc(v.simbolo)+']':''}</small></button>`).join('')}
+function mostraV(){el('cv').innerHTML=VO.map((v,i)=>`<div class=vr><button class=m data-pv=${i} aria-pressed=${!!v.pref} title="${v.pref?'Togli dai preferiti':'Aggiungi ai preferiti'}" aria-label="${v.pref?'Togli dai preferiti':'Aggiungi ai preferiti'}">${v.pref?'★':'☆'}</button><button class=voce translate=no draggable=true data-v=${i} aria-pressed=${vs===i}><b>${esc(v.designation)}</b> ${esc(v.manufacturer)}<small>${esc(v.description)}${v.simbolo?' ['+esc(v.simbolo)+']':''}</small></button></div>`).join('')}
 // copies an article to a component and warns if it looks like the wrong kind
 function assegna(v,c){for(const k of ['designation','description','manufacturer','supplier'])if(v[k])setta(c,k,v[k]);
  el('msg').textContent=adatto(v,c)?`${v.designation} messo su ${c.sigla||c.nome}.`:`Attenzione: ${v.designation} nel catalogo è "${v.simbolo}", ma ${c.sigla||c.nome} è "${c.nome}".`;vs=null;mostraV();tabella();salva()}
 el('c3').onclick=()=>open('catalogo');addEventListener('focus',()=>{if(!el('vd').hidden&&vs===null)cerca()});
 el('cq').oninput=()=>{clearTimeout(vt);vt=setTimeout(cerca,200)};
-el('cv').onclick=e=>{const b=e.target.closest('.voce');if(b){vs=vs===+b.dataset.v?null:+b.dataset.v;mostraV();tabella()}};
+el('cv').onclick=async e=>{const s=e.target.closest('[data-pv]');if(s){const v=VO[s.dataset.pv],r=await invia('preferito',{codice:v.designation,si:!v.pref});if(!r.ok)return el('msg').textContent=r.errore;const si=!v.pref;VO.forEach(x=>{if(x.designation===v.designation)x.pref=si});return mostraV()}
+ const b=e.target.closest('.voce');if(b){vs=vs===+b.dataset.v?null:+b.dataset.v;mostraV();tabella()}};
 let vd_=null;el('cv').addEventListener('dragstart',e=>{const b=e.target.closest('.voce');if(b){vd_=+b.dataset.v;e.dataTransfer.setData('text/plain','x')}});
 el('tdi').addEventListener('dragover',e=>{const z=vd_===null?null:e.target.closest('tr[data-i]');via();if(z){e.preventDefault();z.classList.add('sopra')}});
 el('tdi').addEventListener('drop',e=>{const z=e.target.closest('tr[data-i]');if(vd_===null||!z)return;e.preventDefault();const v=VO[vd_];vd_=null;via();assegna(v,DI[z.dataset.i])});
@@ -3030,7 +3082,8 @@ el('tdi').onclick=e=>{const b=e.target.closest('button');if(!b)return;const c=DI
 el('sm').onchange=tabella;el('ce').oninput=tabella;
 const csv=R=>'\ufeff'+R.map(r=>r.map(x=>{x=String(x);if(/^[=@]/.test(x))x="'"+x;return'"'+x.replace(/"/g,'""')+'"'}).join(';')).join('\r\n');
 el('c1').onclick=()=>scarica(csv([['Etichetta','Dove','Componente','Testo sul simbolo',...CD.map(x=>x[1])].map(_t),...DI.map(c=>[c.sigla,c.pos,c.nome,c.testo,...CD.map(x=>val(c,x[0])||(x[0]==='quantity'?'1':''))])]),_t('Elenco componenti.csv'),'text/csv');
-el('c2').onclick=()=>{const G=new Map();for(const c of DI){const k=val(c,'designation')||c.nome+'|'+c.testo,g=G.get(k)||{c,q:0,s:[]};g.q+=parseFloat((val(c,'quantity')||'1').replace(',','.'))||1;if(c.sigla)g.s.push(c.sigla);G.set(k,g)}
+// grouped list: the accessories (auxiliary articles 1-4 of QET) are pieces to order too
+el('c2').onclick=()=>{const G=new Map();for(const c of DI.flatMap(c=>[c,...(c.acc||[]).map(a=>({u:'',nome:'',testo:'',sigla:c.sigla,campi:{...a,quantity:a.quantity||val(c,'quantity')}}))])){const k=val(c,'designation')||c.nome+'|'+c.testo,g=G.get(k)||{c,q:0,s:[]};g.q+=parseFloat((val(c,'quantity')||'1').replace(',','.'))||1;if(c.sigla)g.s.push(c.sigla);G.set(k,g)}
  const R=[["Numero dell'articolo",'Descrizione testuale','Costruttore','Fornitore','Quantità','Etichette'].map(_t)];for(const {c,q:n,s} of G.values())R.push([val(c,'designation'),val(c,'description')||c.nome+(c.testo?' - '+c.testo:''),val(c,'manufacturer'),val(c,'supplier'),n,s.sort(cmp).join(', ')]);
  for(const [t,f] of [['Morsetto singolo',b=>b.length<2],['Morsetto doppio',b=>b.length>1&&!b[1].d],['Morsetto doppio con diodo',b=>b.length>1&&b[1].d]]){const x=M.filter(m=>m.nome!==D.senza).map(m=>[m.nome,m.blocchi.filter(f).length]).filter(z=>z[1]);if(x.length)R.push(['',_t(t),'','',x.reduce((a,z)=>a+z[1],0),x.map(z=>z[0]+' ('+z[1]+')').join(', ')])}
  scarica(csv(R),_t('Distinta materiali.csv'),'text/csv')};
@@ -3090,6 +3143,7 @@ def html_carichi(c):
 
 CSS += """
 .due{display:grid;grid-template-columns:270px minmax(0,1fr);gap:20px;align-items:start}.due aside{position:sticky;top:8px}.due h2{margin:0 0 4px}#cv{max-height:55vh;overflow-y:auto;margin:8px 0}
+.vr{display:flex;gap:5px;align-items:flex-start}.vr button.m{padding:7px 8px}.vr .voce{min-width:0}
 .voce{display:block;width:100%;text-align:left;padding:7px 10px;margin:0 0 5px;cursor:grab;overflow-wrap:anywhere}.voce[aria-pressed=true]{outline:2px solid var(--v)}tr.sopra{outline:2px dashed var(--i);outline-offset:-2px}@media(max-width:800px){.due{grid-template-columns:minmax(0,1fr)}.due aside{position:static}}
 .fasi{display:grid;grid-template-columns:2rem minmax(0,1fr) 5rem;gap:6px 10px;align-items:center;max-width:560px;margin:8px 0 12px}.fasi i{background:var(--c2);height:16px;border-radius:4px;overflow:hidden}.fasi b{display:block;height:100%;background:var(--i)}.fasi span:nth-child(3n){text-align:right;font-variant-numeric:tabular-nums}"""
 
@@ -3238,14 +3292,36 @@ def ripristina(f, cosa):
     return "Si riparte dall'originale. La copia di prima si recupera con \"Annulla ultima modifica\"."
 
 
+def basi_plc():
+    """Description and brand of the ET 200SP BaseUnits, when they are in the catalogue."""
+    return {v["designation"]: (v["description"], v["manufacturer"]) for v in catalogo() if v["designation"] in genera_plc.BASETTE}
+
+
+def preferiti_plc():
+    """Favourite articles among the PLC modules. A module written as a series (CP1E-N30DR*) is a favourite when one of its part numbers is."""
+    v = archivio.preferiti()
+    return {k for k in (m["Codice"] for m in tabella("moduli_plc")) if k in v or any(genera_plc.della_serie(x, k) for x in v)}
+
+
+def preferito_plc(codice, si):
+    """Star of the PLC tab: the same list as the catalogue."""
+    if not si and codice.endswith("*"):
+        for x in archivio.preferiti():
+            if genera_plc.della_serie(x, codice):
+                archivio.segna_preferito(x, False)
+    archivio.segna_preferito(codice, si)
+
+
 def plc_pagina(f):
     """Data of the PLC tab. The table saved next to the diagram is loaded again by itself."""
     mod, voci, miei = tabella("moduli_plc"), collections.OrderedDict(), {v["designation"] for v in catalogo()}
+    scelti = preferiti_plc()
     for m in mod:
         v = voci.setdefault(m["Codice"], dict(c=m["Codice"], d=(m["Marca"] + " " + m["Descrizione"]).strip(), t=[]))
         v["t"].append(m["Tipo"])
+        v["pref"] = m["Codice"] in scelti
         v["mio"] = m["Codice"] in miei or any(genera_plc.della_serie(x, m["Codice"]) for x in miei)
-    r = dict(codici=sorted(voci.values(), key=lambda v: not v["mio"]), comuni=dict(DI=REGOLE["plc_comune_ingressi"], DO=REGOLE["plc_comune_uscite"]), moduli=[], errore="", file=file_tabella_io(f).name)
+    r = dict(codici=sorted(voci.values(), key=lambda v: not v["mio"]), comuni=dict(DI=REGOLE["plc_comune_ingressi"], DO=REGOLE["plc_comune_uscite"]), strisce=dict(DI=REGOLE["plc_terminazione_ingressi"], DO=REGOLE["plc_terminazione_uscite"]), basette=[[k, v.split(" ", 1)[1]] for k, v in genera_plc.BASETTE.items()], moduli=[], errore="", file=file_tabella_io(f).name)
     if file_tabella_io(f).exists():
         try:
             r["moduli"] = plc_leggi(file_tabella_io(f).read_bytes())
@@ -3332,6 +3408,10 @@ def plc_excel(cosa, x, M, f):
 def plc(cosa, x, f, c=None):
     """Requests of the PLC tab. c: the checked diagram, needed only by plc_inserisci."""
     mod, M = tabella("moduli_plc"), x.get("m") or []
+    if cosa == "plc_preferito":
+        preferito_plc(str(x["codice"]), bool(x.get("si")))
+    if cosa in ("plc_preferito", "plc_preferiti"):
+        return {"preferiti": sorted(preferiti_plc())}
     if cosa == "plc_leggi":
         return {"moduli": plc_leggi(x["testo"])}
     if cosa == "plc_nuovo":
@@ -3350,7 +3430,7 @@ def plc(cosa, x, f, c=None):
     f = coppia(f)[0]
     if cosa == "plc_inserisci":     # the diagram first: if it cannot be done, nothing is written
         pronti = genera_plc.prepara(genera_plc.righe(M), mod, REGOLE)
-        dati, n = c.inserisci_plc(pronti, lambda v, uscite, numero: genera_plc.genera(v, not x.get("stabile"), uscite=uscite, numero=numero))
+        dati, n = c.inserisci_plc(pronti, lambda v, uscite, numero: genera_plc.genera(v, not x.get("stabile"), uscite=uscite, numero=numero, basi=basi_plc(), elenco=pronti))
         out = scrivi_copia(c, f, dati)
     t = salva_tabella_io(f, M)
     if x.get("base"):       # the changes read from Excel are now saved: the next reading starts from here
@@ -3379,7 +3459,7 @@ def plc(cosa, x, f, c=None):
             avvisi.append("Sigla già usata da un altro simbolo: %s." % "; ".join(n["usate"]))
         return {"messaggio": " ".join(r), "avvisi": avvisi}
     pronti = genera_plc.prepara(genera_plc.righe(M), mod, REGOLE)
-    P = genera_plc.genera(pronti, not x.get("stabile"))
+    P = genera_plc.genera(pronti, not x.get("stabile"), basi=basi_plc())
     out = f.with_name(f.stem + "_plc.qet")
     if out.exists():
         shutil.copyfile(str(out), str(out.with_suffix(".bak")))
@@ -3788,6 +3868,10 @@ def servi(c, f, mostra=webbrowser.open):
                 elif cosa == "cerca":
                     v, n = cerca_catalogo(str(json.loads(corpo).get("t", "")))
                     r = {"ok": True, "voci": v, "trovate": n, "totale": len(catalogo(True)), "esempio": not file_personale("catalogo.csv").exists()}
+                elif cosa == "preferito":
+                    x = json.loads(corpo)
+                    archivio.segna_preferito(x["codice"], bool(x.get("si")))
+                    r = {"ok": True}
                 elif cosa == "cataloga":
                     r = {"ok": True, "aggiunte": aggiungi_catalogo(json.loads(corpo)["righe"])}
                 elif cosa in ("salva_dati", "ripristina_dati"):
@@ -3810,7 +3894,7 @@ def servi(c, f, mostra=webbrowser.open):
                 elif cosa == "apri_dati":
                     apri_cartella(PERSONALE)
                     r = {"ok": True, "cartella": str(PERSONALE)}
-                elif cosa in ("plc_leggi", "plc_nuovo", "plc_controlla", "plc_testo", "plc_excel", "plc_excel_leggi", "plc_salva", "plc_crea", "plc_inserisci"):
+                elif cosa in ("plc_preferito", "plc_preferiti", "plc_leggi", "plc_nuovo", "plc_controlla", "plc_testo", "plc_excel", "plc_excel_leggi", "plc_salva", "plc_crea", "plc_inserisci"):
                     r = dict(plc(cosa, json.loads(corpo), f, stato["c"]), ok=True)
                 elif cosa in ("blocco_prova", "blocco_scrivi"):
                     r = dict(modifica_parametri(stato["c"], f, json.loads(corpo)["r"], cosa == "blocco_scrivi"), ok=True)
@@ -3910,7 +3994,7 @@ def installa():
     print(T("Fatto: cerca \"QET Toolkit\" tra le applicazioni. Se sposti la cartella, ripeti questo comando."))
 
 
-VERSIONE = "1.2.1"      # also the name of the release on GitHub
+VERSIONE = "2.0.0"      # also the name of the release on GitHub
 AIUTO_IT = """Controllo e correzione di uno schema QElectroTech (.qet). Linux e Windows.
 
 Uso:   python3 controlla_qet.py schema.qet

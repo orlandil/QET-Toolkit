@@ -1,0 +1,10 @@
+﻿# A cosa serve: il tuo modo di numerare gli ingressi e le uscite di una serie di PLC. Se la tabella è vuota, o nessuna riga va bene, valgono gli indirizzi soliti: I0.0 per Siemens, 0.00 e 100.00 per Omron CP e CJ, I001 per Omron NX.
+# Quale riga viene usata: la prima che va bene, dall'alto. Metti prima i casi particolari.
+# Serie: l'inizio del codice dei moduli con l'asterisco, es. CP2E*. Più serie si separano con uno spazio
+# Insieme a: la riga vale solo se nella tabella PLC c'è anche un modulo di questa serie, es. CJ*. Vuoto = sempre
+# Tipo: DI = ingressi, DO = uscite, AI e AO = analogici
+# Primo: il primo indirizzo proposto. Con canale e continuo: lettera, canale e due cifre, es. I000 = canale 0 punto 00, Q500 = canale 5 punto 00. Con parola: lettere e numero, es. AI300, oppure DI+1 e DO+1 = subito dopo l'ultimo canale digitale
+# Conteggio: canale = ogni 16 punti si passa al canale dopo (o prima, se il modulo ne ha meno per canale) e ogni modulo inizia un canale nuovo. continuo = si resta nello stesso canale anche oltre il 16. parola = un numero in più per ogni ingresso o uscita
+# Salto: solo con parola: quanto si aggiunge per ogni modulo già presente della stessa riga, es. 20 = AI300, AI320, AI340. Vuoto = si continua dall'ultimo usato
+# Nota: per te, non viene usata
+Serie;Insieme a;Tipo;Primo;Conteggio;Salto;Nota

@@ -22,4 +22,6 @@ plc_positivo;+24V;Pagine PLC: il numero di filo del positivo di alimentazione, d
 plc_negativo;0V;Pagine PLC: il numero di filo del negativo di alimentazione, dove la tabella Moduli PLC ha il segno -
 plc_comune_ingressi;+24V;Pagine PLC: il numero di filo che alimenta i contatti in ingresso, se lasci vuoto il Comune del canale
 plc_comune_uscite;0V;Pagine PLC: il numero di filo di ritorno degli utilizzatori in uscita, se lasci vuoto il Comune del canale
+plc_terminazione_ingressi;X;Pagine PLC: la terminazione già scritta sugli ingressi digitali quando aggiungi un modulo: il nome della morsettiera, oppure RIMANDO. Se svuoti la casella il canale resta senza filo
+plc_terminazione_uscite;X;Pagine PLC: la terminazione già scritta sulle uscite digitali quando aggiungi un modulo: il nome della morsettiera, oppure RIMANDO. Se svuoti la casella il canale resta senza filo
 posizioni_quadro;Q*;Morsettiere: le posizioni dentro il quadro, che stanno sopra quando la scelta è automatica e la morsettiera non ha una posizione. Senza il +, separate da uno spazio. Q1 = solo Q1, Q* = tutte quelle che iniziano per Q

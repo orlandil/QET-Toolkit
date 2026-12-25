@@ -1,0 +1,475 @@
+<p align="center"><img src="immagini/icona.svg" width="80" alt="QET Toolkit"></p>
+
+# Guida di QET Toolkit
+
+🇬🇧 [English](GUIDE.md) · 🇮🇹 Italiano
+
+QET Toolkit lavora sugli schemi [QElectroTech](https://qelectrotech.org) (`.qet`). Disegna le pagine PLC e le morsettiere, cambia molti dati insieme, prepara la distinta e controlla lo schema prima della consegna.
+
+Si usa nel browser, ma tutto resta sul tuo computer: non serve la connessione e nessun file viene inviato.
+
+**Indice**
+
+1. [Cosa puoi fare](#1-cosa-puoi-fare)
+2. [Installare e avviare](#2-installare-e-avviare)
+3. [I primi cinque minuti](#3-i-primi-cinque-minuti)
+4. [Come lavora: originale e copia](#4-come-lavora-originale-e-copia)
+5. [Nuovo progetto](#5-nuovo-progetto)
+6. [Scheda PLC](#6-scheda-plc)
+7. [Scheda Morsettiere](#7-scheda-morsettiere)
+8. [Scheda Parametri](#8-scheda-parametri)
+9. [Catalogo e scheda Distinta](#9-catalogo-e-scheda-distinta)
+10. [Scheda Motori e carichi](#10-scheda-motori-e-carichi)
+11. [Scheda Controllo](#11-scheda-controllo)
+12. [Scheda Confronto](#12-scheda-confronto)
+13. [Scheda Dati: adattarlo al tuo modo di lavorare](#13-scheda-dati-adattarlo-al-tuo-modo-di-lavorare)
+14. [Un lavoro completo, passo per passo](#14-un-lavoro-completo-passo-per-passo)
+15. [Problemi frequenti](#15-problemi-frequenti)
+16. [File creati e riga di comando](#16-file-creati-e-riga-di-comando)
+
+---
+
+## 1. Cosa puoi fare
+
+| Voglio... | Vai in |
+|---|---|
+| Iniziare uno schema con copertina e cartiglio già compilati | Pagina di avvio, **Nuovo progetto** |
+| Disegnare le pagine PLC partendo da un elenco di ingressi e uscite | **PLC** |
+| Scrivere le descrizioni dei canali in Excel | **PLC**, Esporta in Excel |
+| Avere la lista dei codici PLC da ordinare | **PLC**: la pagina *Elenco codici PLC* si crea da sola |
+| Ordinare e disegnare le morsettiere | **Morsettiere** |
+| Mettere sezione o colore a tutti i fili, o cambiare la data su tutte le pagine | **Parametri** |
+| Cambiare sigle, fili, pagine e testi uno per uno in una tabella | **Parametri**, Esporta in Excel |
+| Assegnare i codici ai componenti per la distinta | **Distinta** |
+| Tenere un archivio dei materiali, con i preferiti | **Apri il catalogo** |
+| Vedere se ogni motore ha protezione, comando e cavo, e quanto assorbe il quadro | **Motori e carichi** |
+| Trovare sigle doppie, fili senza numero, rimandi aperti, errori di ortografia | **Controllo** |
+| Sapere cosa è cambiato rispetto alla revisione precedente | **Confronto** |
+| Cambiare tabelle, regole e valori di partenza | **Dati** |
+
+---
+
+## 2. Installare e avviare
+
+Serve solo Python 3.8 o successivo. Scarica lo zip dall'[ultima versione](https://github.com/orlandil/QET-Toolkit/releases/latest), estrailo dove vuoi e tieni insieme tutti i file.
+
+**Linux.** Apri il terminale nella cartella e scrivi, una volta sola:
+
+```
+python3 controlla_qet.py --installa
+```
+
+Poi cerchi **QET Toolkit** tra le applicazioni. Se non vuoi installarlo, lo avvii con `python3 controlla_qet.py`.
+
+**Windows.** Installa Python da [python.org](https://www.python.org), poi fai doppio clic su `avvia_windows.bat`. Puoi anche trascinarci sopra uno schema `.qet`.
+
+Si apre la pagina di avvio:
+
+![Pagina di avvio](immagini/guida/avvio.png)
+
+- **Apri uno schema**: scegli un `.qet` e si aprono le schede di lavoro.
+- **Nuovo progetto**: crea uno schema con la copertina compilata ([capitolo 5](#5-nuovo-progetto)).
+- **Apri il catalogo**: l'archivio dei materiali ([capitolo 9](#9-catalogo-e-scheda-distinta)).
+
+La lingua, italiano o inglese, si cambia in alto a destra. Vale anche per le tabelle Excel e per le pagine disegnate nello schema.
+
+**Aggiornare.** Estrai la versione nuova e copiaci dentro la tua vecchia cartella `personale/`: contiene tutto quello che hai personalizzato.
+
+---
+
+## 3. I primi cinque minuti
+
+Prova con lo schema di esempio, che contiene errori messi apposta:
+
+1. Avvia il programma, premi **Apri uno schema** e scegli `esempi/nastro_di_prova.qet`.
+2. Apri la scheda **Controllo**: vedi errori, punti da verificare e correzioni già pronte.
+3. Spunta una correzione e premi **Applica**. Accanto allo schema nasce `nastro_di_prova_controllo.qet`.
+4. Premi **Chiudi e apri in QET**, in alto a destra: il programma si chiude e QElectroTech apre la copia corretta.
+
+L'originale è rimasto com'era.
+
+---
+
+## 4. Come lavora: originale e copia
+
+**Lo schema originale non viene mai modificato.** Alla prima modifica nasce una copia, `<nome>_controllo.qet`. Tutte le modifiche successive, da qualsiasi scheda, aggiornano sempre quella.
+
+| Pulsante in alto | Cosa fa |
+|---|---|
+| **Annulla ultima modifica** | Torna indietro di un passo, uno solo |
+| **Riparti dall'originale** | Toglie la copia e tutte le sue modifiche, anche quelle fatte in QElectroTech |
+| **Chiudi e apri in QET** | Chiude il programma e apre la copia in QElectroTech |
+
+**Passare da QElectroTech al Toolkit e viceversa.** Puoi ritoccare la copia a mano in QElectroTech: i ritocchi restano. Ricorda solo due cose:
+
+- prima di modificare dal Toolkit, **salva e chiudi** la copia in QElectroTech;
+- dopo aver salvato in QElectroTech, **ricarica la pagina** del Toolkit.
+
+**Le posizioni** sono scritte come pagina-riga-colonna, come nei rimandi di QElectroTech: `2-F7` è pagina 2, riga F, colonna 7.
+
+---
+
+## 5. Nuovo progetto
+
+![Nuovo progetto](immagini/guida/nuovo.png)
+
+Compili i dati una volta sola. Finiscono nella copertina, nel cartiglio di tutte le pagine (anche di quelle che aggiungerai) e nelle proprietà del progetto.
+
+- I campi vuoti restano con un trattino e si completano dopo.
+- Il **cartiglio** si sceglie tra quelli installati con QElectroTech e i tuoi, con l'anteprima. Per averne uno tuo sempre nell'elenco, metti il file `.titleblock` in `personale/cartigli/`.
+- In un cartiglio tuo puoi usare `%{cliente}`, `%{commessa}`, `%{quadro}` e gli altri campi del modulo.
+- Potenza installata e corrente nominale puoi lasciarle vuote: a schema finito le propone la scheda Controllo.
+- I valori già scritti quando apri il modulo si cambiano copiando `dati/copertina.csv` in `personale/` e modificando la copia.
+
+Se il file esiste già non viene sovrascritto: il nuovo prende `_2`, `_3` e così via.
+
+---
+
+## 6. Scheda PLC
+
+Compili una tabella di ingressi e uscite, e il programma disegna le pagine.
+
+![Scheda PLC](immagini/guida/plc.png)
+
+### In breve
+
+1. Scrivi il codice o la descrizione del modulo e premi **+ Aggiungi modulo**. Sigla, indirizzi e pin si compilano da soli.
+2. Compila i canali, qui o in Excel. Quelli lasciati vuoti diventano RISERVA.
+3. Scegli la versione di QElectroTech e premi **Inserisci nello schema**. Le pagine vanno in fondo alla copia.
+
+**Crea file a parte** scrive invece `<nome>_plc.qet` con le sole pagine PLC.
+
+### I moduli conosciuti
+
+- **Siemens**: S7-1200, S7-1500, ET 200SP, bus adapter, TM Count.
+- **Omron**: CP1E, CP1L, CP1W, CP2E, CJ1, CJ2, NJ, NX, NX1P2, NX102.
+- **Wago**: 750-430 e 750-530.
+
+Comprendono digitali, analogici, temperatura, sicurezza, CPU con porte di rete e alimentatori. Un modulo che manca si aggiunge in **Dati**, *Moduli PLC*, copiando i pin dal manuale. La colonna *Fonte pin* dice da dove arrivano i pin e quali verificare: leggila prima di cablare.
+
+Per CP1L e CP2E scegli il codice completo dell'etichetta (es. `CP2E-N40DR-A`), perché i morsetti cambiano con l'alimentazione e il tipo di uscita.
+
+**★ Preferiti** apre l'elenco dei moduli che usi di più. La stella li porta in cima alla ricerca.
+
+### Le colonne
+
+| Colonna | Cosa scrivere |
+|---|---|
+| **Disegna** | Senza la spunta il canale non viene disegnato, ma resta nel riepilogo |
+| **Descrizione** | La funzione, es. PULSANTE START. Vuota = RISERVA |
+| **Componente** | La sigla di ciò che è collegato, es. SB1. Se c'è, viene disegnato con il ritorno al comune. Con `RELAY` puoi lasciarla vuota |
+| **Terminazione** | Dove finisce il filo: il nome di una morsettiera, `RIMANDO` o `RELAY`. Parte già compilata con `X` su tutti i canali digitali |
+| **Comune** | Solo se il potenziale è diverso da quello solito, es. `+2` |
+
+Invio passa alla riga sotto, Maiusc+Invio a quella sopra. Puoi incollare un blocco di celle copiato da Excel. Per analogiche, porte di rete ed encoder si compila solo la descrizione.
+
+### Come viene disegnato un canale digitale
+
+| Terminazione | Componente | Risultato |
+|---|---|---|
+| nome, es. `X` o `XA30` | compilato | Filo, morsetto, componente, morsetto e ritorno al comune |
+| nome, es. `X` o `XA30` | vuoto | Filo numerato fino al morsetto, libero sotto: pronto per il bordo macchina o per le riserve |
+| `RIMANDO` | non importa | Filo con la freccia di rimando: il componente è disegnato in un'altra pagina |
+| `RELAY` (solo uscite) | vuoto o compilato | Filo diretto alla bobina di un relè di interfaccia, con ritorno al comune. La sigla è `KA` + numero dell'uscita, es. `KA4.0` per Q4.0, se non ne scrivi un'altra |
+| vuota | compilato | Filo diretto al componente, senza morsetti (interno quadro) |
+| vuota | vuoto | Solo il canale, senza filo |
+
+![Pagina di ingressi digitali](immagini/guida/qet_ingressi.png)
+
+Il numero del filo è l'indirizzo del canale. Con `RIMANDO` la freccia si collega da sola se nello schema c'è una sola freccia libera con quel numero di filo e nel verso giusto; altrimenti la colleghi in QElectroTech. 
+
+La bobina di `RELAY` è un simbolo normale di QElectroTech: ci colleghi i contatti come sempre. Quando rifai le pagine PLC i contatti restano collegati, purché la sigla del relè non cambi. Per un **ingresso** comandato dal contatto di un relè lascia vuota la terminazione e scrivi la sigla del relè in *Componente*.
+
+**Compila le terminazioni vuote** scrive il nome di partenza nei canali digitali che non hanno né terminazione né componente: serve per le tabelle fatte con le versioni precedenti.
+
+### Le alimentazioni
+
+- Ogni pagina con ingressi o uscite digitali ha sempre la linea del positivo e quella del negativo, **alla stessa altezza su tutte le pagine**. Gli altri potenziali hanno anche loro un'altezza fissa.
+- Le linee sono collegate da una pagina PLC alla successiva con le frecce di rimando. La prima freccia si collega da sola se nello schema c'è una sola freccia libera con lo stesso numero di filo; altrimenti la colleghi in QElectroTech.
+- L'ultima freccia resta libera: collegala se la linea prosegue, altrimenti cancellala. Finché è libera, la scheda Controllo la segnala.
+- Se un canale va su un altro potenziale, scrivilo nella colonna **Comune**: la linea compare da sola.
+
+### Basette ET 200SP
+
+Accanto alla sigla scegli la basetta. La **chiara** (`…0DA0`) porta l'alimentazione e ha i morsetti L+ e M disegnati. La **scura** (`…0BA0`) prende l'alimentazione da quella alla sua sinistra, quindi L+ e M partono senza spunta. Il primo modulo nasce con la chiara, gli altri con la scura: metti una chiara dove inizia un nuovo gruppo di alimentazione.
+
+La basetta entra nella distinta come articolo ausiliario del modulo.
+
+### Le pagine che ottieni
+
+- **Elenco codici PLC**: sigla, codice e descrizione di tutti i moduli, con la basetta rientrata sotto il suo modulo.
+- **Riepilogo PLC**: tutti i canali di ogni modulo, con la pagina in cui si trovano.
+- **Pagine dei moduli**: fino a 8 canali per pagina. I gruppi piccoli dello stesso modulo si uniscono, per usare meno pagine.
+
+![Elenco codici PLC](immagini/guida/qet_elenco_codici.png)
+
+![Riepilogo PLC](immagini/guida/qet_riepilogo.png)
+
+### Compilare in Excel
+
+1. Aggiungi i moduli e premi **Esporta in Excel**: si apre una tabella con una riga per canale.
+2. Compila le colonne con il titolo **blu**. Le grigie sono in sola lettura. Puoi filtrare, ordinare e riempire a blocchi.
+3. Salva in `.xlsx` e premi **Importa da Excel**: vedi l'elenco di cosa cambia.
+4. Premi **Inserisci nello schema**.
+
+Va bene anche LibreOffice. Se poi aggiungi moduli o cambi sigle e indirizzi, esporta di nuovo.
+
+### Rifare le pagine
+
+Cambia la tabella e premi di nuovo **Inserisci nello schema**: le pagine PLC vengono sostituite, senza doppioni.
+
+> **Attenzione ai ritocchi a mano.** Se in una pagina PLC hai aggiunto un simbolo, un disegno o un rimando, quella pagina e il suo modulo restano come sono, e il programma te lo dice. Se invece hai solo cancellato qualcosa, tirato un filo o cambiato un numero, la pagina viene rifatta e il ritocco si perde. Le modifiche che vuoi tenere scrivile nella tabella.
+
+---
+
+## 7. Scheda Morsettiere
+
+Legge i morsetti dello schema, ti fa scegliere l'ordine e disegna la morsettiera.
+
+![Scheda Morsettiere](immagini/guida/morsettiere.png)
+
+1. Scegli la morsettiera.
+2. Mettila in ordine: con **Ordina** (per numero di filo, per pagina, per posizione e utenza) oppure trascinando le righe.
+3. Controlla con **Vedi disegno** e premi **Inserisci ... nello schema**, oppure **Inserisci tutte le morsettiere**.
+
+![Morsettiera disegnata](immagini/guida/qet_morsettiera.png)
+
+**Cosa puoi fare ancora**
+
+- **Morsetti singoli o doppi** (due piani): il pulsante a destra della riga, o *Tipo di morsetti* per tutti.
+- **Spostare un filo**: trascina la sua etichetta (es. `20-D2`) su un altro morsetto o sul nome di un'altra morsettiera. Nella copia cambia il nome del morsetto.
+- **Aggiungere scorte**, singole o doppie.
+- **Riferimento di pagina**: mostra o nasconde la pagina accanto a ogni componente.
+- **Scaricare** il disegno in SVG, l'elenco in CSV, o stampare.
+
+**Cosa va sopra e cosa sotto.** Con **Tieni sopra la posizione** scegli quale posizione sta sopra, di solito il quadro; tutto il resto va sotto. Il programma guarda il campo *Posizione* dei componenti, che puoi compilare su molti insieme dalla scheda Parametri. Con *automatica* decide da solo, usando la posizione della morsettiera o la voce `posizioni_quadro` in Dati, Impostazioni.
+
+L'ordine scelto resta salvato. Una pagina `MORSETTIERA X1 - GENERATA` viene rifatta da capo quando la inserisci di nuovo: per tenere i ritocchi a mano, cambiale titolo in QElectroTech. Le morsettiere disegnate da te non vengono toccate.
+
+---
+
+## 8. Scheda Parametri
+
+Due modi per cambiare i dati dello schema senza aprire un componente alla volta. Simboli, morsetti e percorso dei fili restano dove sono.
+
+![Scheda Parametri](immagini/guida/parametri.png)
+
+### Lo stesso valore su molti elementi
+
+Scegli **Cosa**, **Parametro** e **Nuovo valore**. Sotto compare l'elenco di cosa cambia; se va bene, premi **Applica**. Con **+ Altra modifica** ne fai più di una insieme.
+
+| Cosa | Parametri |
+|---|---|
+| **Fili** | Sezione, colore del filo, funzione, tensione / protocollo, cavo; colore e dimensione del tratto; dimensione, colore e visibilità del numero |
+| **Dati dei componenti** | Numero dell'articolo, descrizione, costruttore, fornitore, quantità, commento, funzione, installazione, posizione |
+| **Cartiglio delle pagine** | Titolo, autore, data, installazione, posizione, revisione, file |
+| **Testi** (sigle, morsetti, indirizzi PLC, taglie, rimandi, testi liberi...) | Dimensione, carattere, spostamento |
+
+**Come si scrivono i valori**
+
+| Scrivi | Significa |
+|---|---|
+| `6` | Dimensione 6 per tutti |
+| `+1`, `-1`, `+20%`, `-10%` | Più grande o più piccolo di adesso |
+| `vuoto` | Cancella il valore |
+
+**Solo su alcuni** restringe la modifica: pagine `3, 5-8`, sigle `KM, FU3`, numeri di filo `L1, 24*` (l'asterisco vale "tutto quello che segue"), oppure il valore attuale. Scrivendo `vuoto` in *Dove adesso è* riempi solo gli elementi non compilati.
+
+Esempi: sezione 1,5 a tutti i fili `24*`; posizione `+Q1` a tutti i `KM`; la nuova data su tutte le pagine.
+
+### Ogni elemento per conto suo, in Excel
+
+1. **Esporta in Excel** crea una tabella con i fogli Componenti, Fili, Pagine e Testi, una riga per elemento.
+2. Cambia le colonne con il titolo **blu** e salva. Una cella svuotata cancella il valore. Non toccare le colonne grigie e l'ID.
+3. **Importa da Excel** mostra l'elenco delle modifiche. Se un valore è sbagliato ti dice foglio, riga e colonna, e non scrive niente.
+4. Premi **Applica allo schema**.
+
+Puoi ordinare e filtrare le righe, purché intere. Conta solo quello che hai cambiato tu: una tabella vecchia non annulla le modifiche fatte altrove. I contatti non ci sono, perché prendono i dati dalla bobina.
+
+---
+
+## 9. Catalogo e scheda Distinta
+
+### Il catalogo
+
+L'archivio dei materiali che usi. Si apre dalla pagina di avvio o dalla scheda Distinta. All'inizio vedi un piccolo esempio; il tuo nasce quando salvi.
+
+![Catalogo](immagini/guida/catalogo.png)
+
+- **Cerca** in tutti i campi: con più parole trova gli articoli che le contengono tutte.
+- **Modifica** direttamente nelle celle; **+ Nuovo articolo**, **Copia** e **Togli** per le righe.
+- **★** mette un articolo nei **preferiti**: vengono sempre per primi. La lista è una sola e vale anche nelle schede Distinta e PLC.
+- **Marche...** unisce le marche scritte in modi diversi.
+- **Esporta in Excel / Importa da Excel** per i lavori lunghi. Nelle righe nuove lascia vuoto l'ID.
+- I codici doppi sono in rosso. Prima di ogni salvataggio viene tenuta la versione precedente.
+
+### La distinta
+
+![Scheda Distinta](immagini/guida/distinta.png)
+
+1. Cerca un articolo nel catalogo, a sinistra.
+2. Trascinalo sul componente, oppure cliccalo e premi "Metti qui".
+3. Premi **Applica**: i dati finiscono nella copia.
+4. In QElectroTech crea la tabella dal menu *Progetto*, *Aggiungi una nomenclatura*.
+
+Con *Solo quelli senza codice* vedi cosa manca. **Aggiungi al catalogo i codici compilati** salva quelli nuovi. **Scarica distinta raggruppata CSV** somma i pezzi uguali e conta anche gli articoli ausiliari, come le basette PLC.
+
+Se nel catalogo compili la colonna **Simbolo** (es. `salvamotore`), il programma avvisa quando metti quel codice su un simbolo che non c'entra.
+
+---
+
+## 10. Scheda Motori e carichi
+
+Qui si guarda soltanto: tutto è letto dallo schema.
+
+![Scheda Motori e carichi](immagini/guida/motori.png)
+
+- **Catena dei motori**: per ogni motore protezione, comando, inverter, morsetti e cavo. L'ultima colonna dice cosa manca.
+- **Carico sulle fasi**: corrente per fase, squilibrio e taglia minima del generale con la riserva.
+
+La potenza viene letta dalle scritte con i kW accanto ai motori. I carichi senza potenza scritta non sono compresi e vengono elencati. Tensioni, cos φ e riserva si cambiano in Dati, Impostazioni.
+
+---
+
+## 11. Scheda Controllo
+
+![Scheda Controllo](immagini/guida/controllo.png)
+
+In alto ci sono le **correzioni pronte**, sotto tutte le **segnalazioni**, divise in errori, da verificare e informazioni.
+
+1. Guarda la colonna *Diventa* e, se serve, cambia il testo.
+2. Spunta le correzioni giuste e premi **Applica**.
+3. Il resto si corregge in QElectroTech, usando la posizione indicata.
+
+**Cosa controlla**
+
+| Argomento | Esempi |
+|---|---|
+| Sigle | Usate due volte o mancanti |
+| Rimandi | Frecce, contatti e bobine non collegati |
+| Fili e morsetti | Fili senza numero o con numeri diversi sullo stesso collegamento, morsetti senza filo |
+| Morsettiere | Differenze tra lo schema e il disegno della morsettiera |
+| PLC | Indirizzi usati due volte, ingressi e uscite scambiati |
+| Fusibili e termiche | Confronto con fili, carico e tabelle |
+| Motori e inverter | Protezione, comando o cavo mancanti, fasi squilibrate, inverter troppo piccoli o troppo grandi |
+| Contattori | Interblocchi, troppi contatti ausiliari |
+| Distinta | Codici, marche e quantità mancanti o in contrasto |
+| Testi | Ortografia, unità, termini diversi per la stessa cosa |
+| Pagine e cartiglio | Pagine vuote, titoli, simboli sovrapposti, campi non compilati |
+
+- Se una parola è giusta ma viene segnalata, premi **È giusta**: non verrà più segnalata.
+- Un controllo che non ti serve si spegne in **Dati**, *Controlli attivi*. Lì si accendono anche quelli spenti in partenza: selettività, contatto ausiliario dei salvamotori, fusibile sul neutro, positivi diversi nella stessa pulsantiera.
+
+> I confronti su fusibili, termiche e correnti sono **indicativi**. Non verificano cortocircuito, spunto e selettività completa, e non sostituiscono il dimensionamento, i manuali e le norme.
+
+---
+
+## 12. Scheda Confronto
+
+Mostra cosa è cambiato tra due revisioni: componenti, fili, morsetti, canali PLC, testi e cartiglio. Non modifica nessuno dei due schemi.
+
+![Scheda Confronto](immagini/guida/confronto.png)
+
+- **Scegli l'altra revisione** e indica l'altro file `.qet`. Se è quella più nuova, togli la spunta *L'altra revisione è la più vecchia*.
+- **Confronta con l'originale** mostra tutto quello che hai cambiato nella copia.
+- **Esporta in Excel** crea l'elenco con una colonna *Fatto*, da spuntare in officina. **Stampa** lo manda in stampa.
+
+---
+
+## 13. Scheda Dati: adattarlo al tuo modo di lavorare
+
+Tutte le tabelle e le regole del programma si cambiano qui. Sopra ogni tabella c'è scritto a cosa serve e come si compila ogni colonna.
+
+![Scheda Dati](immagini/guida/dati.png)
+
+| Tabella | A cosa serve |
+|---|---|
+| Termiche e salvamotori | Il campo di taratura per ogni potenza di motore |
+| Fusibili | Il fusibile per inverter, alimentatori e altri apparecchi |
+| Portata dei fili | Gli ampere per ogni sezione |
+| Impostazioni | Tensioni, cos φ, riserva, potenziali, valori di partenza del PLC, posizioni del quadro |
+| Controlli attivi | Accende e spegne ogni controllo |
+| Parole | Parole giuste, termini preferiti, frasi da correggere, marche |
+| Pagine | Pagine escluse dai controlli, campi richiesti in copertina |
+| Sigle standard | Le regole del tuo standard per le sigle |
+| Moduli PLC | Pin e alimentazioni dei moduli |
+| Indirizzi PLC | Il tuo modo di numerare ingressi e uscite, se è diverso da quello solito. Parte vuota |
+
+Le modifiche vanno nella cartella `personale/` e valgono per tutti gli schemi. I valori di partenza, in `dati/`, non cambiano: **Torna ai valori di partenza** li rimette.
+
+**Le impostazioni da guardare per prime**
+
+| Voce | Cosa decide |
+|---|---|
+| `plc_positivo`, `plc_negativo` | I numeri di filo dell'alimentazione nelle pagine PLC (in partenza `+24V` e `0V`) |
+| `plc_comune_ingressi`, `plc_comune_uscite` | Il comune degli ingressi e delle uscite |
+| `plc_terminazione_ingressi`, `plc_terminazione_uscite` | La terminazione già scritta sui canali (in partenza `X`) |
+| `posizioni_quadro` | Quali posizioni sono dentro il quadro |
+| `tensione_trifase`, `tensione_monofase`, `cos_fi` | I calcoli delle correnti |
+| `riserva_generale_percento` | La riserva per la taglia del generale |
+
+I valori di partenza sono indicativi: verificali prima di usarli.
+
+---
+
+## 14. Un lavoro completo, passo per passo
+
+1. **Nuovo progetto**: compila la copertina e crea il file.
+2. In **QElectroTech** disegna potenza e comandi. Scrivi i kW accanto ai motori, salva e chiudi.
+3. Apri lo schema nel Toolkit, scheda **PLC**: aggiungi i moduli, compila i canali in Excel, importa e inserisci le pagine.
+4. **Chiudi e apri in QET**: collega le frecce delle alimentazioni e finisci i collegamenti a bordo macchina. Salva e chiudi.
+5. Riapri nel Toolkit, scheda **Parametri**: posizione dei componenti, sezione e colore dei fili.
+6. **Morsettiere**: ordina e inseriscile tutte.
+7. **Distinta**: assegna i codici.
+8. **Motori e carichi**: controlla che non manchi niente.
+9. **Controllo**: applica le correzioni e sistema il resto in QElectroTech, finché non restano errori.
+10. Alla revisione dopo, **Confronto** ti dà l'elenco di cosa è cambiato.
+
+Il Toolkit riapre da solo la copia di lavoro, se esiste già.
+
+---
+
+## 15. Problemi frequenti
+
+| Problema | Cosa fare |
+|---|---|
+| Windows dice "Python non trovato" | Installa Python 3 da python.org e riprova |
+| La pagina non risponde più | Il programma si ferma pochi minuti dopo che chiudi la pagina: riavvialo |
+| Ho modificato in QElectroTech e il Toolkit non lo vede | Salva in QElectroTech e ricarica la pagina |
+| Le modifiche del Toolkit sono sparite | La copia era aperta in QElectroTech e l'hai salvata sopra. Chiudila sempre prima di modificare dal Toolkit |
+| L'importazione da Excel non trova modifiche | Salva la tabella in Excel, in formato `.xlsx`, poi importa |
+| L'importazione da Excel si ferma | Le righe sono state ordinate senza tutte le colonne: usa "Espandi selezione", oppure esporta di nuovo |
+| "Freccia di rimando pagina non collegata" nelle pagine PLC | È l'inizio o la fine di una linea di alimentazione, oppure un canale con RIMANDO: collegala in QElectroTech, o cancellala se non serve |
+| Un modulo PLC non viene rifatto | È in una pagina ritoccata a mano. Cancella le sue pagine nella copia e inseriscilo di nuovo |
+| Il codice del modulo non è conosciuto | Aggiungilo in Dati, Moduli PLC, con i pin presi dal manuale |
+
+Per segnalare un errore apri una *issue* su [GitHub](https://github.com/orlandil/QET-Toolkit/issues), con uno schema inventato e senza dati di clienti.
+
+---
+
+## 16. File creati e riga di comando
+
+I file nascono accanto allo schema:
+
+| File | Cos'è |
+|---|---|
+| `<nome>_controllo.qet` | **La copia di lavoro**, quella da consegnare |
+| `<nome>_controllo.bak` | La versione prima dell'ultima modifica |
+| `<nome>_controllo.html` | Il rapporto del controllo |
+| `<nome>_tabella_io.csv`, `.xlsx`, `.json` | La tabella PLC |
+| `<nome>_parametri.xlsx`, `.json` | La tabella dei parametri |
+| `<nome>_lavoro.json` | L'ordine delle morsettiere |
+| `<nome>_confronto.xlsx` | L'elenco delle differenze |
+| `<nome>_plc.qet` | Le sole pagine PLC, con *Crea file a parte* |
+
+I file `.json` servono al programma: tienili finché lavori sullo schema.
+
+```
+python3 controlla_qet.py                        pagina di avvio
+python3 controlla_qet.py schema.qet             apre uno schema
+python3 controlla_qet.py schema.qet --rapporto  solo il rapporto nel browser, senza modifiche
+python3 controlla_qet.py schema.qet --stampa    elenco delle segnalazioni nel terminale
+python3 controlla_qet.py --help                 tutte le opzioni
+```
+
+Il codice di QET Toolkit è stato scritto con l'aiuto di Claude (Anthropic).

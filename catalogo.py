@@ -84,6 +84,29 @@ def scrivi(col, righe, data_letta):
     return str(FILE.stat().st_mtime_ns), len(pulite)
 
 
+def preferiti():
+    """Part numbers of the favourite articles (personale/preferiti.csv), the same for the catalogue, the bill of materials and the PLC tab."""
+    try:
+        righe = FILE.with_name("preferiti.csv").read_text(encoding="utf-8-sig").splitlines()
+    except (OSError, UnicodeDecodeError):
+        return set()
+    return {x[0].strip() for x in list(csv.reader(righe, delimiter=";"))[1:] if x and x[0].strip()}
+
+
+def segna_preferito(codice, si):
+    """Adds a part number to the favourites, or removes it. It is saved at once and the catalogue file is not touched."""
+    codice, v = " ".join(str(codice).split()), preferiti()
+    if not codice:
+        raise ValueError("scrivi prima il codice dell'articolo")
+    (v.add if si else v.discard)(codice)
+    f = FILE.with_name("preferiti.csv")
+    f.parent.mkdir(exist_ok=True)
+    tmp = f.with_suffix(".tmp")
+    with open(tmp, "w", encoding="utf-8-sig", newline="") as d:
+        csv.writer(d, delimiter=";", lineterminator="\r\n").writerows([["Codice"]] + [[x] for x in sorted(v)])
+    tmp.replace(f)
+
+
 def file_excel():
     """(Excel file, JSON with what was exported)."""
     return FILE.with_suffix(".xlsx"), FILE.with_name("catalogo_excel.json")
@@ -215,8 +238,9 @@ td[contenteditable]{min-width:60px;outline:none}
 td[contenteditable]:focus{background:var(--c2);box-shadow:inset 0 0 0 2px var(--a)}
 tr.cambiata td{background:color-mix(in srgb,var(--i) 14%,var(--c1))}
 tr.nuova td{background:color-mix(in srgb,var(--v) 16%,var(--c1))}
-tr.doppia td:first-child{color:var(--e);font-weight:600}
-td.vuoto:first-child{background:color-mix(in srgb,var(--e) 18%,var(--c1))}
+tr.doppia td.cod{color:var(--e);font-weight:600}
+td.vuoto{background:color-mix(in srgb,var(--e) 18%,var(--c1))}
+td.st{width:1%;text-align:center}td.st button{padding:1px 7px}
 td.az{white-space:nowrap;width:1%}
 td.az button{padding:2px 8px;font-size:12px}
 #altri{margin:10px 0}
@@ -229,6 +253,7 @@ dialog{border:0;border-radius:14px;max-width:720px;width:90%;background:var(--c1
   <div class="riga">
     <input type="search" id="cerca" placeholder="Cerca (codice, descrizione, marca…: più parole = tutte)">
     <span id="filtri"></span>
+    <label><input type="checkbox" id="solopref"> ★ solo preferiti</label>
     <label id="obsl" hidden><input type="checkbox" id="obs"> anche obsoleti</label>
     <label><input type="checkbox" id="tutte"> tutte le colonne</label>
   </div>
@@ -244,7 +269,7 @@ dialog{border:0;border-radius:14px;max-width:720px;width:90%;background:var(--c1
 <main>
   <table><thead id="testa"></thead><tbody id="corpo"></tbody></table>
   <div id="altri"></div>
-  <p class="nota">Clic su una cella per modificarla · clic sull'intestazione per ordinare · il codice in rosso è doppio (stesso codice e stessa marca) ·
+  <p class="nota">Clic su una cella per modificarla · la stella mette l'articolo tra i preferiti, che stanno in cima · clic sull'intestazione per ordinare · il codice in rosso è doppio (stesso codice e stessa marca) ·
   prima di ogni salvataggio la versione precedente va in personale/backup_catalogo.</p>
 </main>
 <dialog id="marche">
@@ -258,7 +283,8 @@ dialog{border:0;border-radius:14px;max-width:720px;width:90%;background:var(--c1
 <script>
 "use strict";
 const BASE = location.pathname;
-let COL = [], R = [], DATA = null, sporco = false, ordine = null, quanti = 200, prossimo = 1, segno = null;
+let COL = [], R = [], DATA = null, sporco = false, ordine = null, quanti = 200, prossimo = 1, segno = null, P = new Set();
+const pref = r => P.has(r.v[iCod].trim());
 const $ = id => document.getElementById(id);
 const pos = nome => COL.findIndex(c => c.toLowerCase().includes(nome));
 let iCod, iDes, iMar, iObs;
@@ -277,7 +303,7 @@ function cambia() { sporco = true; $("salva").disabled = false; stato("Modifiche
 const INIZIO = /*DATI*/null;
 async function carica() {
   const j = INIZIO && !R.length && !DATA ? INIZIO : await chiedi("dati");
-  COL = j.colonne; DATA = j.data; $("file").textContent = j.file;
+  COL = j.colonne; DATA = j.data; P = new Set(j.preferiti); $("file").textContent = j.file;
   R = j.righe.map(v => ({id: prossimo++, v, stato: ""}));
   iCod = Math.max(0, pos("codice")); iDes = pos("descriz"); iMar = pos("produttore"); iObs = pos("obsolet");
   $("obsl").hidden = iObs < 0;
@@ -317,8 +343,9 @@ function doppi() {
 function scelti() {
   const parole = $("cerca").value.toLowerCase().split(/\s+/).filter(Boolean);
   const sel = [...$("filtri").querySelectorAll("select")].filter(s => s.value);
-  const obs = $("obs").checked;
+  const obs = $("obs").checked, solo = $("solopref").checked;
   let v = R.filter(r => r.stato === "nuova" || (
+    (!solo || pref(r)) &&
     (obs || iObs < 0 || !/^(si|sì|s|x|1|true)$/i.test(r.v[iObs].trim())) &&
     sel.every(s => r.v[s.dataset.i] === s.value) &&
     parole.every(p => r.v.join(" ").toLowerCase().includes(p))));
@@ -326,13 +353,16 @@ function scelti() {
     const [i, su] = ordine;
     v = v.slice().sort((a, b) => (a.stato === "nuova") - (b.stato === "nuova") ? (a.stato === "nuova" ? -1 : 1) :
       su * a.v[i].localeCompare(b.v[i], "it", {numeric: true, sensitivity: "base"}));
+  } else {       // new articles, favourites, then the others in the order of the file
+    const posto = r => r.stato === "nuova" ? 0 : pref(r) ? 1 : 2;
+    v = v.slice().sort((a, b) => posto(a) - posto(b));
   }
   return v;
 }
 function disegna() {
   const vis = visibili(), v = scelti(), dop = doppi();
   const t = $("testa"); t.textContent = "";
-  const tr = document.createElement("tr");
+  const tr = document.createElement("tr"); tr.append(document.createElement("th"));
   for (const i of vis) {
     const th = document.createElement("th"); th.textContent = COL[i] + " ";
     const s = document.createElement("span"); s.className = "verso";
@@ -346,13 +376,21 @@ function disegna() {
     const tr = document.createElement("tr"); tr.className = r.stato;
     const k = (r.v[iCod] + "|" + (iMar >= 0 ? r.v[iMar] : "")).trim().toLowerCase();
     if (dop.get(k) > 1) tr.classList.add("doppia");
+    const st = document.createElement("td"), sb = document.createElement("button"); st.className = "st";
+    const segna = () => { const s = pref(r); sb.textContent = s ? "★" : "☆"; sb.title = s ? "Togli dai preferiti" : "Aggiungi ai preferiti"; sb.setAttribute("aria-label", sb.title); sb.setAttribute("aria-pressed", s); };
+    sb.onclick = async () => {
+      const k = r.v[iCod].trim(), si = !P.has(k);
+      try { await chiedi("preferito", {codice: k, si}); si ? P.add(k) : P.delete(k); [...c.rows].forEach(t => t.segna()); }
+      catch (e) { stato("Preferito non salvato: " + e.message, true); }
+    };
+    segna(); tr.segna = segna; st.append(sb); tr.append(st);
     for (const i of vis) {
-      const td = document.createElement("td");
+      const td = document.createElement("td"); if (i === iCod) td.classList.add("cod");
       try { td.contentEditable = "plaintext-only"; } catch (e) { td.contentEditable = "true"; }
       td.textContent = r.v[i]; if (i === iCod && !r.v[i].trim()) td.classList.add("vuoto");
       td.oninput = () => { r.v[i] = td.innerText.replace(/\s+/g, " "); if (!r.stato) { r.stato = "cambiata"; tr.className = "cambiata"; } cambia(); };
       td.onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); td.blur(); } };
-      td.onblur = () => { if (i === iCod || i === iMar) segnadoppi(); };
+      td.onblur = () => { if (i === iCod) segna(); if (i === iCod || i === iMar) segnadoppi(); };
       tr.append(td);
     }
     const az = document.createElement("td"); az.className = "az";
@@ -376,7 +414,7 @@ function nuovo(valori) {
   if (!valori) for (const s of $("filtri").querySelectorAll("select")) if (s.value) v[s.dataset.i] = s.value;
   if (iObs >= 0) v[iObs] = "";
   R.unshift({id: prossimo++, v, stato: "nuova"}); cambia(); disegna();
-  const td = $("corpo").rows[0] && $("corpo").rows[0].cells[visibili().indexOf(iCod)];
+  const td = $("corpo").rows[0] && $("corpo").rows[0].cells[visibili().indexOf(iCod) + 1];
   if (td) { td.focus(); window.scrollTo(0, 0); }
 }
 async function salva() {
@@ -431,7 +469,7 @@ function marche() {
   }
 }
 $("cerca").oninput = () => { quanti = 200; disegna(); };
-$("obs").onchange = $("tutte").onchange = () => disegna();
+$("solopref").onchange = $("obs").onchange = $("tutte").onchange = () => disegna();
 $("nuovo").onclick = () => nuovo();
 $("salva").onclick = salva;
 $("bmarche").onclick = () => { marche(); $("marche").showModal(); };
@@ -470,7 +508,7 @@ def avvia():
                 return self._invia("Non trovato", "text/plain", 404)
             ultimo[0] = time.time()
             col, righe, data = leggi()      # data already inside the page: everything is visible at once
-            dati = json.dumps({"ok": True, "colonne": col, "righe": righe, "data": data, "file": str(FILE)}, ensure_ascii=False)
+            dati = json.dumps({"ok": True, "colonne": col, "righe": righe, "data": data, "file": str(FILE), "preferiti": sorted(preferiti())}, ensure_ascii=False)
             self._invia(PAGINA.replace("/*LINGUA*/", lingua.script()).replace("/*STILE*/", stile.BASE).replace("/*TESTATA*/", stile.testata("Archivio materiali", "<span id=file></span>")).replace("/*DATI*/null", dati.replace("</", "<\\/")), "text/html")
 
         def do_POST(self):
@@ -484,7 +522,10 @@ def avvia():
                     r = {"ok": True}
                 elif cosa == "dati":
                     col, righe, data = leggi()
-                    r = {"ok": True, "colonne": col, "righe": righe, "data": data, "file": str(FILE)}
+                    r = {"ok": True, "colonne": col, "righe": righe, "data": data, "file": str(FILE), "preferiti": sorted(preferiti())}
+                elif cosa == "preferito":
+                    segna_preferito(x["codice"], x.get("si"))
+                    r = {"ok": True}
                 elif cosa == "salva":
                     data, n = scrivi(x["colonne"], x["righe"], x.get("data"))
                     r = {"ok": True, "data": data, "righe": n}

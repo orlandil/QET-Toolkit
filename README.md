@@ -4,9 +4,11 @@
 
 🇬🇧 English · 🇮🇹 [Italiano](README.it.md)
 
+### 📖 [Full guide with screenshots](GUIDE.md)
+
 Local tools for [QElectroTech](https://qelectrotech.org) projects (`.qet`): PLC pages, terminal strips, bulk editing (also through Excel), BOM data, motors and loads, checks and fixes. It runs on Linux and Windows, on your own computer, without a connection. All it needs is Python 3.8 or later.
 
-The interface is in English and Italian. It follows the language of your computer, and you can change it at the top right of the page. The full instructions, the code identifiers and the headers of the data files are in Italian; the code comments are in English. The project was previously called ControllaQET.
+The interface is in English and Italian. It follows the language of your computer, and you can change it at the top right of the page. The guide is available in both languages. The code identifiers and the headers of the data files are in Italian; the code comments are in English. The project was previously called ControllaQET.
 
 > **Work in progress.** The checks are indicative and do not replace the designer, the manuals or the standards. This is an independent, unofficial project, not affiliated with the QElectroTech team.
 
@@ -23,7 +25,7 @@ The page opens in your browser, with one tab per job:
 | Tab | What it is for |
 |---|---|
 | **Motors and loads** | The chain of each motor (protection, control, inverter, terminals, cable) and the load on each phase |
-| **PLC** | PLC pages from an I/O table, including CPUs, bus adapters and power supplies with their network ports and supply terminals; filled in on the page or in Excel, added to a copy of the project or written to a separate file |
+| **PLC** | PLC pages from an I/O table, including CPUs, bus adapters and power supplies with their network ports and supply terminals; filled in on the page or in Excel, added to a copy of the project or written to a separate file. Each digital channel ends on a terminal, a page reference or an interface relay coil. A page lists the part numbers to order |
 | **Parameters** | Bulk changes to wires, component data, title blocks and texts, on the whole project or part of it; or one by one, by exporting an Excel table and importing it back |
 | **Terminal strips** | Order and drawing of terminal strips, single and double |
 | **Bill of materials** | Data for the QElectroTech bill of materials, with your own catalogue |
@@ -59,7 +61,7 @@ python3 controlla_qet.py esempi/nastro_di_prova.qet    # open a project directly
 python3 controlla_qet.py --help                        # all the options
 ```
 
-On Windows, double-click `avvia_windows.bat` or drop the `.qet` file on it. The full instructions are in [LEGGIMI.txt](LEGGIMI.txt) (Italian).
+On Windows, double-click `avvia_windows.bat` or drop the `.qet` file on it. Every feature, tab by tab, is described in the [guide](GUIDE.md).
 
 ## Editable data
 
