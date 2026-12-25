@@ -373,11 +373,42 @@ class Prove(unittest.TestCase):
         for i, c in enumerate(dict.fromkeys(m["Codice"] for m in mod)):
             if not c.startswith("CP"):      # le CPU compatte non stanno insieme: indirizzi di partenza fissi
                 M.append(g.nuovo(M, "A%d" % i, c, mod, g.impostazioni()))
-        ad = [c["ad"] for m in M for q in m["gruppi"] for c in q["canali"]]
+        ad = [c["ad"] for m in M for q in m["gruppi"] if q["tipo"] != "NET" for c in q["canali"]]     # two CPUs may have the same port names
         self.assertEqual(len(ad), len(set(ad)))
         md = [q["partenza"] for m in M if m["codice"] == "CJ2M-MD212" for q in m["gruppi"]]
         self.assertEqual(md, ["2960.00", "2961.00"])
         self.assertTrue(g.trova({("CP1E-N30DR*", "DI"): {"x": 1}}, "CP1EN30DR-D", "DI"))
+
+    def test_cpu_e_moduli_senza_canali(self):
+        """CPU, bus adapter, power supplies and empty modules: ports, supply terminals, table, Excel and pages."""
+        f, M = Path(self.tmp.name) / "vuoto.qet", []
+        f.write_text('<project title="x" version="0.100.0"><diagram order="1" title="A" cols="17" colsize="60" rows="8" rowsize="80" height="640"><elements/><conductors/></diagram><collection/></project>', encoding="utf-8")
+        for c in ("6ES7510-1DJ01-0AB0", "6ES7193-6AR00-0AA0", "6ES7193-6AF00-0AA0", "6ES7515-2AN03-0AB0", "6ES7131-6BH01-0BA0", "CJ1W-PA202", "NX-SL3300"):
+            M.append(q.plc("plc_nuovo", {"m": M, "codice": c}, f)["modulo"])
+        self.assertEqual([x["ad"] for x in M[0]["gruppi"][0]["canali"]], ["X1.P3"])
+        self.assertEqual((M[2]["gruppi"][0]["canali"][1]["ad"], M[2]["gruppi"][0]["canali"][1]["pin"]), ("X1.P1R.RD", "2"))
+        self.assertEqual(M[5]["gruppi"][0]["canali"], [])
+        M[0]["gruppi"][0]["canali"][0]["des"] = "PANNELLO"
+        self.assertEqual(q.plc("plc_controlla", {"m": M}, f)["errori"], [])
+        self.assertEqual(M, q.plc_leggi(q.plc_testo(M)))
+        for stabile in (True, False):
+            out, _ = self._inserisci(f, M, stabile)
+            r = ET.fromstring(out.read_bytes())
+            pag = r.findall("diagram")
+            testi = lambda d: [t.text for t in d.iter("text") if t.text]
+            cpu = next(d for d in pag if d.get("title").startswith("A1 "))
+            for t in ("X1.P3", "RJ45", "X80.1", "1L+", "X80.4", "2L+"):
+                self.assertIn(t, testi(cpu))
+            self.assertIn("A1-X1.P3", [c.get("num") for c in cpu.iter("conductor")])
+            self.assertTrue(any("L2/N" in testi(d) for d in pag))
+            self.assertFalse([d for d in pag if d.get("title").startswith("A7 ")])        # nothing to wire: only in the summary
+            self.assertEqual(len(r.findall(".//plcMasterData")), 0 if stabile else 1)     # only the module with inputs
+            c = q.Controllo(out)
+            c.esegui()
+            self.assertEqual([e for e in c.esiti if e[0] == q.ERR and "Freccia di rimando" not in e[3]], [])
+            self.assertFalse([e for e in c.esiti if "Bobina" in e[3] or "EtherCAT" in e[3]])
+        q.plc("plc_excel", {"m": M, "apri": False}, f)
+        self.assertEqual(q.plc("plc_excel_leggi", {"m": M}, f)["quanti"], 0)
 
     def test_moduli_plc(self):
         for m in g.dati("moduli_plc"):

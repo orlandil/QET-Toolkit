@@ -411,9 +411,9 @@ Una riga per ogni tipo di canale: una CPU con ingressi e uscite ha due righe con
 il codice del costruttore. Con * in fondo vale per tutta la serie, es. CP2E-N40*;the manufacturer's part number. With * at the end it applies to the whole series, e.g. CP2E-N40*
 il costruttore, es. OMRON;the manufacturer, e.g. OMRON
 cosa si legge nel riepilogo, es. CPU 24 ingressi / 16 uscite;what the summary shows, e.g. CPU 24 inputs / 16 outputs
-DI = ingressi digitali, DO = uscite digitali, AI = ingressi analogici, AO = uscite analogiche;DI = digital inputs, DO = digital outputs, AI = analogue inputs, AO = analogue outputs
-quanti canali di quel tipo. Deve essere uguale al numero dei pin;how many channels of that type. It must be equal to the number of pins
-i morsetti dei canali in ordine, separati da uno spazio. Per gli analogici la coppia più/meno con la barra, es. X11.2/X11.1;the terminals of the channels in order, separated by a space. For analogue ones the plus/minus pair with a slash, e.g. X11.2/X11.1
+DI = ingressi digitali, DO = uscite digitali, AI = ingressi analogici, AO = uscite analogiche, NET = porte di rete (CPU e bus adapter), MOD = modulo senza canali, con la sola alimentazione o niente;DI = digital inputs, DO = digital outputs, AI = analogue inputs, AO = analogue outputs, NET = network ports (CPUs and bus adapters), MOD = module without channels, with only the supply or nothing
+quanti canali di quel tipo. Deve essere uguale al numero dei pin. Per NET quante porte, per MOD 0;how many channels of that type. It must be equal to the number of pins. For NET the number of ports, for MOD 0
+i morsetti dei canali in ordine, separati da uno spazio. Per gli analogici la coppia più/meno con la barra, es. X11.2/X11.1. Per NET porta:connettore, es. X1.P3:RJ45. Per MOD vuoto;the terminals of the channels in order, separated by a space. For analogue ones the plus/minus pair with a slash, e.g. X11.2/X11.1. For NET port:connector, e.g. X1.P3:RJ45. Empty for MOD
 solo per gli indirizzi Omron tipo 0.00: dopo quanti canali cambia il numero prima del punto. Vuoto o 0 = 16;only for Omron addresses like 0.00: after how many channels the number before the point changes. Empty or 0 = 16
 i morsetti di alimentazione e i comuni, separati da uno spazio. Ognuno è morsetto:nome:potenziale, es. X10.1:L+:+ oppure X10.3:PE:PE. Il + e il - diventano plc_positivo e plc_negativo delle Impostazioni;the supply terminals and the commons, separated by a space. Each one is terminal:name:potential, e.g. X10.1:L+:+ or X10.3:PE:PE. + and - become plc_positivo and plc_negativo of the Settings
 manuale e pagina da cui vengono i pin. Se contiene VERIF il programma avvisa che sono da verificare;manual and page the pins come from. If it contains VERIF the program warns that they must be verified
@@ -1276,3 +1276,24 @@ Campi modificati: {1n}.;Fields changed: {1}.
 1 simbolo;1 symbol
 {1n} simboli;{1} symbols
 {1n} pagine e {2n} fili letti.;{1} pages and {2} wires read.
+Porte di rete;Network ports
+Porta di rete;Network port
+Modulo senza canali;Module without channels
+Senza canali;No channels
+PORTE DI RETE;NETWORK PORTS
+MODULO;MODULE
+Niente da compilare: nelle pagine vanno la sigla, il codice e i morsetti di alimentazione, se ne ha.;Nothing to fill in: the pages show the label, the part number and the supply terminals, if any.
+CPU CJ2M con EtherNet/IP;CJ2M CPU with EtherNet/IP
+CPU CJ2H con EtherNet/IP;CJ2H CPU with EtherNet/IP
+Alimentatore NJ 100-240 Vac;NJ power supply 100-240 Vac
+Alimentatore NJ 24 Vdc;NJ power supply 24 Vdc
+Alimentatore CJ 100-240 Vac 14 W;CJ power supply 100-240 Vac 14 W
+Alimentatore CJ 100-240 Vac 25 W;CJ power supply 100-240 Vac 25 W
+Alimentatore CJ 24 Vdc 25 W;CJ power supply 24 Vdc 25 W
+Alimentatore CJ 24 Vdc 19,6 W;CJ power supply 24 Vdc 19.6 W
+Inizio espansione CJ;CJ I/O control unit
+Interfaccia rack di espansione CJ;CJ expansion rack interface
+Alimentazione supplementare moduli NX;NX additional unit supply
+Alimentazione supplementare I/O NX 4 A;NX additional I/O supply 4 A
+Alimentazione supplementare I/O NX 10 A;NX additional I/O supply 10 A
+CPU di sicurezza NX;NX safety CPU

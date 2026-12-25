@@ -23,7 +23,7 @@ The page opens in your browser, with one tab per job:
 | Tab | What it is for |
 |---|---|
 | **Motors and loads** | The chain of each motor (protection, control, inverter, terminals, cable) and the load on each phase |
-| **PLC** | PLC pages from an I/O table, filled in on the page or in Excel, added to a copy of the project or written to a separate file |
+| **PLC** | PLC pages from an I/O table, including CPUs, bus adapters and power supplies with their network ports and supply terminals; filled in on the page or in Excel, added to a copy of the project or written to a separate file |
 | **Parameters** | Bulk changes to wires, component data, title blocks and texts, on the whole project or part of it; or one by one, by exporting an Excel table and importing it back |
 | **Terminal strips** | Order and drawing of terminal strips, single and double |
 | **Bill of materials** | Data for the QElectroTech bill of materials, with your own catalogue |

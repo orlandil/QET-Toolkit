@@ -23,7 +23,7 @@ La pagina si apre nel browser, con una scheda per ogni lavoro:
 | Scheda | A cosa serve |
 |---|---|
 | **Motori e carichi** | La catena di ogni motore (protezione, comando, inverter, morsetti, cavo) e il carico sulle fasi |
-| **PLC** | Pagine PLC da una tabella I/O, compilata nella pagina o in Excel, in una copia dello schema o in un file a parte |
+| **PLC** | Pagine PLC da una tabella I/O, anche per CPU, bus adapter e alimentatori con porte di rete e morsetti di alimentazione; compilata nella pagina o in Excel, in una copia dello schema o in un file a parte |
 | **Parametri** | Modifiche in blocco di fili, dati dei componenti, cartiglio e testi, su tutto lo schema o su una parte; oppure uno per uno, esportando una tabella Excel e rileggendola |
 | **Morsettiere** | Ordine e disegno delle morsettiere, singole e doppie |
 | **Distinta** | Dati per la distinta di QElectroTech, con un catalogo proprio |

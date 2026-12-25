@@ -3,9 +3,9 @@
 # Codice: il codice del costruttore. Con * in fondo vale per tutta la serie, es. CP2E-N40*
 # Marca: il costruttore, es. OMRON
 # Descrizione: cosa si legge nel riepilogo, es. CPU 24 ingressi / 16 uscite
-# Tipo: DI = ingressi digitali, DO = uscite digitali, AI = ingressi analogici, AO = uscite analogiche
-# Canali: quanti canali di quel tipo. Deve essere uguale al numero dei pin
-# Pin: i morsetti dei canali in ordine, separati da uno spazio. Per gli analogici la coppia più/meno con la barra, es. X11.2/X11.1
+# Tipo: DI = ingressi digitali, DO = uscite digitali, AI = ingressi analogici, AO = uscite analogiche, NET = porte di rete (CPU e bus adapter), MOD = modulo senza canali, con la sola alimentazione o niente
+# Canali: quanti canali di quel tipo. Deve essere uguale al numero dei pin. Per NET quante porte, per MOD 0
+# Pin: i morsetti dei canali in ordine, separati da uno spazio. Per gli analogici la coppia più/meno con la barra, es. X11.2/X11.1. Per NET porta:connettore, es. X1.P3:RJ45. Per MOD vuoto
 # Passo: solo per gli indirizzi Omron tipo 0.00: dopo quanti canali cambia il numero prima del punto. Vuoto o 0 = 16
 # Alimentazioni: i morsetti di alimentazione e i comuni, separati da uno spazio. Ognuno è morsetto:nome:potenziale, es. X10.1:L+:+ oppure X10.3:PE:PE. Il + e il - diventano plc_positivo e plc_negativo delle Impostazioni
 # Fonte pin: manuale e pagina da cui vengono i pin. Se contiene VERIF il programma avvisa che sono da verificare
@@ -350,3 +350,85 @@ NX-SOD400;OMRON;4 uscite di sicurezza PNP;DO;4;A1 B1 A5 B5;0;;Datasheet Omron NX
 6ES7136-6DB00-0CA0;SIEMENS;ET200SP F-DQ 4 uscite di sicurezza PM;DO;4;1/9 2/10 3/11 4/12;8;L+:L+:+ M:M:-;"Manuale Siemens del modulo, A5E03858037 pag. 13: DQ-P/DQ-M; il carico torna su DQ-M, non sul comune (doppi su 5-8 e 13-16) (L+/M solo su base chiara)"
 750-430;WAGO;8 ingressi 24Vdc;DI;8;1 5 2 6 3 7 4 8;8;;Manuale Wago 750-430, pag. 8 (alimentazione dai contatti laterali)
 750-530;WAGO;8 uscite 24Vdc 0,5A;DO;8;1 5 2 6 3 7 4 8;8;;Manuale Wago 750-530, pag. 8 (alimentazione dai contatti laterali)
+6ES7510-1DJ01-0AB0;SIEMENS;CPU 1510SP-1 PN;NET;1;X1.P3:RJ45;;X80.1:1L+:+ X80.2:1M:- X80.3:2M:- X80.4:2L+:+;Manuale Siemens A5E03506268-AD pag. 21: 1L+/2L+ e 1M/2M ponticellati dentro, 2 = rilancio max 10 A. Porte X1.P1R e X1.P2R sul bus adapter
+6ES7510-1DK03-0AB0;SIEMENS;CPU 1510SP-1 PN;NET;1;X1.P3:RJ45;;X80.1:1L+:+ X80.2:1M:- X80.3:2M:- X80.4:2L+:+;VERIF: morsetti presi dal manuale della 6ES7510-1DJ01 (A5E03506268-AD pag. 21). 1L+/2L+ e 1M/2M ponticellati dentro, 2 = rilancio max 10 A. Porte X1.P1R e X1.P2R sul bus adapter
+6ES7510-1SJ01-0AB0;SIEMENS;CPU 1510SP F-1 PN;NET;1;X1.P3:RJ45;;X80.1:1L+:+ X80.2:1M:- X80.3:2M:- X80.4:2L+:+;VERIF: morsetti presi dal manuale della 6ES7510-1DJ01 (A5E03506268-AD pag. 21). 1L+/2L+ e 1M/2M ponticellati dentro, 2 = rilancio max 10 A. Porte X1.P1R e X1.P2R sul bus adapter
+6ES7510-1SK03-0AB0;SIEMENS;CPU 1510SP F-1 PN;NET;1;X1.P3:RJ45;;X80.1:1L+:+ X80.2:1M:- X80.3:2M:- X80.4:2L+:+;VERIF: morsetti presi dal manuale della 6ES7510-1DJ01 (A5E03506268-AD pag. 21). 1L+/2L+ e 1M/2M ponticellati dentro, 2 = rilancio max 10 A. Porte X1.P1R e X1.P2R sul bus adapter
+6ES7512-1DK01-0AB0;SIEMENS;CPU 1512SP-1 PN;NET;1;X1.P3:RJ45;;X80.1:1L+:+ X80.2:1M:- X80.3:2M:- X80.4:2L+:+;VERIF: morsetti presi dal manuale della 6ES7510-1DJ01 (A5E03506268-AD pag. 21). 1L+/2L+ e 1M/2M ponticellati dentro, 2 = rilancio max 10 A. Porte X1.P1R e X1.P2R sul bus adapter
+6ES7512-1DM03-0AB0;SIEMENS;CPU 1512SP-1 PN;NET;1;X1.P3:RJ45;;X80.1:1L+:+ X80.2:1M:- X80.3:2M:- X80.4:2L+:+;VERIF: morsetti presi dal manuale della 6ES7510-1DJ01 (A5E03506268-AD pag. 21). 1L+/2L+ e 1M/2M ponticellati dentro, 2 = rilancio max 10 A. Porte X1.P1R e X1.P2R sul bus adapter
+6ES7512-1SK01-0AB0;SIEMENS;CPU 1512SP F-1 PN;NET;1;X1.P3:RJ45;;X80.1:1L+:+ X80.2:1M:- X80.3:2M:- X80.4:2L+:+;VERIF: morsetti presi dal manuale della 6ES7510-1DJ01 (A5E03506268-AD pag. 21). 1L+/2L+ e 1M/2M ponticellati dentro, 2 = rilancio max 10 A. Porte X1.P1R e X1.P2R sul bus adapter
+6ES7512-1SM03-0AB0;SIEMENS;CPU 1512SP F-1 PN;NET;1;X1.P3:RJ45;;X80.1:1L+:+ X80.2:1M:- X80.3:2M:- X80.4:2L+:+;VERIF: morsetti presi dal manuale della 6ES7510-1DJ01 (A5E03506268-AD pag. 21). 1L+/2L+ e 1M/2M ponticellati dentro, 2 = rilancio max 10 A. Porte X1.P1R e X1.P2R sul bus adapter
+6ES7511-1AK02-0AB0;SIEMENS;CPU 1511-1 PN;NET;2;X1.P1R:RJ45 X1.P2R:RJ45;;X80.1:1L+:+ X80.2:1M:- X80.3:2M:- X80.4:2L+:+;VERIF: morsetti X80 e porte presi dal manuale della 6ES7511-1AK00. 1L+/2L+ e 1M/2M ponticellati dentro, 2 = rilancio max 10 A
+6ES7511-1AL03-0AB0;SIEMENS;CPU 1511-1 PN;NET;2;X1.P1R:RJ45 X1.P2R:RJ45;;X80.1:1L+:+ X80.2:1M:- X80.3:2M:- X80.4:2L+:+;VERIF: morsetti X80 e porte presi dal manuale della 6ES7511-1AK00. 1L+/2L+ e 1M/2M ponticellati dentro, 2 = rilancio max 10 A
+6ES7511-1FK02-0AB0;SIEMENS;CPU 1511F-1 PN;NET;2;X1.P1R:RJ45 X1.P2R:RJ45;;X80.1:1L+:+ X80.2:1M:- X80.3:2M:- X80.4:2L+:+;VERIF: morsetti X80 e porte presi dal manuale della 6ES7511-1AK00. 1L+/2L+ e 1M/2M ponticellati dentro, 2 = rilancio max 10 A
+6ES7511-1FL03-0AB0;SIEMENS;CPU 1511F-1 PN;NET;2;X1.P1R:RJ45 X1.P2R:RJ45;;X80.1:1L+:+ X80.2:1M:- X80.3:2M:- X80.4:2L+:+;VERIF: morsetti X80 e porte presi dal manuale della 6ES7511-1AK00. 1L+/2L+ e 1M/2M ponticellati dentro, 2 = rilancio max 10 A
+6ES7513-1AL02-0AB0;SIEMENS;CPU 1513-1 PN;NET;2;X1.P1R:RJ45 X1.P2R:RJ45;;X80.1:1L+:+ X80.2:1M:- X80.3:2M:- X80.4:2L+:+;VERIF: morsetti X80 e porte presi dal manuale della 6ES7513-1AL00. 1L+/2L+ e 1M/2M ponticellati dentro, 2 = rilancio max 10 A
+6ES7513-1AM03-0AB0;SIEMENS;CPU 1513-1 PN;NET;2;X1.P1R:RJ45 X1.P2R:RJ45;;X80.1:1L+:+ X80.2:1M:- X80.3:2M:- X80.4:2L+:+;VERIF: morsetti X80 e porte presi dal manuale della 6ES7513-1AL00. 1L+/2L+ e 1M/2M ponticellati dentro, 2 = rilancio max 10 A
+6ES7513-1FL02-0AB0;SIEMENS;CPU 1513F-1 PN;NET;2;X1.P1R:RJ45 X1.P2R:RJ45;;X80.1:1L+:+ X80.2:1M:- X80.3:2M:- X80.4:2L+:+;VERIF: morsetti X80 e porte presi dal manuale della 6ES7513-1AL00. 1L+/2L+ e 1M/2M ponticellati dentro, 2 = rilancio max 10 A
+6ES7513-1FM03-0AB0;SIEMENS;CPU 1513F-1 PN;NET;2;X1.P1R:RJ45 X1.P2R:RJ45;;X80.1:1L+:+ X80.2:1M:- X80.3:2M:- X80.4:2L+:+;VERIF: morsetti X80 e porte presi dal manuale della 6ES7513-1AL00. 1L+/2L+ e 1M/2M ponticellati dentro, 2 = rilancio max 10 A
+6ES7514-2DN03-0AB0;SIEMENS;CPU 1514SP-2 PN;NET;1;X2.P1:RJ45;;X80.1:1L+:+ X80.2:1M:- X80.3:2M:- X80.4:2L+:+;Disegno Siemens G_ST70_XX_05016 (06/06/2023): 1L+/2L+ e 1M/2M ponticellati dentro. Connettore RJ45 di X2 non scritto nel disegno. Porte X1.P1R e X1.P2R sul bus adapter
+6ES7514-2SN03-0AB0;SIEMENS;CPU 1514SP F-2 PN;NET;1;X2.P1:RJ45;;X80.1:1L+:+ X80.2:1M:- X80.3:2M:- X80.4:2L+:+;VERIF: morsetti presi dalla 6ES7514-2DN03, disegno Siemens G_ST70_XX_05016 (06/06/2023): 1L+/2L+ e 1M/2M ponticellati dentro. Connettore RJ45 di X2 non scritto nel disegno. Porte X1.P1R e X1.P2R sul bus adapter
+6ES7515-2AM02-0AB0;SIEMENS;CPU 1515-2 PN;NET;3;X1.P1R:RJ45 X1.P2R:RJ45 X2.P1:RJ45;;X80.1:1L+:+ X80.2:1M:- X80.3:2M:- X80.4:2L+:+;VERIF: morsetti X80 e porte presi dal manuale della 6ES7515-2AM00. 1L+/2L+ e 1M/2M ponticellati dentro, 2 = rilancio max 10 A
+6ES7515-2AN03-0AB0;SIEMENS;CPU 1515-2 PN;NET;3;X1.P1R:RJ45 X1.P2R:RJ45 X2.P1:RJ45;;X80.1:1L+:+ X80.2:1M:- X80.3:2M:- X80.4:2L+:+;VERIF: morsetti X80 e porte presi dal manuale della 6ES7515-2AM00. 1L+/2L+ e 1M/2M ponticellati dentro, 2 = rilancio max 10 A
+6ES7515-2FM02-0AB0;SIEMENS;CPU 1515F-2 PN;NET;3;X1.P1R:RJ45 X1.P2R:RJ45 X2.P1:RJ45;;X80.1:1L+:+ X80.2:1M:- X80.3:2M:- X80.4:2L+:+;VERIF: morsetti X80 e porte presi dal manuale della 6ES7515-2AM00. 1L+/2L+ e 1M/2M ponticellati dentro, 2 = rilancio max 10 A
+6ES7515-2FN03-0AB0;SIEMENS;CPU 1515F-2 PN;NET;3;X1.P1R:RJ45 X1.P2R:RJ45 X2.P1:RJ45;;X80.1:1L+:+ X80.2:1M:- X80.3:2M:- X80.4:2L+:+;VERIF: morsetti X80 e porte presi dal manuale della 6ES7515-2AM00. 1L+/2L+ e 1M/2M ponticellati dentro, 2 = rilancio max 10 A
+6ES7516-3AP03-0AB0;SIEMENS;CPU 1516-3 PN/DP;NET;4;X1.P1R:RJ45 X1.P2R:RJ45 X2.P1:RJ45 X3:RS485;;X80.1:1L+:+ X80.2:1M:- X80.3:2M:- X80.4:2L+:+;Disegno Siemens G_ST70_XX_04958 (18/04/2023) per i morsetti e i nomi delle porte; connettori dalla scheda tecnica
+6ES7516-3FP03-0AB0;SIEMENS;CPU 1516F-3 PN/DP;NET;4;X1.P1R:RJ45 X1.P2R:RJ45 X2.P1:RJ45 X3:RS485;;X80.1:1L+:+ X80.2:1M:- X80.3:2M:- X80.4:2L+:+;VERIF: morsetti presi dalla 6ES7516-3AP03, disegno Siemens G_ST70_XX_04958 (18/04/2023) per i morsetti e i nomi delle porte; connettori dalla scheda tecnica
+6ES7193-6AR00-0AA0;SIEMENS;BusAdapter BA 2xRJ45;NET;2;X1.P1R:RJ45 X1.P2R:RJ45;;;Manuale Siemens BusAdapter A5E41449003-AD (02/2026) pag. 20
+6ES7193-6AF00-0AA0;SIEMENS;BusAdapter BA 2xFC;NET;8;X1.P1R.TD:1 X1.P1R.RD:2 X1.P1R.TD_N:3 X1.P1R.RD_N:4 X1.P2R.TD:1 X1.P2R.RD:2 X1.P2R.TD_N:3 X1.P2R.RD_N:4;;;Manuale Siemens BusAdapter A5E41449003-AD (02/2026) pag. 27: 1 TD, 2 RD, 3 TD_N, 4 RD_N per ogni porta. Il manuale della CPU 1510SP (A5E03506268-AD pag. 22) scambia i fili 2 e 3
+6ES7193-6AM00-0AA0;SIEMENS;BusAdapter BA 2xM12;NET;2;X1.P1R:M12 X1.P2R:M12;;;Manuale Siemens BusAdapter A5E41449003-AD (02/2026) pag. 35
+6ES7193-6AP00-0AA0;SIEMENS;BusAdapter BA 2xSCRJ;NET;2;X1.P1R:SCRJ X1.P2R:SCRJ;;;Manuale Siemens BusAdapter A5E41449003-AD (02/2026) pag. 42: fibra POF/PCF
+6ES7193-6AG00-0AA0;SIEMENS;BusAdapter BA 2xLC;NET;2;X1.P1R:LC X1.P2R:LC;;;Manuale Siemens BusAdapter A5E41449003-AD (02/2026) pag. 49: fibra multimodale
+6ES7193-6AG50-0AA0;SIEMENS;BusAdapter BA 2xLC-LD;NET;2;X1.P1R:LC X1.P2R:LC;;;Manuale Siemens BusAdapter A5E41449003-AD (02/2026) pag. 57: fibra monomodale
+6ES7193-6AP20-0AA0;SIEMENS;BusAdapter BA SCRJ/RJ45;NET;2;X1.P1R:SCRJ X1.P2R:RJ45;;;Manuale Siemens BusAdapter A5E41449003-AD (02/2026) pag. 63: fibra POF/PCF
+6ES7193-6AP40-0AA0;SIEMENS;BusAdapter BA SCRJ/FC;NET;5;X1.P1R:SCRJ X1.P2R.TD:1 X1.P2R.RD:2 X1.P2R.TD_N:3 X1.P2R.RD_N:4;;;VERIF: fili FC presi dalla tabella del BA 2xFC (pag. 27, 1 TD, 2 RD, 3 TD_N, 4 RD_N); la tabella di questo codice li numera al contrario sullo stesso disegno. Manuale Siemens BusAdapter A5E41449003-AD (02/2026) pag. 69: fibra POF/PCF
+6ES7193-6AG20-0AA0;SIEMENS;BusAdapter BA LC/RJ45;NET;2;X1.P1R:LC X1.P2R:RJ45;;;Manuale Siemens BusAdapter A5E41449003-AD (02/2026) pag. 75: fibra multimodale
+6ES7193-6AG40-0AA0;SIEMENS;BusAdapter BA LC/FC;NET;5;X1.P1R:LC X1.P2R.TD:1 X1.P2R.RD:2 X1.P2R.TD_N:3 X1.P2R.RD_N:4;;;VERIF: fili FC presi dalla tabella del BA 2xFC (pag. 27, 1 TD, 2 RD, 3 TD_N, 4 RD_N); la tabella di questo codice li numera al contrario sullo stesso disegno. Manuale Siemens BusAdapter A5E41449003-AD (02/2026) pag. 81: fibra multimodale
+6ES7193-6AG60-0AA0;SIEMENS;BusAdapter BA LC-LD/RJ45;NET;2;X1.P1R:LC X1.P2R:RJ45;;;Manuale Siemens BusAdapter A5E41449003-AD (02/2026) pag. 86: fibra monomodale
+6ES7193-6AG70-0AA0;SIEMENS;BusAdapter BA LC-LD/M12;NET;2;X1.P1R:LC X1.P2R:M12;;;Manuale Siemens BusAdapter A5E41449003-AD (02/2026) pag. 91: fibra monomodale
+6ES7193-6AS00-0AA0;SIEMENS;BusAdapter BA-Send 1xFC;NET;4;X1.TD:1 X1.RD:2 X1.TD_N:3 X1.RD_N:4;;;Manuale Siemens BusAdapter A5E41449003-AD (02/2026) pag. 97: 1 TD, 2 RD, 3 TD_N, 4 RD_N. ET-Connection verso i moduli ET 200AL
+NX102-1200;OMRON;CPU NX102;NET;3;PORT1:EtherNet/IP PORT2:EtherNet/IP PORT3:EtherCAT;;A1:24V:+ B1:24V:+ A3:0V:- B3:0V:- A7:FE:PE;Manuale Omron W593 (NX102 Hardware), pag. 3-5 e 5-39: A1/B1 e A3/B3 uniti dentro, i secondi servono per il rilancio (max 4 A)
+NX102-1100;OMRON;CPU NX102;NET;3;PORT1:EtherNet/IP PORT2:EtherNet/IP PORT3:EtherCAT;;A1:24V:+ B1:24V:+ A3:0V:- B3:0V:- A7:FE:PE;Manuale Omron W593 (NX102 Hardware), pag. 3-5 e 5-39: A1/B1 e A3/B3 uniti dentro, i secondi servono per il rilancio (max 4 A)
+NX102-1000;OMRON;CPU NX102;NET;3;PORT1:EtherNet/IP PORT2:EtherNet/IP PORT3:EtherCAT;;A1:24V:+ B1:24V:+ A3:0V:- B3:0V:- A7:FE:PE;Manuale Omron W593 (NX102 Hardware), pag. 3-5 e 5-39: A1/B1 e A3/B3 uniti dentro, i secondi servono per il rilancio (max 4 A)
+NX102-9000;OMRON;CPU NX102;NET;3;PORT1:EtherNet/IP PORT2:EtherNet/IP PORT3:EtherCAT;;A1:24V:+ B1:24V:+ A3:0V:- B3:0V:- A7:FE:PE;Manuale Omron W593 (NX102 Hardware), pag. 3-5 e 5-39: A1/B1 e A3/B3 uniti dentro, i secondi servono per il rilancio (max 4 A)
+NJ501-1500;OMRON;CPU NJ501;NET;2;PORT1:EtherNet/IP PORT2:EtherCAT;;;Manuale Omron W500 (NJ Hardware): alimentata dal modulo NJ-PA3001 o NJ-PD3001
+NJ501-1400;OMRON;CPU NJ501;NET;2;PORT1:EtherNet/IP PORT2:EtherCAT;;;Manuale Omron W500 (NJ Hardware): alimentata dal modulo NJ-PA3001 o NJ-PD3001
+NJ501-1300;OMRON;CPU NJ501;NET;2;PORT1:EtherNet/IP PORT2:EtherCAT;;;Manuale Omron W500 (NJ Hardware): alimentata dal modulo NJ-PA3001 o NJ-PD3001
+NJ301-1200;OMRON;CPU NJ301;NET;2;PORT1:EtherNet/IP PORT2:EtherCAT;;;Manuale Omron W500 (NJ Hardware): alimentata dal modulo NJ-PA3001 o NJ-PD3001
+NJ301-1100;OMRON;CPU NJ301;NET;2;PORT1:EtherNet/IP PORT2:EtherCAT;;;Manuale Omron W500 (NJ Hardware): alimentata dal modulo NJ-PA3001 o NJ-PD3001
+NJ101-1000;OMRON;CPU NJ101;NET;2;PORT1:EtherNet/IP PORT2:EtherCAT;;;Manuale Omron W500 (NJ Hardware): alimentata dal modulo NJ-PA3001 o NJ-PD3001
+NJ101-9000;OMRON;CPU NJ101;NET;2;PORT1:EtherNet/IP PORT2:EtherCAT;;;Manuale Omron W500 (NJ Hardware): alimentata dal modulo NJ-PA3001 o NJ-PD3001
+NJ-PA3001;OMRON;Alimentatore NJ 100-240 Vac;MOD;0;;;L1:L1:L1 L2/N:N:N GR:GR:PE;Manuale Omron W500 (NJ Hardware) pag. 3-16. LG e contatto RUN da disegnare a mano se usati
+NJ-PD3001;OMRON;Alimentatore NJ 24 Vdc;MOD;0;;;+:+:+ -:-:- GR:GR:PE;Manuale Omron W500 (NJ Hardware) pag. 3-16. LG e contatto RUN da disegnare a mano se usati
+CJ2M-CPU31;OMRON;CPU CJ2M con EtherNet/IP;NET;1;EIP:EtherNet/IP;;;Manuale Omron W472 (CJ2 Hardware) pag. 3-9: alimentata dal modulo CJ1W-PA/PD
+CJ2M-CPU32;OMRON;CPU CJ2M con EtherNet/IP;NET;1;EIP:EtherNet/IP;;;Manuale Omron W472 (CJ2 Hardware) pag. 3-9: alimentata dal modulo CJ1W-PA/PD
+CJ2M-CPU33;OMRON;CPU CJ2M con EtherNet/IP;NET;1;EIP:EtherNet/IP;;;Manuale Omron W472 (CJ2 Hardware) pag. 3-9: alimentata dal modulo CJ1W-PA/PD
+CJ2M-CPU34;OMRON;CPU CJ2M con EtherNet/IP;NET;1;EIP:EtherNet/IP;;;Manuale Omron W472 (CJ2 Hardware) pag. 3-9: alimentata dal modulo CJ1W-PA/PD
+CJ2M-CPU35;OMRON;CPU CJ2M con EtherNet/IP;NET;1;EIP:EtherNet/IP;;;Manuale Omron W472 (CJ2 Hardware) pag. 3-9: alimentata dal modulo CJ1W-PA/PD
+CJ2M-CPU11;OMRON;CPU CJ2M;NET;1;COMM:RS-232C;;;Manuale Omron W472 (CJ2 Hardware): alimentata dal modulo CJ1W-PA/PD
+CJ2M-CPU12;OMRON;CPU CJ2M;NET;1;COMM:RS-232C;;;Manuale Omron W472 (CJ2 Hardware): alimentata dal modulo CJ1W-PA/PD
+CJ2M-CPU13;OMRON;CPU CJ2M;NET;1;COMM:RS-232C;;;Manuale Omron W472 (CJ2 Hardware): alimentata dal modulo CJ1W-PA/PD
+CJ2M-CPU14;OMRON;CPU CJ2M;NET;1;COMM:RS-232C;;;Manuale Omron W472 (CJ2 Hardware): alimentata dal modulo CJ1W-PA/PD
+CJ2M-CPU15;OMRON;CPU CJ2M;NET;1;COMM:RS-232C;;;Manuale Omron W472 (CJ2 Hardware): alimentata dal modulo CJ1W-PA/PD
+CJ2H-CPU64-EIP;OMRON;CPU CJ2H con EtherNet/IP;NET;2;EIP:EtherNet/IP COMM:RS-232C;;;Manuale Omron W472 (CJ2 Hardware): alimentata dal modulo CJ1W-PA/PD
+CJ2H-CPU64;OMRON;CPU CJ2H;NET;1;COMM:RS-232C;;;Manuale Omron W472 (CJ2 Hardware): alimentata dal modulo CJ1W-PA/PD
+CJ2H-CPU65-EIP;OMRON;CPU CJ2H con EtherNet/IP;NET;2;EIP:EtherNet/IP COMM:RS-232C;;;Manuale Omron W472 (CJ2 Hardware): alimentata dal modulo CJ1W-PA/PD
+CJ2H-CPU65;OMRON;CPU CJ2H;NET;1;COMM:RS-232C;;;Manuale Omron W472 (CJ2 Hardware): alimentata dal modulo CJ1W-PA/PD
+CJ2H-CPU66-EIP;OMRON;CPU CJ2H con EtherNet/IP;NET;2;EIP:EtherNet/IP COMM:RS-232C;;;Manuale Omron W472 (CJ2 Hardware): alimentata dal modulo CJ1W-PA/PD
+CJ2H-CPU66;OMRON;CPU CJ2H;NET;1;COMM:RS-232C;;;Manuale Omron W472 (CJ2 Hardware): alimentata dal modulo CJ1W-PA/PD
+CJ2H-CPU67-EIP;OMRON;CPU CJ2H con EtherNet/IP;NET;2;EIP:EtherNet/IP COMM:RS-232C;;;Manuale Omron W472 (CJ2 Hardware): alimentata dal modulo CJ1W-PA/PD
+CJ2H-CPU67;OMRON;CPU CJ2H;NET;1;COMM:RS-232C;;;Manuale Omron W472 (CJ2 Hardware): alimentata dal modulo CJ1W-PA/PD
+CJ2H-CPU68-EIP;OMRON;CPU CJ2H con EtherNet/IP;NET;2;EIP:EtherNet/IP COMM:RS-232C;;;Manuale Omron W472 (CJ2 Hardware): alimentata dal modulo CJ1W-PA/PD
+CJ2H-CPU68;OMRON;CPU CJ2H;NET;1;COMM:RS-232C;;;Manuale Omron W472 (CJ2 Hardware): alimentata dal modulo CJ1W-PA/PD
+CJ1W-PA202;OMRON;Alimentatore CJ 100-240 Vac 14 W;MOD;0;;;L1:L1:L1 L2/N:N:N LG:LG:PE GR:GR:PE;Manuale Omron W472 (CJ2 Hardware) pag. 3-25
+CJ1W-PA205R;OMRON;Alimentatore CJ 100-240 Vac 25 W;MOD;0;;;L1:L1:L1 L2/N:N:N LG:LG:PE GR:GR:PE;Manuale Omron W472 (CJ2 Hardware) pag. 3-25. Contatto RUN da disegnare a mano se usato
+CJ1W-PA205C;OMRON;Alimentatore CJ 100-240 Vac 25 W;MOD;0;;;L1:L1:L1 L2/N:N:N LG:LG:PE GR:GR:PE;Manuale Omron W472 (CJ2 Hardware) pag. 3-25. Uscita di allarme da disegnare a mano se usata
+CJ1W-PD025;OMRON;Alimentatore CJ 24 Vdc 25 W;MOD;0;;;+:+:+ -:-:- LG:LG:PE GR:GR:PE;Manuale Omron W472 (CJ2 Hardware) pag. 3-26
+CJ1W-PD022;OMRON;Alimentatore CJ 24 Vdc 19,6 W;MOD;0;;;+:+:+ -:-:- GR:GR:PE;Manuale Omron W472 (CJ2 Hardware) pag. 3-26: non isolato
+CJ1W-IC101;OMRON;Inizio espansione CJ;MOD;0;;;;Manuale Omron W472 (CJ2 Hardware): nessun morsetto
+CJ1W-II101;OMRON;Interfaccia rack di espansione CJ;MOD;0;;;;Manuale Omron W472 (CJ2 Hardware): nessun morsetto
+NX-PD1000;OMRON;Alimentazione supplementare moduli NX;MOD;0;;;A1:UV:+ B1:UV:+ A3:UG:- B3:UG:- A7:FE:PE;Manuale Omron W523 (NX System Units) pag. A-6: A1/B1 e A3/B3 per il rilancio
+NX-PF0630;OMRON;Alimentazione supplementare I/O NX 4 A;MOD;0;;;A1:IOV:+ B1:IOV:+ A3:IOG:- B3:IOG:- A5:IOV:+ B5:IOV:+ A7:IOG:- B7:IOG:-;Manuale Omron W523 (NX System Units) pag. A-10
+NX-PF0730;OMRON;Alimentazione supplementare I/O NX 10 A;MOD;0;;;A1:IOV:+ B1:IOV:+ A3:IOG:- B3:IOG:- A5:IOV:+ B5:IOV:+ A7:IOG:- B7:IOG:-;Manuale Omron W523 (NX System Units) pag. A-12: 10 A solo su A1 e A3, gli altri 4 A
+NX-SL3300;OMRON;CPU di sicurezza NX;MOD;0;;;;VERIF: nessun morsetto, alimentata dal bus NX
+NX-SL3500;OMRON;CPU di sicurezza NX;MOD;0;;;;VERIF: nessun morsetto, alimentata dal bus NX

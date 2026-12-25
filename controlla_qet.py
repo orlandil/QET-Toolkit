@@ -97,7 +97,7 @@ SCHEMI = {
     "parole": ("Parole", "Tipo;Parola;Diventa", {"Tipo": ["marca", "sinonimi", "frase", "corretta", "preferita"], "Parola": "t"}),
     "pagine": ("Pagine", "Tipo;Testo;Unita", {"Tipo": ["esclusa", "morsettiere", "copertina", "ordine"], "Testo": "t"}),
     "sigle_standard": ("Sigle standard", "Simbolo contiene;Morsetti minimi;Regola;Sigla;Descrizione", {"Simbolo contiene": "t", "Morsetti minimi": "n?", "Regola": ["inizia con", "contiene"], "Sigla": "t"}),
-    "moduli_plc": ("Moduli PLC", "Codice;Marca;Descrizione;Tipo;Canali;Pin;Passo;Alimentazioni;Fonte pin", {"Codice": "t", "Tipo": ["DI", "DO", "AI", "AO"], "Canali": "n", "Pin": "t", "Passo": "n?"}),
+    "moduli_plc": ("Moduli PLC", "Codice;Marca;Descrizione;Tipo;Canali;Pin;Passo;Alimentazioni;Fonte pin", {"Codice": "t", "Tipo": list(genera_plc.TIPI), "Canali": "n", "Passo": "n?"}),
 }
 NOTA_CSV = re.compile(r'\s*"?#')          # explanation lines in the CSV files: skipped when reading the data
 A_RIGHE = ("impostazioni", "controlli")     # here the personal file may contain only the changed rows
@@ -121,7 +121,7 @@ GENERATA = re.compile(r"^(?:MORSETTIERA|TERMINAL STRIP) (.+?)(?: \(\d+/\d+\))? -
 TITOLO_DISEGNO = r"(?:MORSETTIERA|TERMINAL STRIP)\s+(\S+)"       # text above every terminal strip drawing
 # symbols made by genera_plc.py, in the category "plc" (or plc_2, plc_3... when the first one is still in use)
 SIMBOLO_PLC = re.compile(r"import/plc(_\d+)?/(canale|modulo)_\w+\.elmt$")
-PAGINA_PLC = re.compile(r"import/plc(_\d+)?/(canale_(di|do|ai|ao)(_pin_lungo)?|modulo_\w+|campo_d[io](_lungo)?|morsetto|potenziale|alimentazione|01coming_arrow|02going_arrow)\.elmt$")
+PAGINA_PLC = re.compile(r"import/plc(_\d+)?/(canale_(di|do|ai|ao|net)(_pin_lungo)?|modulo_\w+|campo_d[io](_lungo)?|morsetto|potenziale|alimentazione|01coming_arrow|02going_arrow)\.elmt$")
 CATEGORIA_PLC = re.compile(r"plc(_\d+)?$")
 FORMATO_PAGINA = {"title", "order", "folio", "cols", "colsize", "rows", "rowsize", "displaycols", "displayrows", "height", "version"}
 TAG_XML = re.compile(rb"<[^\s/>]+(?:\s+[^\s=]+\s*=\s*(?:\"[^\"]*\"|'[^']*'))*\s*(/?)>")
@@ -806,7 +806,7 @@ class Controllo:
             elif s.tipo in ("next_report", "previous_report"):
                 fili = sorted({num(f[1]) for k in range(len(s.term)) for f in self.fili_di[(s.uuid, k)]})
                 self.segna(ERR, "Bobine, contatti e rimandi", s.pos, "Freccia di rimando pagina non collegata (filo %s)." % (", ".join(fili) or "nessuno"))
-            elif s.tipo == "master" and s.sottotipo == "coil":
+            elif s.tipo == "master" and s.sottotipo == "coil" and not SIMBOLO_PLC.search(s.tipo_file):      # a PLC module without channels is not a coil
                 self.segna(ATT, "Bobine, contatti e rimandi", s.pos, "Bobina %s senza nessun contatto collegato." % s.sigla)
 
     def scollegati(self):
@@ -1892,6 +1892,8 @@ class Controllo:
                     continue
                 for m in parola.finditer(t, i, j):
                     w = m.group()
+                    if re.search(r"[a-z][A-Z]", w):     # a name, not a word: EtherCAT, BusAdapter
+                        continue
                     progetto[w.lower()] += 1
                     usi[w].append((k, m.start(), m.end()))
         errate = {}
@@ -2756,10 +2758,10 @@ HTML_PLC = """<div id=vp hidden>
 
 JS_PLC = r"""
 (()=>{let S=D.plc.moduli,i=0,mod=false,xb=null,tc,giro=0;const K=D.plc.codici,CO=D.plc.comuni,CA=[['des','Descrizione'],['campo','Apparecchio'],['mors','Morsettiera'],['com','Comune']],
- TI={DI:'Ingressi',DO:'Uscite',AI:'Ingressi analogici',AO:'Uscite analogiche'};
+ TI={DI:'Ingressi',DO:'Uscite',AI:'Ingressi analogici',AO:'Uscite analogiche',NET:'Porte di rete',MOD:'Modulo senza canali'};
 const dico=(t,e)=>{el('pl_m').textContent=t||'';el('pl_e').innerHTML=(e||[]).map(x=>'<li>'+esc(x)).join('')};
 // S = modules, i = module shown, mod = unsaved changes, xb = Excel file last exported, giro = number of the last request
-const pieno=c=>CA.some(([k])=>c[k]),col=g=>/^A/.test(g.tipo)?CA.slice(0,1):CA;
+const pieno=c=>CA.some(([k])=>c[k]),col=g=>/^[AN]/.test(g.tipo)?CA.slice(0,1):CA;
 // channel types of the module, also for codes ending with * in the data file
 const tipi=m=>(K.find(k=>k.c===m.codice)||K.find(k=>k.c.endsWith('*')&&m.codice.startsWith(k.c.slice(0,-1)))||{t:[]}).t;
 el('pl_lista').innerHTML=K.map(k=>`<option value="${esc(k.c)}">${esc(k.d+(k.mio?' (nel tuo catalogo)':''))}</option>`).join('');
@@ -2772,7 +2774,7 @@ function riassunto(){const C=S.flatMap(m=>m.gruppi.flatMap(g=>g.canali)),n=C.fil
 function mostra(){i=Math.max(0,Math.min(i,S.length-1));nomi();riassunto();const m=S[i];el('pl_ins').disabled=el('pl_crea').disabled=el('pl_salva').disabled=el('pl_scar').disabled=el('pl_xe').disabled=el('pl_xl').disabled=!m;
  if(!m){el('pl_t').innerHTML='';return}
  el('pl_t').innerHTML=`<div class=att><label>Sigla <input type=text id=pl_sig value="${esc(m.sigla)}" style="width:7rem"></label><span>${esc(m.codice)}</span>${tipi(m).filter(t=>!m.gruppi.some(g=>g.tipo===t)).map(t=>`<button class=m data-piu=${t}>+ ${TI[t]}</button>`).join('')}<button class=m data-via=1>Togli modulo</button></div>`+
- m.gruppi.map((g,n)=>`<div class=riq><h2>${TI[g.tipo]}, dal primo indirizzo <input type=text data-p=${n} aria-label="Primo indirizzo, ${TI[g.tipo]}" value="${esc(g.partenza)}"></h2><div class=largo><table class=plc><tr><th>Indirizzo<th>Pin${col(g).map(c=>'<th>'+c[1]).join('')}</tr>${g.canali.map((c,k)=>`<tr data-g=${n} data-k=${k} class="${pieno(c)?'':'ris'}"><td>${esc(c.ad)}<td>${esc(c.pin)}${col(g).map(([x,t])=>`<td><input type=text data-c=${x} aria-label="${t} ${esc(c.ad)}" value="${esc(c[x])}" placeholder="${x==='des'?_t('riserva'):x==='com'?esc(CO[g.tipo]||''):''}">`).join('')}</tr>`).join('')}</table></div></div>`).join('')}
+ m.gruppi.map((g,n)=>`<div class=riq>${g.tipo==='MOD'?`<h2>${TI.MOD}</h2><p class=spi>Niente da compilare: nelle pagine vanno la sigla, il codice e i morsetti di alimentazione, se ne ha.</p></div>`:g.tipo==='NET'?`<h2>${TI.NET}</h2>`:`<h2>${TI[g.tipo]}, dal primo indirizzo <input type=text data-p=${n} aria-label="Primo indirizzo, ${TI[g.tipo]}" value="${esc(g.partenza)}"></h2>`}${g.tipo==='MOD'?'':`<div class=largo><table class=plc><tr><th>Indirizzo<th>Pin${col(g).map(c=>'<th>'+c[1]).join('')}</tr>${g.canali.map((c,k)=>`<tr data-g=${n} data-k=${k} class="${pieno(c)?'':'ris'}"><td>${esc(c.ad)}<td>${esc(c.pin)}${col(g).map(([x,t])=>`<td><input type=text data-c=${x} aria-label="${t} ${esc(c.ad)}" value="${esc(c[x])}" placeholder="${x==='des'?_t('riserva'):x==='com'?esc(CO[g.tipo]||''):''}">`).join('')}</tr>`).join('')}</table></div></div>`}`).join('')}
 async function chiedi(p,d){try{return await invia(p,d)}catch(e){return{ok:false,errore:'Il programma non risponde: riavvialo.'}}}
 // addresses and errors come from the server; an answer older than the last request is ignored
 async function controlla(){const n=++giro,r=await chiedi('plc_controlla',{m:S});if(n!==giro)return;if(!r.ok)return dico('',[r.errore]);
@@ -3908,7 +3910,7 @@ def installa():
     print(T("Fatto: cerca \"QET Toolkit\" tra le applicazioni. Se sposti la cartella, ripeti questo comando."))
 
 
-VERSIONE = "1.1.0"      # also the name of the release on GitHub
+VERSIONE = "1.2.0"      # also the name of the release on GitHub
 AIUTO_IT = """Controllo e correzione di uno schema QElectroTech (.qet). Linux e Windows.
 
 Uso:   python3 controlla_qet.py schema.qet

@@ -171,7 +171,7 @@ def fogli(c):
     return r
 
 
-TIPI_PLC = {"DI": "Ingresso", "DO": "Uscita", "AI": "Ingresso analogico", "AO": "Uscita analogica"}
+TIPI_PLC = {"DI": "Ingresso", "DO": "Uscita", "AI": "Ingresso analogico", "AO": "Uscita analogica", "NET": "Porta di rete", "MOD": "Senza canali"}
 CANALI = (("des", "Descrizione"), ("campo", "Apparecchio"), ("mors", "Morsettiera"), ("com", "Comune"))
 
 
@@ -185,7 +185,7 @@ def fogli_plc(M):
     voci = collections.OrderedDict()
     for chiave, (m, g, x) in canali_plc(M).items():
         voci[chiave] = ([m["sigla"], m["codice"], T(TIPI_PLC[g["tipo"]]), x["ad"], x["pin"]] + [x[p] for p, _ in CANALI], "%s, %s" % (m["sigla"], x["ad"]), "canale " + x["ad"],
-                        lambda p, v, chiave=chiave: [((chiave, "plc", p), " ".join(v.split()))], ("campo", "mors", "com") if g["tipo"][0] == "A" else ())
+                        lambda p, v, chiave=chiave: [((chiave, "plc", p), " ".join(v.split()))], ("campo", "mors", "com") if g["tipo"] in ("AI", "AO", "NET") else ())
     return [("PLC", [(t, None) for t in ("Modulo", "Codice", "Tipo", "Indirizzo", "Pin")] + [(t, p) for p, t in CANALI], voci)]
 
 
