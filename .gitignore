@@ -9,6 +9,7 @@ personale/
 *_confronto.xlsx
 *_parametri.json
 *.bak
+TOOLKIT_DATA/
 regole.json
 catalogo.csv
 parole_personali.txt

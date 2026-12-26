@@ -4,7 +4,7 @@
 """QET Toolkit: checks and edits QElectroTech diagrams (.qet) from a page in the browser. Linux and Windows.
 
 Run "python3 controlla_qet.py --help" for the usage. Standard library only, Python 3.8 or later.
-The original diagram is never modified: every change goes into one copy, "<name>_controllo.qet".
+The original diagram is kept in TOOLKIT_DATA before the first change and is never written again.
 
 HOW THIS FILE IS ORGANISED (in this order)
   1. Editable data        the CSV files of "dati" and "personale": reading, checking, saving; catalogue of articles
@@ -27,6 +27,7 @@ OTHER FILES
   blocco.py           bulk changes            tabella_excel.py    Excel files, reading and writing
   confronto.py        compare two revisions   genera_plc.py       PLC pages from an I/O table
   pagine_plc.py       PLC pages touched by hand   numeri_fili.py    repeated wire numbers
+  cartella_lavoro.py  where the files of a job are, renaming and tidying up
   nuovo_progetto.py   new project and cover   catalogo.py         page of the articles catalogue
   lingua.py           translations: messages are written in Italian here, "lingue/en.csv" holds the English
 
@@ -72,6 +73,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import blocco
+from cartella_lavoro import RAPPORTO, accanto, attivo, breve, copia_di, coppia, nome as nome_lavoro, piano, precedente, principale, rinomina, riordina, vecchio
 import catalogo as archivio
 import confronto
 import genera_plc
@@ -115,7 +117,6 @@ SENZA_SIGLA = re.compile(r"terre|earth|diode|scherm|ecran|network_supplies|/plc/
 # ----------------------------------------------------
 
 SENZA_NOME = "(SENZA NOME)"
-CODA = "_controllo"           # the working copy is <name>_controllo.qet
 # PLC addresses. Siemens ones (I0.0, %Q1.7, E0.0, A0.0) are recognised everywhere. Omron CJ/CP (0.00, 100.15) and NX (I001, Q500,
 # AI109) look like settings and labels: they count only on PLC symbols (see Simbolo.indirizzi).
 IND_SIEMENS = re.compile(r"^%?[IQEA]\d+\.[0-7]$")
@@ -2298,7 +2299,7 @@ class Controllo:
         nuovo = dati[:k] + b"\n    ".join(fatte) + b"\n    " + dati[k:]
         a, b = ET.fromstring(dati), ET.fromstring(nuovo)
         if len(b.findall("diagram")) != len(a.findall("diagram")) + len(fatte) or len(list(b)) != len(list(a)) + len(fatte):
-            raise ValueError("verifica delle pagine nuove fallita, copia non scritta")
+            raise ValueError("verifica delle pagine nuove fallita, schema non modificato")
         return nuovo, len(fatte)
 
     # ---------------- PLC pages inside the diagram ----------------
@@ -2712,10 +2713,10 @@ class Controllo:
                 or any(disegno(d) != disegno(self.pagine[i].xml) for d, (t, i) in zip(dentro_, posto) if t == "ferma")
                 or any(PAGINA_PLC.search(e.get("type")) and e.get("type") not in def_ for d in dentro_ for e in d.findall("elements/element"))
                 or len(self.uuid_doppi(dopo)) > len(self.uuid_doppi(self.root.findall("diagram")))):
-            raise ValueError("verifica delle pagine PLC fallita, copia non scritta")
+            raise ValueError("verifica delle pagine PLC fallita, schema non modificato")
         for s, n in legami.items():
             if not any(e.get("uuid") == s and [x.get("uuid") for x in e.iter("link_uuid")] == [n] for d in dopo for e in d.iter("element")):
-                raise ValueError("verifica dei rimandi delle pagine PLC fallita, copia non scritta")
+                raise ValueError("verifica dei rimandi delle pagine PLC fallita, schema non modificato")
 
         # the new pages carry the fingerprint of their drawing, to recognise later what is changed by hand
         c = Controllo(self.file, self.con_standard, dati)
@@ -2935,14 +2936,14 @@ class Controllo:
                 i += 1
                 n = nuovo[i]
             if n is None or n.tag != e.tag:
-                raise ValueError("verifica fallita: struttura cambiata, copia non scritta")
+                raise ValueError("verifica fallita: struttura cambiata, schema non modificato")
             a = dict(e.attrib, **attr.get(e, {}))
             t = mod.get((e, "testo", None), e.text)
             if n.attrib != a or (n.text or "").strip() != (t or "").strip() and e not in padre_sigla:
-                raise ValueError("verifica fallita su <%s>, copia non scritta" % e.tag)
+                raise ValueError("verifica fallita su <%s>, schema non modificato" % e.tag)
             i += 1
         if i != len(nuovo):
-            raise ValueError("verifica fallita: elementi in più, copia non scritta")
+            raise ValueError("verifica fallita: elementi in più, schema non modificato")
 
 
 CSS = stile.BASE + """
@@ -2988,16 +2989,23 @@ function rifatto(x,applicate){try{sessionStorage.msg=[x.messaggio,...(x.avvisi||
 try{if(sessionStorage.msg)dimmi(sessionStorage.msg);if(sessionStorage.spunte){const S=new Map(JSON.parse(sessionStorage.spunte).map(x=>[x[0],x]));righe().forEach(r=>{const x=S.get(chiave(r));if(x){q('.k',r)[0].checked=x[1];q('.t',r)[0].value=x[2]}})}
  sessionStorage.removeItem('msg');sessionStorage.removeItem('spunte')}catch(_){}
 // writes the corrections into the copy, then reloads
-async function applica(d,applicate){dimmi('Aggiorno la copia...');let x;try{x=await invia('applica',d)}catch(e){return dimmi('Il programma non risponde: riavvialo.')}
+async function applica(d,applicate){dimmi('Aggiorno lo schema...');let x;try{x=await invia('applica',d)}catch(e){return dimmi('Il programma non risponde: riavvialo.')}
  if(x.ok)rifatto(x,applicate);else dimmi('Non ho scritto nulla: '+x.errore)}
 document.getElementById('ap').onclick=()=>{const s={};righe().forEach(r=>{if(q('.k',r)[0].checked)s[r.dataset.id]=q('.t',r)[0].value});applica({scelte:s,campi:CM},true)};
 // undo the last change, start again from the original
-for(const [i,p,t] of [['cp_ann','annulla',''],['cp_rip','riparti',"Torno all'originale? Le modifiche fatte sulla copia, anche quelle fatte in QET, vengono tolte."]]){const b=document.getElementById(i);
+for(const [i,p,t] of [['cp_ann','annulla',''],['cp_rip','riparti',"Torno all'originale? Tutte le modifiche, anche quelle fatte in QET, vengono tolte."]]){const b=document.getElementById(i);
  if(b)b.onclick=async()=>{if(t&&!confirm(t))return;const x=await invia(p,{});if(x.ok)rifatto(x);else dimmi(x.errore)}}
+// rename the diagram and its files; tidy up the files of an old job
+const perse=()=>!dispatchEvent(new Event('beforeunload',{cancelable:true}));
+document.getElementById('cp_nome').onclick=async e=>{const v=e.target.dataset.nome,n=prompt('Nuovo nome del lavoro. Prima chiudi lo schema in QElectroTech e le tabelle in Excel.',v);if(n===null||n.trim()===v)return;
+ if(perse()&&!confirm('Ci sono modifiche non salvate in questa pagina: rinominando si perdono. Continuo?'))return;
+ let x;try{x=await invia('rinomina',{nome:n})}catch(_){return dimmi('Il programma non risponde: riavvialo.')}if(x.ok)rifatto(x);else dimmi(x.errore)};
+q('[data-ord]').forEach(b=>b.onclick=async()=>{if(perse()&&!confirm('Ci sono modifiche non salvate in questa pagina: continuando si perdono. Continuo?'))return;
+ let x;try{x=await invia('ordina',{si:!!b.dataset.ord})}catch(_){return dimmi('Il programma non risponde: riavvialo.')}if(x.ok)rifatto(x);else dimmi(x.errore)});
 // close the Toolkit and open the diagram in QElectroTech
 document.getElementById('cp_qet').onclick=async()=>{
  // tabs with unsaved changes stop "beforeunload": the same signal is used here
- if(!dispatchEvent(new Event('beforeunload',{cancelable:true}))&&!confirm('Ci sono modifiche non salvate in questa pagina. Chiudo lo stesso?'))return;
+ if(perse()&&!confirm('Ci sono modifiche non salvate in questa pagina. Chiudo lo stesso?'))return;
  const n=righe().filter(r=>q('.k',r)[0].checked).length+cambiati();if(n&&!confirm('Ci sono correzioni pronte ma non applicate: '+n+'. Apro lo schema senza applicarle?'))return;
  let x;try{x=await invia('chiudi_qet',{})}catch(e){return dimmi('Il programma non risponde: riavvialo.')}
  if(!x.ok)return dimmi(x.errore);clearInterval(vivo);window.onbeforeunload=null;document.body.innerHTML='<h1></h1><p></p>';q('h1')[0].textContent=x.messaggio;q('p')[0].textContent='Puoi chiudere questa scheda.';window.close()};
@@ -3033,7 +3041,7 @@ CSS += """
 #gde dl{display:grid;grid-template-columns:max-content 1fr;gap:5px 16px;margin:10px 0}#gde dt{font-weight:600}#gde dd{margin:0;color:var(--s)}#gt th[title]:not([title=""]){cursor:help}"""
 
 HTML_MORS = """<div id=vm hidden>
-<p class=spi>Metti in ordine i morsetti, poi inserisci il disegno in fondo alla copia dello schema. Se l'avevi già inserito da qui viene sostituito; le morsettiere disegnate a mano restano.</p>
+<p class=spi>Metti in ordine i morsetti, poi inserisci il disegno in fondo allo schema. Se l'avevi già inserito da qui viene sostituito; le morsettiere disegnate a mano restano.</p>
 """ + stile.esito("", "morsetti", "", "", id_="es_tm") + """
 <div class="att azioni"><button class="p i i-giu" id=mi1>Inserisci</button><button id=mit>Inserisci tutte le morsettiere</button><button id=mis hidden>Applica solo i fili spostati</button><button id=ved aria-expanded=false>Vedi disegno</button></div>
 <div class=nomi id=nomi role=group aria-label="Morsettiere"></div><p id=rie></p><p id=mpo></p>
@@ -3051,7 +3059,7 @@ HTML_MORS = """<div id=vm hidden>
 </div>"""
 
 HTML_DIST = """<div id=vd hidden>
-<p class=spi>Compila i dati dei componenti, poi premi "Applica": finiscono nella copia dello schema. In QET la tabella si crea dal menu Progetto, "Aggiungi una nomenclatura".</p>
+<p class=spi>Compila i dati dei componenti, poi premi "Applica": finiscono nello schema. In QET la tabella si crea dal menu Progetto, "Aggiungi una nomenclatura".</p>
 """ + stile.esito("", "distinta", "", "", id_="es_td") + """
 <div class="att azioni" data-ap><button id=c1>Scarica elenco CSV</button><button id=c2>Scarica distinta raggruppata CSV</button><button id=c3>Apri il catalogo</button></div>
 <div class=att><label>Cerca <input type=text id=ce style="width:12rem"></label><label><input type=checkbox id=sm> Solo quelli senza codice</label></div>
@@ -3103,7 +3111,7 @@ CSS += """
 @media print{#vp{display:none!important}}"""
 
 HTML_PLC = """<div id=vp hidden>
-<p class=spi>Aggiungi i moduli e compila ingressi e uscite, qui o in Excel; poi inserisci le pagine nella copia dello schema. I canali lasciati vuoti diventano RISERVA.</p>
+<p class=spi>Aggiungi i moduli e compila ingressi e uscite, qui o in Excel; poi inserisci le pagine nello schema. I canali lasciati vuoti diventano RISERVA.</p>
 """ + stile.esito("", "plc", "", "", id_="es_tp") + """
 <div class="att azioni"><button class="i i-su" id=pl_xe>Esporta in Excel</button><button class="i i-giu" id=pl_xl>Importa da Excel</button><button class="p i i-giu" id=pl_ins>Inserisci nello schema</button><button id=pl_crea>Crea file a parte</button><label>Per <select id=pl_v><option value=1>QET 0.100 (stabile)</option><option value="">QET 0.200 o successivo</option></select></label></div>
 <p id=pl_m role=status></p><ul id=pl_e class=errore></ul><details id=pl_x hidden><summary>Elenco delle modifiche importate</summary><div class=largo><table id=pl_xt></table></div></details>
@@ -3120,7 +3128,7 @@ const dico=(t,e)=>{el('pl_m').textContent=t||'';el('pl_e').innerHTML=(e||[]).map
 // S = modules, i = module shown, mod = unsaved changes, xb = Excel file last exported, giro = number of the last request
 const pieno=c=>CA.some(([k])=>k!=='mors'&&c[k]),stile_=c=>(pieno(c)?'':'ris')+(c.dis==='no'?' nod':''),col=g=>/^[ANE]/.test(g.tipo)?CA.slice(0,1):CA;
 // channel types of the module, also for codes ending with * in the data file
-const voce=m=>K.find(k=>k.c===m.codice)||K.find(k=>k.c.endsWith('*')&&m.codice.startsWith(k.c.slice(0,-1))),tipi=m=>(voce(m)||{t:[]}).t;
+const voce=m=>K.find(k=>k.c===m.codice)||K.find(k=>k.c.endsWith('*')&&m.codice.startsWith(k.c.slice(0,-1))),tipi=m=>(voce(m)||{t:[]}).t,breve=m=>{const s=(voce(m)||{}).s;return s?`<b>${esc(_t(s))}</b> `:''};
 const PF=()=>K.filter(k=>k.pref),stella=k=>`<button class=m data-pf="${esc(k.c)}" aria-pressed=${!!k.pref} title="${k.pref?'Togli dai preferiti':'Aggiungi ai preferiti'}" aria-label="${k.pref?'Togli dai preferiti':'Aggiungi ai preferiti'}">${k.pref?'★':'☆'}</button>`;
 // list of the part numbers: favourites first
 function lista(){el('pl_lista').innerHTML=[...PF(),...K.filter(k=>!k.pref)].map(k=>`<option value="${esc(k.c)}">${esc(_t(k.d)+' - '+k.c+(k.pref?' ('+_t('nei tuoi preferiti')+')':''))}</option>`).join('')}
@@ -3137,7 +3145,7 @@ el('pl_pf').onclick=()=>{const p=el('pl_pp');p.hidden=!p.hidden;el('pl_pf').setA
 el('pl_pc').oninput=preferiti;
 el('pl_pp').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.pf)segnala(b.dataset.pf);else if(b.dataset.agg)aggiungi(b.dataset.agg)};
 // buttons with the modules
-function nomi(){el('pl_nomi').innerHTML=S.map((m,n)=>`<button class=m data-i=${n} aria-pressed=${n===i}>${esc(m.sigla||'senza sigla')} ${esc(m.codice)} (${m.gruppi.reduce((a,g)=>a+g.canali.filter(pieno).length,0)}/${m.gruppi.reduce((a,g)=>a+g.canali.length,0)})</button>`).join('')}
+function nomi(){el('pl_nomi').innerHTML=S.map((m,n)=>`<button class=m data-i=${n} aria-pressed=${n===i}>${esc(m.sigla||'senza sigla')} ${breve(m)}${esc(m.codice)} (${m.gruppi.reduce((a,g)=>a+g.canali.filter(pieno).length,0)}/${m.gruppi.reduce((a,g)=>a+g.canali.length,0)})</button>`).join('')}
 // result box: how many modules and how many channels have a text
 function riassunto(){const C=S.flatMap(m=>m.gruppi.flatMap(g=>g.canali)),n=C.filter(pieno).length;conto('tp',S.length);
  el('pl_bt').textContent=BA.map(([k])=>[k,S.filter(m=>m.bas===k).length]).filter(z=>z[1]).map(([k,z])=>_t('Basette')+` ${k}: ${z}`).join(' · ');
@@ -3145,7 +3153,7 @@ function riassunto(){const C=S.flatMap(m=>m.gruppi.flatMap(g=>g.canali)),n=C.fil
 // tables of the module shown, one per channel type
 function mostra(){i=Math.max(0,Math.min(i,S.length-1));nomi();riassunto();const m=S[i];el('pl_ins').disabled=el('pl_crea').disabled=el('pl_salva').disabled=el('pl_scar').disabled=el('pl_xe').disabled=el('pl_xl').disabled=!m;
  if(!m){el('pl_t').innerHTML='';return}
- el('pl_t').innerHTML=`<div class=att><label>Sigla <input type=text id=pl_sig value="${esc(m.sigla)}" style="width:7rem"></label><span>${esc(m.codice)}</span>${voce(m)?stella(voce(m)):''}${/^6ES713\d-6/.test(m.codice)?`<label>Basetta <select id=pl_bas><option value="">nessuna</option>${BA.map(([k,t])=>`<option value="${k}"${m.bas===k?' selected':''}>${k.slice(-4)} ${esc(_t(t))}</option>`).join('')}</select></label>`:''}${tipi(m).filter(t=>!m.gruppi.some(g=>g.tipo===t)).map(t=>`<button class=m data-piu=${t}>+ ${TI[t]}</button>`).join('')}<button class=m data-via=1>Togli modulo</button></div><div id=pl_al></div>`+
+ el('pl_t').innerHTML=`<div class=att><label>Sigla <input type=text id=pl_sig value="${esc(m.sigla)}" style="width:7rem"></label><span>${breve(m)}${esc(m.codice)}</span>${voce(m)?stella(voce(m)):''}${/^6ES713\d-6/.test(m.codice)?`<label>Basetta <select id=pl_bas><option value="">nessuna</option>${BA.map(([k,t])=>`<option value="${k}"${m.bas===k?' selected':''}>${k.slice(-4)} ${esc(_t(t))}</option>`).join('')}</select></label>`:''}${tipi(m).filter(t=>!m.gruppi.some(g=>g.tipo===t)).map(t=>`<button class=m data-piu=${t}>+ ${TI[t]}</button>`).join('')}<button class=m data-via=1>Togli modulo</button></div><div id=pl_al></div>`+
  m.gruppi.map((g,n)=>`<div class=riq>${g.tipo==='MOD'?`<h2>${TI.MOD}</h2><p class=spi>Niente da compilare: nelle pagine vanno la sigla, il codice e i morsetti di alimentazione, se ne ha.</p></div>`:g.tipo==='NET'||g.tipo==='ENC'?`<h2>${TI[g.tipo]}</h2>`:`<h2>${TI[g.tipo]}, dal primo indirizzo <input type=text data-p=${n} aria-label="Primo indirizzo, ${TI[g.tipo]}" value="${esc(g.partenza)}"></h2>`}${g.tipo==='MOD'?'':`<div class=largo><table class=plc><tr><th><label title="Disegna tutti o nessuno"><input type=checkbox data-tutti=${n}${g.canali.every(c=>c.dis!=='no')?' checked':''}> Disegna</label><th>Indirizzo<th>Pin${col(g).map(c=>c[0]==='mors'?`<th title="Nome della morsettiera, RIMANDO per la freccia verso un'altra pagina, RELAY per la bobina di un relè (solo uscite). Vuoto = nessun filo">${c[1]}`:'<th>'+c[1]).join('')}</tr>${g.canali.map((c,k)=>`<tr data-g=${n} data-k=${k} class="${stile_(c)}"><td><input type=checkbox data-dis=1 aria-label="Disegna ${esc(c.ad)}"${c.dis==='no'?'':' checked'}><td>${esc(c.ad)}<td>${esc(c.pin)}${col(g).map(([x,t])=>`<td><input type=text data-c=${x}${x==='mors'?' list=pl_term':''} aria-label="${t} ${esc(c.ad)}" value="${esc(c[x])}" placeholder="${x==='des'?_t('riserva'):x==='com'?esc(CO[g.tipo]||''):x==='campo'&&g.tipo==='DO'&&/^(relay|rel[eèé]'?)$/i.test((c.mors||'').trim())?'KA'+esc(c.ad.replace(/^%?Q?/,'')):''}">`).join('')}</tr>`).join('')}</table></div></div>`}`).join('');morsetti()}
 // supply terminals of the module, each with its tick
 function morsetti(){const v=(S[i]||{}).alim||[];if(el('pl_al'))el('pl_al').innerHTML=v.length?`<div class=riq><h2>Morsetti di alimentazione da disegnare</h2><p>${v.map((a,n)=>`<label><input type=checkbox data-al=${n}${a.dis==='no'?'':' checked'}> <b>${esc(a.pin)}</b>${a.nome!==a.pin?' '+esc(a.nome):''} (${esc(a.pot)})</label>`).join(' ')}</p></div>`:''}
@@ -3184,7 +3192,7 @@ el('pl_file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(
 // save, create the pages, insert them in the diagram: same request, different action
 const manda=async p=>{clearTimeout(tc);giro++;const r=await chiedi(p,{m:S,base:xb,stabile:!!el('pl_v').value});if(r.ok){if(p!=='plc_testo')mod=false;dico(r.messaggio,r.avvisi)}else dico('Non ho scritto nulla.',r.errore.split('\n'));return r};
 el('pl_salva').onclick=()=>manda('plc_salva');el('pl_crea').onclick=()=>manda('plc_crea');
-el('pl_ins').onclick=async()=>{const b=el('pl_ins');b.disabled=true;dico('Aggiorno la copia e la controllo...');const r=await manda('plc_inserisci');b.disabled=!S.length;if(r.ok)rifatto(r)};
+el('pl_ins').onclick=async()=>{const b=el('pl_ins');b.disabled=true;dico('Aggiorno lo schema e lo controllo...');const r=await manda('plc_inserisci');b.disabled=!S.length;if(r.ok)rifatto(r)};
 el('pl_scar').onclick=async()=>{const r=await manda('plc_testo');if(r.ok)scarica('\ufeff'+r.testo,'tabella_io.csv','text/csv')};
 // Excel: export, then import again with a preview of what changes
 el('pl_xe').onclick=async()=>{clearTimeout(tc);giro++;el('pl_x').hidden=true;let r=await chiedi('plc_excel',{m:S,base:xb});if(r.chiedi){if(!confirm(r.chiedi))return;r=await chiedi('plc_excel',{m:S,base:xb,forza:true})}
@@ -3215,7 +3223,7 @@ HTML_BLOCCO = """<div id=vb hidden>
 <div class=att><label>Pagine <input type=text id=n_p placeholder="tutte, es. 3, 5-8"></label><label>Numeri dei fili <input type=text id=n_n placeholder="tutti, es. L1, 24*"></label><button id=n_v>Cerca i numeri doppi</button><button class="p i i-ok" id=n_ok hidden>Nascondi i doppi</button></div><p id=n_m role=status></p><ul id=n_e class=attenzione></ul>
 <div class=largo><table id=n_t></table></div>
 <details><summary>Quali numeri restano visibili</summary><p>Accanto a ogni freccia di rimando. Sui due lati di un morsetto; se il numero cambia tra ingresso e uscita restano tutti. Nelle file di morsetti ponticellati con lo stesso numero: su ogni morsetto dal lato libero, e una volta sola sul lato in comune. Negli altri casi uno solo, sul filo più lungo. Per rimostrarne uno: in QElectroTech doppio clic sul filo e spunta "Testo visibile". Il programma lo ricorda e non lo nasconde più.</p></details>
-<details><summary>Cosa non si può cambiare da qui</summary><p>I numeri di pagina e linea che QET scrive da solo sotto contatti e bobine: hanno una grandezza fissa dentro QET. Le scritte che fanno parte del disegno del simbolo (es. 1/L1 su certi contatti): si cambiano nell'editor dei simboli. Il programma non controlla se i testi ingranditi si toccano tra loro: guarda la copia in QET.</p></details></div>"""
+<details><summary>Cosa non si può cambiare da qui</summary><p>I numeri di pagina e linea che QET scrive da solo sotto contatti e bobine: hanno una grandezza fissa dentro QET. Le scritte che fanno parte del disegno del simbolo (es. 1/L1 su certi contatti): si cambiano nell'editor dei simboli. Il programma non controlla se i testi ingranditi si toccano tra loro: guarda lo schema in QET.</p></details></div>"""
 
 JS_BLOCCO = r"""
 (()=>{const G=D.testi.par,O=D.testi.ora,B=el('bt');let tc,giro=0;
@@ -3253,15 +3261,15 @@ const xc=async(p,d)=>{try{return await invia(p,d)}catch(e){return{ok:false,error
 el('x_esp').onclick=async()=>{el('x_ok').hidden=true;xt();let r=await xc('excel_esporta',{});if(r.chiedi){if(!confirm(r.chiedi))return;r=await xc('excel_esporta',{forza:true})}xd(r.ok?r.messaggio:'',r.ok?[]:[r.errore])};
 el('x_leg').onclick=async()=>{el('x_ok').hidden=true;xd('Leggo...');const r=await xc('excel_leggi',{});if(!r.ok){xt();return xd('Niente da applicare finché non correggi questi punti nella tabella:',r.errore.split('\n'))}
  letto=r.letto;xt(r.righe);el('x_ok').hidden=!r.quanti;xd((r.quanti?`Modifiche: ${r.quanti}.`+(r.quanti>r.righe.length?` Qui sotto le prime ${r.righe.length}.`:''):'Nessuna modifica trovata: hai salvato la tabella?')+` (${r.file}, salvata alle ${r.ora})`,r.avvisi)};
-el('x_ok').onclick=async()=>{el('x_ok').hidden=true;xd('Aggiorno la copia...');const r=await xc('excel_scrivi',{letto});if(r.ok)rifatto({messaggio:r.messaggio});else xd('Non ho scritto nulla.',r.errore.split('\n'))};
+el('x_ok').onclick=async()=>{el('x_ok').hidden=true;xd('Aggiorno lo schema...');const r=await xc('excel_scrivi',{letto});if(r.ok)rifatto({messaggio:r.messaggio});else xd('Non ho scritto nulla.',r.errore.split('\n'))};
 // repeated wire numbers: search, then hide
 const nd=(t,e)=>{el('n_m').textContent=t||'';el('n_e').innerHTML=(e||[]).map(x=>'<li>'+esc(x)).join('')},nx=()=>({pagine:el('n_p').value,numeri:el('n_n').value}),nv=()=>{el('n_ok').hidden=true;el('n_t').innerHTML='';nd('')};
 el('n_p').oninput=el('n_n').oninput=nv;
 el('n_v').onclick=async()=>{nv();const r=await xc('numeri_prova',nx());if(!r.ok)return nd('',[r.errore]);el('n_ok').hidden=!r.quanti;
  nd(r.quanti?`Numeri da nascondere: ${r.quanti}.`+(r.gruppi>r.righe.length?` Qui sotto le prime ${r.righe.length}.`:''):'Nessun numero doppio da nascondere.',r.avvisi.concat(r.tenuti?[`Lasciati visibili perché li hai rimostrati tu: ${r.tenuti}.`]:[]));
  if(r.quanti)el('n_t').innerHTML='<tr><th>Pagina<th>Filo<th>Scritte adesso<th>Dopo<th>Restano su</tr>'+r.righe.map(x=>`<tr><td>${esc(x.pagina)}<td>${esc(x.numero)}<td>${x.prima}<td>${x.dopo}<td>${esc(x.dove)}</tr>`).join('')};
-el('n_ok').onclick=async()=>{el('n_ok').hidden=true;nd('Aggiorno la copia...');const r=await xc('numeri_scrivi',nx());if(r.ok)rifatto({messaggio:r.messaggio,avvisi:r.avvisi});else nd('Non ho scritto nulla.',[r.errore])};
-el('b_ok').onclick=async()=>{clearTimeout(tc);giro++;const b=el('b_ok');b.disabled=true;dico('Aggiorno la copia...');const r=await chiedi('blocco_scrivi');if(r.ok)rifatto(r);else{dico('Non ho scritto nulla.',[r.errore]);b.disabled=false}};
+el('n_ok').onclick=async()=>{el('n_ok').hidden=true;nd('Aggiorno lo schema...');const r=await xc('numeri_scrivi',nx());if(r.ok)rifatto({messaggio:r.messaggio,avvisi:r.avvisi});else nd('Non ho scritto nulla.',[r.errore])};
+el('b_ok').onclick=async()=>{clearTimeout(tc);giro++;const b=el('b_ok');b.disabled=true;dico('Aggiorno lo schema...');const r=await chiedi('blocco_scrivi');if(r.ok)rifatto(r);else{dico('Non ho scritto nulla.',[r.errore]);b.disabled=false}};
 B.insertAdjacentHTML('afterend','<datalist id=b_col>'+D.testi.colori.map(x=>`<option value=${x}>`).join('')+'</datalist>');riga()})();
 """
 
@@ -3581,27 +3589,18 @@ def dati_pagina():
 
 
 def file_tabella_io(f):
-    """CSV file with the PLC table, next to the diagram."""
-    return f.with_name(f.stem + "_tabella_io.csv")
-
-
-def coppia(f):
-    """(original, working copy). Either can be opened: "x.qet" and "x_controllo.qet" are the same job."""
-    if f.stem.endswith(CODA) and f.with_name(f.stem[:-len(CODA)] + f.suffix).exists():
-        return f.with_name(f.stem[:-len(CODA)] + f.suffix), f
-    return f, f.with_name(f.stem + CODA + ".qet")
-
-
-def attivo(f):
-    """The file being worked on: the copy if it exists, otherwise the original."""
-    f, copia = coppia(f)
-    return copia if copia.exists() else f
+    """CSV file with the PLC table."""
+    return accanto(f, "_tabella_io.csv")
 
 
 def scrivi_file(p, dati):
     """Writes all or nothing: if something goes wrong the previous file is still whole."""
+    p = p.resolve() if p.is_symlink() else p
+    p.parent.mkdir(parents=True, exist_ok=True)
     q = p.with_name(p.name + ".tmp")
     q.write_bytes(dati)
+    if p.exists():
+        shutil.copymode(str(p), str(q))
     os.replace(q, p)
 
 
@@ -3615,31 +3614,48 @@ def righe_salvate(f):
 
 
 def scrivi_copia(c, f, dati):
-    """Updates the working copy. The original is never touched; the previous version is kept in <name>_controllo.bak."""
-    f, copia = coppia(f)
+    """Updates the diagram. Before the first change the original is put away in TOOLKIT_DATA, and it is never written again;
+    the version before each change is kept for "Undo". If either cannot be saved, the diagram is not touched.
+    """
+    originale, lavoro = coppia(f)
     if c.file != attivo(f) or c.file.read_bytes() != c.dati:
         raise ValueError("lo schema è cambiato nel frattempo (l'hai salvato in QET?): ricarica questa pagina e riprova")
     if dati == c.dati:
         raise ValueError("nessuna modifica scelta")
-    scrivi_file(copia.with_suffix(".bak"), c.dati)
-    scrivi_file(copia, dati)
-    return copia
+    if lavoro.exists() and not os.access(str(lavoro), os.W_OK):
+        raise ValueError("%s è in sola lettura: non ho cambiato nulla" % lavoro.name)
+    try:
+        if not originale.exists():
+            scrivi_file(originale, c.dati)
+            if originale.read_bytes() != c.dati:
+                originale.unlink()
+                raise OSError
+        scrivi_file(precedente(f), c.dati)
+    except OSError as e:
+        raise ValueError("non riesco a mettere al sicuro la versione di adesso in %s: non ho cambiato nulla" % breve(originale)) from e
+    scrivi_file(lavoro, dati)
+    return lavoro
 
 
 def ripristina(f, cosa):
-    """annulla: swaps the copy with its previous version. riparti: back to the original."""
-    f, copia = coppia(f)
-    bak = copia.with_suffix(".bak")
+    """annulla: swaps the diagram with its previous version. riparti: back to the original."""
+    originale, lavoro = coppia(f)
+    bak = precedente(f)
     if cosa == "annulla":
         if not bak.exists():
             raise ValueError("non c'è una versione precedente")
         prima, adesso = bak.read_bytes(), attivo(f).read_bytes()
         scrivi_file(bak, adesso)
-        scrivi_file(copia, prima)
-        return "Rimessa la versione precedente di %s. Premi ancora per tornare indietro." % copia.name
-    if copia.exists():
-        os.replace(copia, bak)
-    return "Si riparte dall'originale. La copia di prima si recupera con \"Annulla ultima modifica\"."
+        scrivi_file(lavoro, prima)
+        return "Rimessa la versione precedente di %s. Premi ancora per tornare indietro." % lavoro.name
+    if vecchio(f):
+        if lavoro.exists():
+            os.replace(lavoro, bak)
+    elif originale.exists():
+        if lavoro.exists():
+            scrivi_file(bak, lavoro.read_bytes())
+        scrivi_file(lavoro, originale.read_bytes())
+    return "Si riparte dall'originale. La versione di prima si recupera con \"Annulla ultima modifica\"."
 
 
 def basi_plc():
@@ -3669,6 +3685,7 @@ def plc_pagina(f):
     for m in mod:
         v = voci.setdefault(m["Codice"], dict(c=m["Codice"], d=(m["Marca"] + " " + m["Descrizione"]).strip(), t=[]))
         v["t"].append(m["Tipo"])
+        v["s"] = genera_plc.tipo_breve(m["Descrizione"], v["t"])
         v["pref"] = m["Codice"] in scelti
         v["mio"] = m["Codice"] in miei or any(genera_plc.della_serie(x, m["Codice"]) for x in miei)
     r = dict(codici=sorted(voci.values(), key=lambda v: not v["mio"]), comuni=dict(DI=REGOLE["plc_comune_ingressi"], DO=REGOLE["plc_comune_uscite"]), strisce=dict(DI=REGOLE["plc_terminazione_ingressi"], DO=REGOLE["plc_terminazione_uscite"]), basette=[[k, v.split(" ", 1)[1]] for k, v in genera_plc.BASETTE.items()], moduli=[], errore="", file=file_tabella_io(f).name)
@@ -3700,18 +3717,17 @@ def plc_testo(M):
 
 
 def salva_tabella_io(f, M):
-    """Saves the I/O table next to the diagram, keeping the previous one as .bak."""
+    """Saves the I/O table, keeping the previous one as .bak."""
     t = file_tabella_io(f)
     if t.exists():
-        t.with_suffix(".bak").write_bytes(t.read_bytes())
-    t.write_bytes(plc_testo(M).encode("utf-8-sig"))
+        scrivi_file(copia_di(t), t.read_bytes())
+    scrivi_file(t, plc_testo(M).encode("utf-8-sig"))
     return t
 
 
 def file_excel_plc(f):
     """(Excel file, JSON with what it contained when it was exported)."""
-    t = file_tabella_io(coppia(f)[0])
-    return t.with_suffix(".xlsx"), t.with_suffix(".json")
+    return accanto(f, "_tabella_io.xlsx"), accanto(f, "_tabella_io.json")
 
 
 def plc_excel(cosa, x, M, f):
@@ -3748,10 +3764,10 @@ def plc_excel(cosa, x, M, f):
                 return {"chiedi": "Nella tabella Excel ci sono %s. Esportando di nuovo viene rifatta e si perdono. Continuo?" % ("%d modifiche non ancora lette" % n if n > 0 else "dati che non riesco a leggere o a verificare")}
         segno = scrivi_excel(fx, tab)
         scrivi_file(fj, json.dumps(dict(segno=segno, grigie=tabella_excel.grigie(tab), base=tabella_excel.valori(tab)), ensure_ascii=False).encode("utf-8"))
-        salva_tabella_io(coppia(f)[0], M)
+        salva_tabella_io(f, M)
         if x.get("apri", True):
             apri(fx)
-        return {"messaggio": "Creata la tabella %s, accanto allo schema. Compila le colonne con il titolo blu, salvala e poi premi \"Importa da Excel\"." % fx.name}
+        return {"messaggio": "Creata la tabella %s nella cartella %s. Compila le colonne con il titolo blu, salvala e poi premi \"Importa da Excel\"." % (fx.name, cartella_di(fx))}
     fogli, mem, base = leggi()
     avvisi = []
     tabella_excel.controlla_ordine(tab, fogli, base, mem.get("grigie", {}), avvisi)
@@ -3788,7 +3804,6 @@ def plc(cosa, x, f, c=None):
         return {"testo": plc_testo(M)}
     if cosa in ("plc_excel", "plc_excel_leggi"):
         return plc_excel(cosa, x, M, f)
-    f = coppia(f)[0]
     if cosa == "plc_inserisci":     # the diagram first: if it cannot be done, nothing is written
         pronti = genera_plc.prepara(genera_plc.righe(M), mod, REGOLE)
         dati, n = c.inserisci_plc(pronti, prima=righe_salvate(f), crea=lambda v, uscite, numero: genera_plc.genera(v, not x.get("stabile"), uscite=uscite, numero=numero, basi=basi_plc(), elenco=pronti))
@@ -3800,12 +3815,12 @@ def plc(cosa, x, f, c=None):
         if mem.get("segno") == x["base"]["segno"]:
             scrivi_file(fj, json.dumps(dict(mem, base=x["base"]["base"]), ensure_ascii=False).encode("utf-8"))
     if cosa == "plc_salva":
-        return {"messaggio": "Salvata in %s." % t.name}
+        return {"messaggio": "Salvata in %s." % breve(t)}
     if cosa == "plc_inserisci":
         d = Controllo(out, c.con_standard)
         d.esegui()
         a, b = (collections.Counter(e[0] for e in z.esiti) for z in (c, d))
-        r = ["Aggiornata la copia %s: %d pagine PLC (%d moduli)." % (out.name, n["nuove"], n["moduli"])]
+        r = ["Aggiornato %s: %d pagine PLC (%d moduli)." % (out.name, n["nuove"], n["moduli"])]
         if n["sostituite"]:
             r.append("Sostituite %d pagine PLC create in precedenza." % n["sostituite"])
         if n["ritoccate"]:
@@ -3827,13 +3842,13 @@ def plc(cosa, x, f, c=None):
         return {"messaggio": " ".join(r), "avvisi": avvisi}
     pronti = genera_plc.prepara(genera_plc.righe(M), mod, REGOLE)
     P = genera_plc.genera(pronti, not x.get("stabile"), basi=basi_plc())
-    out = f.with_name(f.stem + "_plc.qet")
+    out = accanto(f, "_plc.qet")
     if out.exists():
-        shutil.copyfile(str(out), str(out.with_suffix(".bak")))
+        scrivi_file(copia_di(out), out.read_bytes())
     scrivi_file(out, P.xml().encode("utf-8"))
     dubbi = sorted({b["c"]["Codice"] for g in pronti.values() for b in g.values() if "VERIF" in b["c"]["Fonte pin"]})
     return {"messaggio": "Creato %s: %d moduli, %d pagine. Tabella salvata in %s.%s" % (
-        out.name, len(M), len(P.pag), t.name, " Pin da verificare sul manuale: %s." % ", ".join(dubbi) if dubbi else "")}
+        breve(out), len(M), len(P.pag), t.name, " Pin da verificare sul manuale: %s." % ", ".join(dubbi) if dubbi else "")}
 
 
 def modifica_parametri(c, f, regole, scrivi):
@@ -3845,14 +3860,14 @@ def modifica_parametri(c, f, regole, scrivi):
     if not mod:
         raise ValueError("niente da cambiare con queste scelte")
     out = scrivi_copia(c, f, c._scrivi(mod))
-    return dict(r, messaggio="Aggiornata la copia %s: %d modifiche." % (out.name, len(righe)))
+    return dict(r, messaggio="Aggiornato %s: %d modifiche." % (out.name, len(righe)))
 
 
 def numeri_doppi(c, f, x, scrivi):
     """Repeated wire numbers (Parameters tab): preview, or the superfluous ones hidden in the working copy.
     <name>_numeri.json remembers which were hidden: those the user shows again in QElectroTech are left visible.
     """
-    fj = coppia(f)[0].with_name(coppia(f)[0].stem + "_numeri.json")
+    fj = accanto(f, "_numeri.json")
     try:
         memoria = [[str(k) for k in v] for v in json.loads(fj.read_text(encoding="utf-8"))["nascosti"]]
     except (OSError, ValueError, KeyError, TypeError):
@@ -3875,19 +3890,23 @@ def numeri_doppi(c, f, x, scrivi):
     for w in via:
         per[w[0].i].append(numeri_fili.chiave(w[4]))
     scrivi_file(fj, json.dumps(dict(nascosti=memoria + list(per.values()))).encode("utf-8"))
-    return dict(r, messaggio="Aggiornata la copia %s: %d numeri doppi nascosti." % (out.name, len(via)))
+    return dict(r, messaggio="Aggiornato %s: %d numeri doppi nascosti." % (out.name, len(via)))
 
 
 def file_excel(f):
     """(Excel file, JSON with what it contained when it was exported) of the Parameters tab."""
-    f = coppia(f)[0]
-    return f.with_name(f.stem + "_parametri.xlsx"), f.with_name(f.stem + "_parametri.json")
+    return accanto(f, "_parametri.xlsx"), accanto(f, "_parametri.json")
+
+
+def cartella_di(p):
+    """Folder to show to the user: from TOOLKIT_DATA on, or the name of the one of the diagram."""
+    return breve(p).rsplit("/", 1)[0] if "/" in breve(p) else p.resolve().parent.name
 
 
 def scrivi_excel(fx, c):
     """Writes the table, keeping a .bak of the previous one. Returns the mark that identifies this export."""
     if fx.exists():
-        shutil.copyfile(str(fx), str(fx.with_name(fx.name + ".bak")))
+        scrivi_file(copia_di(fx), fx.read_bytes())
     segno = secrets.token_hex(8)
     try:
         scrivi_file(fx, tabella_excel.scrivi_xlsx(c, segno))
@@ -3934,7 +3953,7 @@ def excel(cosa, x, c, f):
         scrivi_file(fj, json.dumps(dict(segno=segno, grigie=tabella_excel.grigie(c), strati=[dict(v=versione(c), base=tabella_excel.valori(c))]), ensure_ascii=False).encode("utf-8"))
         if x.get("apri", True):
             apri(fx)
-        return {"messaggio": "Creata la tabella %s, accanto allo schema. Modificala, salvala e poi premi \"Importa da Excel\"." % fx.name}
+        return {"messaggio": "Creata la tabella %s nella cartella %s. Modificala, salvala e poi premi \"Importa da Excel\"." % (fx.name, cartella_di(fx))}
     dati, fogli, mem = leggi_excel((fx, fj))
     tabella_excel.controlla_ordine(c, fogli, base_excel(mem, c), mem.get("grigie", {}))
     mod, righe, avvisi = tabella_excel.modifiche(c, fogli, base_excel(mem, c))
@@ -3950,7 +3969,7 @@ def excel(cosa, x, c, f):
     out = scrivi_copia(c, f, c._scrivi(mod))
     mem["strati"] = [prima, dict(v=versione(Controllo(out)), base=tabella_excel.come_letta(c, fogli, prima["base"]))]
     scrivi_file(fj, json.dumps(mem, ensure_ascii=False).encode("utf-8"))
-    return dict(r, messaggio="Aggiornata la copia %s: %d modifiche dalla tabella Excel." % (out.name, len(righe)))
+    return dict(r, messaggio="Aggiornato %s: %d modifiche dalla tabella Excel." % (out.name, len(righe)))
 
 
 def apri(p):
@@ -3992,19 +4011,19 @@ def versione(c):
 
 def confronta(cosa, x, stato, f):
     """Compare tab. x: {nome, dati (base64)} of another revision, or {originale}; prima = the other one is the older."""
-    f, _ = coppia(f)
     if cosa == "confronto_excel":
         if not stato.get("confronto"):
             raise ValueError("prima confronta due schemi")
-        fx = f.with_name(f.stem + "_confronto.xlsx")
+        fx = accanto(f, "_confronto.xlsx")
         tabella_excel.non_aperta(fx)
         scrivi_excel(fx, confronto.fogli(stato["confronto"]))
         if x.get("apri", True):
             apri(fx)
-        return {"messaggio": "Creata la tabella %s, accanto allo schema. La colonna Fatto serve a spuntare i lavori." % fx.name}
+        return {"messaggio": "Creata la tabella %s nella cartella %s. La colonna Fatto serve a spuntare i lavori." % (fx.name, cartella_di(fx))}
     try:
         if x.get("originale"):
-            altro, nome = Controllo(f), f.name
+            originale = coppia(f)[0]
+            altro, nome = Controllo(originale), originale.name
         else:
             nome = x["nome"]
             with tempfile.TemporaryDirectory() as d:
@@ -4027,21 +4046,42 @@ def resta_campi(c, campi):
     return {u: v for u, v in r.items() if v}
 
 
-def striscia(f):
-    """For the bar at the top: (which file is being worked on, buttons to go back and to open QET, warning to show below)."""
+def striscia(f, chiedi=True):
+    """For the bar at the top: (which file is being worked on, buttons to go back and to open QET, warning to show below).
+    chiedi: for a job of the previous versions, ask whether to tidy up its files.
+    """
     h = html.escape
-    f, copia = coppia(f)
-    c_e, avviso = copia.exists(), ""
-    if c_e:
-        r = "Copia <b translate=no title=\"%s\">%s</b><br>Se è aperta in QET, chiudila prima di modificare qui." % (h(str(copia), True), h(copia.name))
-        if f.stat().st_mtime > copia.stat().st_mtime:
+    originale, lavoro = coppia(f)
+    old, c_e, avviso, b = vecchio(f), lavoro.exists(), "", ""
+    if not old:
+        torna = originale.exists() and (not c_e or lavoro.read_bytes() != originale.read_bytes())
+        r = "Schema <b translate=no title=\"%s\">%s</b><br>" % (h(str(lavoro), True), h(lavoro.name)) + (
+            "Se è aperto in QET, chiudilo prima di modificare qui." if originale.exists() else "Prima di modificare qui chiudilo in QET. L'originale viene conservato in TOOLKIT_DATA.")
+    elif c_e:
+        torna = True
+        r = "Copia <b translate=no title=\"%s\">%s</b><br>Se è aperta in QET, chiudila prima di modificare qui." % (h(str(lavoro), True), h(lavoro.name))
+        if originale.stat().st_mtime > lavoro.stat().st_mtime:
             avviso = "<p class=attenzione>L'originale è stato salvato dopo la copia: per partire da quello nuovo premi \"Riparti dall'originale\".</p>"
     else:
-        r = "Originale <b translate=no>%s</b><br>Non viene mai toccato: la prima modifica crea una copia." % h(f.name)
-    b = "<button class='i i-annulla' id=cp_ann>Annulla ultima modifica</button>" if copia.with_suffix(".bak").exists() else ""
-    if c_e:
-        b += "<button class='via i i-riparti' id=cp_rip title='Toglie la copia con tutte le modifiche. Si recupera con Annulla ultima modifica.'>Riparti dall'originale</button>"
-    return r, b + "<button class='fine i i-apri' id=cp_qet title='Chiude QET Toolkit e apre %s in QElectroTech'>Chiudi e apri in QET</button>" % h((copia if c_e else f).name, True), avviso
+        torna = False
+        r = "Originale <b translate=no>%s</b><br>Non viene mai toccato: la prima modifica crea una copia." % h(originale.name)
+    if precedente(f).exists():
+        b += "<button class='i i-annulla' id=cp_ann>Annulla ultima modifica</button>"
+    if torna:
+        b += "<button class='via i i-riparti' id=cp_rip title='Toglie tutte le modifiche. Si recuperano con Annulla ultima modifica.'>Riparti dall'originale</button>"
+    b += "<button id=cp_nome data-nome=\"%s\" title='Rinomina lo schema e tutti i file collegati'>Rinomina</button>" % h(nome_lavoro(f), True)
+    if old:
+        passi, usato, nuovi = piano(f)
+        if chiedi:
+            avviso += "<div class=riq id=cp_dom><p><b>Vuoi mettere in ordine i file di questo lavoro?</b> Accanto resta solo lo schema <b translate=no>%s</b>, tutto il resto va nella cartella TOOLKIT_DATA. Non si cancella niente.</p>" % h(nome_lavoro(f) + ".qet")
+            if usato.name != nome_lavoro(f) + ".qet":
+                avviso += "<p>Prende questo nome la versione su cui stai lavorando: <b translate=no>%s</b></p>" % h(usato.name)
+            if nuovi:
+                avviso += "<p class=attenzione>Questi file sono più recenti di quello su cui stai lavorando e finirebbero in TOOLKIT_DATA/BACKUP: <b translate=no>%s</b></p>" % h(", ".join(p.name for p in nuovi))
+            avviso += "<p>Prima chiudi lo schema in QElectroTech e le tabelle in Excel.</p><p class=att><button class=p data-ord=1>Metti in ordine</button><button data-ord=''>Lascia così</button></p></div>"
+        else:
+            b += "<button data-ord=1 title='Lascia accanto solo lo schema e sposta il resto nella cartella TOOLKIT_DATA. Non si cancella niente.'>Metti in ordine</button>"
+    return r, b + "<button class='fine i i-apri' id=cp_qet title='Chiude QET Toolkit e apre %s in QElectroTech'>Chiudi e apri in QET</button>" % h(attivo(f).name, True), avviso
 
 
 ALTRE = {}      # pages of the other programs started from here: {name: (address, [time of the last request])}
@@ -4073,7 +4113,7 @@ PAGINA_AVVIO = """<!DOCTYPE html><html lang=it><meta charset=utf-8><meta name=vi
 <link rel=icon href='__ICONA__'><style>__CSS__
 body{max-width:1000px}.avvio{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;margin:18px 0}.avvio .riq{margin:0;padding:22px}.avvio button{font-size:1.125rem;padding:14px 20px;width:100%}#m:not(:empty){background:var(--es);color:var(--t);border-radius:12px;padding:14px 20px}#m.errore{color:var(--e)}</style>
 __TESTATA__<h2 class=tit>Da dove vuoi partire?</h2>
-<div class=avvio><div class=riq><button class="p i i-schema" id=s>Apri uno schema</button><p>PLC, morsettiere, parametri, distinta, controllo. L'originale non viene modificato.</p></div>
+<div class=avvio><div class=riq><button class="p i i-schema" id=s>Apri uno schema</button><p>PLC, morsettiere, parametri, distinta, controllo. Una copia dell'originale resta sempre da parte.</p></div>
 <div class=riq><button class="i i-piu" id=n>Nuovo progetto</button><p>Crea uno schema nuovo con la copertina già compilata.</p></div>
 <div class=riq><button class="i i-distinta" id=k>Apri il catalogo</button><p>Cerca, modifica e aggiungi i codici dei materiali.</p></div></div><p id=m role=status></p>
 <script>const el=i=>document.getElementById(i);el('n').onclick=()=>open('nuovo');el('k').onclick=()=>open('catalogo');
@@ -4163,17 +4203,17 @@ def avvio(standard=False):
 
 
 def scrivi_rapporto(c, f):
-    """Saves the static report next to the diagram."""
-    out = f.with_name(coppia(f)[0].stem + "_controllo.html")
-    out.write_text(rapporto(c, f.stem), encoding="utf-8")
+    """Saves the static report."""
+    out = accanto(f, RAPPORTO)
+    scrivi_file(out, rapporto(c, f.stem).encode("utf-8"))
     return out
 
 
 def servi(c, f, mostra=webbrowser.open):
     """Local page, visible only from this computer, with the buttons that apply the corrections. Ends when no page is open any more."""
     gettone, ultimo = secrets.token_urlsafe(16), [time.time()]
-    f, copia = coppia(f)
-    file_m = f.with_name(f.stem + "_lavoro.json")
+    f = principale(f)
+    file_m = accanto(f, "_lavoro.json")
 
     def leggi_mors():
         """Work saved in <name>_lavoro.json: ({strip: choices}, bill of materials fields)."""
@@ -4182,6 +4222,18 @@ def servi(c, f, mostra=webbrowser.open):
             return {m["nome"]: m for m in v["m"]}, v.get("campi") or {}
         except (OSError, ValueError, KeyError, TypeError):
             return {}, {}
+
+    def non_ordinare():
+        """Did the user answer that the files of this old job stay as they are?"""
+        try:
+            return json.loads(file_m.read_text(encoding="utf-8")).get("ordina") is False
+        except (OSError, ValueError, AttributeError):
+            return False
+
+    def salva_lavoro(d, no=None):
+        """Writes <name>_lavoro.json, keeping the answer about tidying up."""
+        no = non_ordinare() if no is None else no
+        scrivi_file(file_m, json.dumps(dict(d, ordina=False) if no else d, ensure_ascii=False).encode("utf-8"))
 
     def dati_mors(c):
         """Everything the script of the page needs, sent as JSON."""
@@ -4229,10 +4281,11 @@ def servi(c, f, mostra=webbrowser.open):
                     stato["c"] = n
                 except (OSError, ET.ParseError, ValueError) as e:
                     return self._invia("Non riesco a rileggere lo schema: %s" % e, "text/plain", 500)
-            self._invia(rapporto(stato["c"], f.stem, gettone, dati_mors(stato["c"]), striscia(f)), "text/html")
+            self._invia(rapporto(stato["c"], f.stem, gettone, dati_mors(stato["c"]), striscia(f, not non_ordinare())), "text/html")
 
         def do_POST(self):
             """One action of the page: the last part of the address is its name, the body its data in JSON."""
+            nonlocal f, file_m
             if not self._ok():
                 return self._invia("Non trovato", "text/plain", 404)
             ultimo[0] = time.time()
@@ -4248,6 +4301,21 @@ def servi(c, f, mostra=webbrowser.open):
                     r = cambia_lingua(corpo)
                 elif cosa in ("annulla", "riparti"):
                     r = {"ok": True, "messaggio": ripristina(f, cosa)}
+                elif cosa == "rinomina":
+                    f, n = rinomina(f, str(json.loads(corpo)["nome"]))
+                    file_m = accanto(f, "_lavoro.json")
+                    stato.pop("confronto", None)
+                    r = {"ok": True, "messaggio": "Il lavoro ora si chiama %s. File rinominati: %d." % (nome_lavoro(f), n)}
+                elif cosa == "ordina":
+                    if json.loads(corpo).get("si"):
+                        f, n = riordina(f)
+                        file_m = accanto(f, "_lavoro.json")
+                        stato.pop("confronto", None)
+                        r = {"ok": True, "messaggio": "File in ordine: lo schema è %s, gli altri sono in TOOLKIT_DATA. File spostati: %d." % (f.name, n)}
+                    else:
+                        m, campi = leggi_mors()
+                        salva_lavoro({"m": list(m.values()), "campi": campi}, True)
+                        r = {"ok": True, "messaggio": "I file restano come sono. Per cambiare idea premi \"Metti in ordine\" in alto."}
                 elif cosa == "parola":
                     w = json.loads(corpo)["parola"].strip().lower()
                     PERSONALE.mkdir(exist_ok=True)
@@ -4258,9 +4326,9 @@ def servi(c, f, mostra=webbrowser.open):
                     x = json.loads(corpo)
                     r = {"ok": True, "messaggio": applica(stato["c"], f, x)}
                     if x.get("m"):
-                        file_m.write_text(json.dumps({"m": x["m"], "campi": leggi_mors()[1]}, ensure_ascii=False), encoding="utf-8")
+                        salva_lavoro({"m": x["m"], "campi": leggi_mors()[1]})
                 elif cosa == "stato":
-                    file_m.write_text(json.dumps(json.loads(corpo), ensure_ascii=False), encoding="utf-8")
+                    salva_lavoro(json.loads(corpo))
                     r = {"ok": True}
                 elif cosa == "cerca":
                     v, n = cerca_catalogo(str(json.loads(corpo).get("t", "")))
@@ -4348,7 +4416,7 @@ def applica(c, f, richiesta):
     fatto = [(len(scelte), "correzione", "correzioni"), (len(spostati), "filo spostato", "fili spostati"),
              (sum(len(v) for v in (richiesta.get("campi") or {}).values()), "campo di distinta", "campi di distinta"),
              (pagine, "pagina di morsettiera inserita in fondo allo schema", "pagine di morsettiera inserite in fondo allo schema")]
-    r = "Aggiornata la copia %s: %s." % (out.name, ", ".join("%d %s" % (k, a if k == 1 else b) for k, a, b in fatto if k) or "tolte le pagine di prima")
+    r = "Aggiornato %s: %s." % (out.name, ", ".join("%d %s" % (k, a if k == 1 else b) for k, a, b in fatto if k) or "tolte le pagine di prima")
     if lista:
         r += " Le trovi qui: %s." % ", ".join("pag. %s" % p.folio for p in d.pagine[-pagine:])
     return r + " Segnalazioni: errori da %d a %d, da verificare da %d a %d." % (v[ERR], n[ERR], v[ATT], n[ATT])
@@ -4393,15 +4461,15 @@ def installa():
     print(T("Fatto: cerca \"QET Toolkit\" tra le applicazioni. Se sposti la cartella, ripeti questo comando."))
 
 
-VERSIONE = "2.1.0"      # also the name of the release on GitHub
+VERSIONE = "2.2.0"      # also the name of the release on GitHub
 AIUTO_IT = """Controllo e correzione di uno schema QElectroTech (.qet). Linux e Windows.
 
 Uso:   python3 controlla_qet.py schema.qet
        python3 controlla_qet.py                      (pagina di avvio: apri uno schema, nuovo progetto, catalogo)
        python3 controlla_qet.py schema.qet --rapporto (solo rapporto, senza correzioni)
 
-Lo schema originale non viene MAI modificato: le correzioni scelte finiscono in una
-copia "<nome>_controllo.qet", sempre la stessa. Accanto allo schema viene scritto "<nome>_controllo.html".
+Le modifiche scelte aggiornano lo schema. Prima della prima modifica l'originale viene messo in
+TOOLKIT_DATA/ORIGINALE/<nome>_ORIGINALE.qet e non viene MAI più toccato. In TOOLKIT_DATA vanno anche tabelle e rapporti.
 Serve solo Python 3.8 o successivo, nessuna libreria da installare.
 La cartella dati e il file dizionario_it_en.txt.gz devono stare nella stessa cartella di questo programma."""
 AIUTO = """Checks and edits a QElectroTech diagram (.qet). Linux and Windows.
@@ -4412,7 +4480,8 @@ Usage:  python3 controlla_qet.py diagram.qet
         python3 controlla_qet.py diagram.qet --stampa   (findings in the terminal)
         python3 controlla_qet.py --installa             (Linux: adds the program to the applications menu)
 
-The original diagram is NEVER modified: the corrections go into a copy, "<name>_controllo.qet", always the same one.
+The changes you choose update the diagram. Before the first one the original is put in
+TOOLKIT_DATA/ORIGINALE/<name>_ORIGINALE.qet and is NEVER touched again. Tables and reports are in TOOLKIT_DATA too.
 Only Python 3.8 or later is needed, there is nothing to install."""
 
 
@@ -4450,7 +4519,7 @@ def main():
     f = nomi[0] if nomi else scegli()
     if not f:
         sys.exit(T("Nessuno schema scelto.") + "\n\n" + aiuto())
-    f = Path(f)
+    f = Path(os.path.abspath(f))
     print(T("Controllo %s..." % f.name), flush=True)
     if not solo_rapporto:
         f = attivo(f)

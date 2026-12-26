@@ -67,10 +67,9 @@ potenza non scritta;power not written
 altre protezioni;other protections
 {1} + altri senza potenza;{1t} + others without power
 Il programma non risponde: riavvialo.;The program is not responding: restart it.
-Aggiorno la copia...;Updating the copy...
+Aggiorno lo schema...;Updating the diagram...
 Non ho scritto nulla: {1};Nothing was written: {1t}
 Non ho scritto nulla.;Nothing was written.
-Torno all'originale? Le modifiche fatte sulla copia, anche quelle fatte in QET, vengono tolte.;Go back to the original? The changes made to the copy, including those made in QET, will be removed.
 Ci sono modifiche non salvate in questa pagina. Chiudo lo stesso?;There are unsaved changes on this page. Close anyway?
 Ci sono correzioni pronte ma non applicate: {1}. Apro lo schema senza applicarle?;There are corrections ready but not applied: {1}. Open the diagram without applying them?
 Puoi chiudere questa scheda.;You can close this tab.
@@ -144,7 +143,7 @@ trasformatore;transformer
 condizionatore;air conditioner
 Non compresi nel totale, perché manca la potenza:;Not included in the total, because the power is missing:
 "Stesse regole del calcolatore quadri: cos φ {1}, {2} V trifase e bifase, {3} V monofase; i motori trifase sotto {4} kW contano il massimo della termica. Tutto acceso insieme, senza spunti né contemporaneità. Da {5} kW in su il rendimento non è considerato: la corrente reale è un po' più alta.";"Rules used: cos φ {1}, {2} V three-phase and two-phase, {3} V single-phase; three-phase motors below {4} kW count as the maximum of their overload setting. Everything on at once, no inrush and no diversity factor. From {5} kW upwards efficiency is not considered: the real current is slightly higher."
-"Metti in ordine i morsetti, poi inserisci il disegno in fondo alla copia dello schema. Se l'avevi già inserito da qui viene sostituito; le morsettiere disegnate a mano restano.";"Put the terminals in order, then insert the drawing at the end of the copy of the diagram. If you had already inserted it from here it is replaced; terminal strips drawn by hand are kept."
+"Metti in ordine i morsetti, poi inserisci il disegno in fondo allo schema. Se l'avevi già inserito da qui viene sostituito; le morsettiere disegnate a mano restano.";"Put the terminals in order, then insert the drawing at the end of the diagram. If you had already inserted it from here it is replaced; terminal strips drawn by hand are kept."
 Inserisci;Insert
 Inserisci {1};Insert {1}
 Inserisci tutte le morsettiere;Insert all terminal strips
@@ -182,7 +181,7 @@ se la morsettiera non ce l'ha, sono quadro solo le posizioni scritte in Dati, Im
 "In posizioni_quadro si scrive la posizione senza il +. Vale solo quella esatta: Q1 non comprende Q1.P1. Più posizioni si separano con uno spazio; con l'asterisco, Q* vale per tutte quelle che iniziano per Q.";"In posizioni_quadro write the location without the +. Only the exact one counts: Q1 does not include Q1.P1. Separate several locations with a space; with an asterisk, Q* stands for all those starting with Q."
 niente;nothing
 (SENZA NOME);(NO NAME)
-"Compila i dati dei componenti, poi premi ""Applica"": finiscono nella copia dello schema. In QET la tabella si crea dal menu Progetto, ""Aggiungi una nomenclatura"".";"Fill in the component data, then press ""Apply"": they go into the copy of the diagram. In QET the table is created from the Project menu, ""Add a nomenclature""."
+"Compila i dati dei componenti, poi premi ""Applica"": finiscono nello schema. In QET la tabella si crea dal menu Progetto, ""Aggiungi una nomenclatura"".";"Fill in the component data, then press ""Apply"": they go into the diagram. In QET the table is created from the Project menu, ""Add a nomenclature""."
 Scarica elenco CSV;Download list as CSV
 Scarica distinta raggruppata CSV;Download grouped bill of materials as CSV
 Cerca;Search
@@ -294,7 +293,6 @@ pag. {1};p. {1}
 {1}: Pin PLC;{1}: PLC pin
 prima confronta due schemi;compare two diagrams first
 non riesco a leggere l'altro schema: {1};cannot read the other diagram: {1t}
-Creata la tabella {1}, accanto allo schema. La colonna Fatto serve a spuntare i lavori.;Created the table {1}, next to the diagram. The Done column is for ticking off the work.
 Tabella non esportata: {1};Table not exported: {1t}
 Tabella non esportata.;Table not exported.
 Tabelle e regole usate dal programma. Le modifiche finiscono nella cartella;Tables and rules used by the program. Changes go into the folder
@@ -538,34 +536,33 @@ singolo;single
 {1}, pag. {2};{1t}, p. {2}
 rimando non collegato;unlinked cross-reference
 morsetto senza nome ({1});terminal without name ({1})
-Aggiornata la copia {1}: {2}. Segnalazioni: errori da {3} a {4}, da verificare da {5} a {6}.;Updated the copy {1}: {2l}. Findings: errors from {3} to {4}, to verify from {5} to {6}.
-Aggiornata la copia {1}: {2}. Le trovi qui: {3}. Segnalazioni: errori da {4} a {5}, da verificare da {6} a {7}.;Updated the copy {1}: {2l}. You find them here: {3l}. Findings: errors from {4} to {5}, to verify from {6} to {7}.
+Aggiornato {1}: {2}. Segnalazioni: errori da {3} a {4}, da verificare da {5} a {6}.;Updated {1}: {2l}. Findings: errors from {3} to {4}, to verify from {5} to {6}.
+Aggiornato {1}: {2}. Le trovi qui: {3}. Segnalazioni: errori da {4} a {5}, da verificare da {6} a {7}.;Updated {1}: {2l}. You find them here: {3l}. Findings: errors from {4} to {5}, to verify from {6} to {7}.
 {1n} filo spostato;{1} wire moved
 {1n} fili spostati;{1} wires moved
 {1n} pagina di morsettiera inserita in fondo allo schema;{1} terminal strip page inserted at the end of the diagram
 {1n} pagine di morsettiera inserite in fondo allo schema;{1} terminal strip pages inserted at the end of the diagram
 tolte le pagine di prima;previous pages removed
 Rimessa la versione precedente di {1}. Premi ancora per tornare indietro.;Restored the previous version of {1}. Press again to go back.
-"Si riparte dall'originale. La copia di prima si recupera con ""Annulla ultima modifica"".";"Starting again from the original. The previous copy can be recovered with ""Undo last change""."
 non c'è una versione precedente;there is no previous version
 lo schema è cambiato nel frattempo (l'hai salvato in QET?): ricarica questa pagina e riprova;the diagram has changed in the meantime (did you save it in QET?): reload this page and try again
 nessuna modifica scelta;no change chosen
 due correzioni diverse sullo stesso testo: applicale una alla volta;two different corrections on the same text: apply them one at a time
 due correzioni scelte toccano la stessa parola: togline una;two of the chosen corrections touch the same word: remove one
 campo sconosciuto: {1};unknown field: {1}
-verifica delle pagine nuove fallita, copia non scritta;verification of the new pages failed, copy not written
-verifica delle pagine PLC fallita, copia non scritta;verification of the PLC pages failed, copy not written
-verifica dei rimandi delle pagine PLC fallita, copia non scritta;verification of the PLC page cross-references failed, copy not written
-verifica fallita: struttura cambiata, copia non scritta;verification failed: structure changed, copy not written
-verifica fallita su <{1}>, copia non scritta;verification failed on <{1}>, copy not written
-verifica fallita: elementi in più, copia non scritta;verification failed: extra elements, copy not written
+verifica delle pagine nuove fallita, schema non modificato;verification of the new pages failed, diagram not changed
+verifica delle pagine PLC fallita, schema non modificato;verification of the PLC pages failed, diagram not changed
+verifica dei rimandi delle pagine PLC fallita, schema non modificato;verification of the PLC page cross-references failed, diagram not changed
+verifica fallita: struttura cambiata, schema non modificato;verification failed: structure changed, diagram not changed
+verifica fallita su <{1}>, schema non modificato;verification failed on <{1}>, diagram not changed
+verifica fallita: elementi in più, schema non modificato;verification failed: extra elements, diagram not changed
 Cambia i parametri dello schema: uno per uno in Excel, oppure lo stesso valore su molti elementi qui sotto. In Excel si scrive nelle colonne con il titolo blu.;Change the parameters of the diagram: one by one in Excel, or the same value on many items below. In Excel write in the columns with a blue title.
 Applica allo schema;Apply to the diagram
 Lo stesso valore su molti elementi;The same value on many items
 Una riga = una modifica. Simboli, morsetti e percorso dei fili restano dove sono.;One row = one change. Symbols, terminals and wire routes stay where they are.
 + Altra modifica;+ Another change
 Cosa non si può cambiare da qui;What cannot be changed from here
-I numeri di pagina e linea che QET scrive da solo sotto contatti e bobine: hanno una grandezza fissa dentro QET. Le scritte che fanno parte del disegno del simbolo (es. 1/L1 su certi contatti): si cambiano nell'editor dei simboli. Il programma non controlla se i testi ingranditi si toccano tra loro: guarda la copia in QET.;The page and line numbers that QET writes by itself under contacts and coils: their size is fixed inside QET. The texts that are part of the symbol drawing (e.g. 1/L1 on some contacts): change them in the symbol editor. The program does not check whether enlarged texts touch each other: look at the copy in QET.
+I numeri di pagina e linea che QET scrive da solo sotto contatti e bobine: hanno una grandezza fissa dentro QET. Le scritte che fanno parte del disegno del simbolo (es. 1/L1 su certi contatti): si cambiano nell'editor dei simboli. Il programma non controlla se i testi ingranditi si toccano tra loro: guarda lo schema in QET.;The page and line numbers that QET writes by itself under contacts and coils: their size is fixed inside QET. The texts that are part of the symbol drawing (e.g. 1/L1 on some contacts): change them in the symbol editor. The program does not check whether enlarged texts touch each other: look at the diagram in QET.
 Parametro;Parameter
 Nuovo valore;New value
 Togli;Remove
@@ -702,8 +699,8 @@ nessun testo da cambiare: non ce ne sono con queste scelte, oppure sono già cos
 fili e testi liberi non appartengono a un simbolo, quindi con un filtro sui simboli restano come sono.;wires and free texts do not belong to a symbol, so with a symbol filter they stay as they are.
 per i numeri dei fili si può cambiare solo la grandezza.;for wire numbers only the size can be changed.
 niente da cambiare con queste scelte;nothing to change with these choices
-Aggiornata la copia {1}: {2} modifiche.;Updated the copy {1}: {2} changes.
-Aggiornata la copia {1}: {2} modifiche dalla tabella Excel.;Updated the copy {1}: {2} changes from the Excel table.
+Aggiornato {1}: {2} modifiche.;Updated {1}: {2} changes.
+Aggiornato {1}: {2} modifiche dalla tabella Excel.;Updated {1}: {2} changes from the Excel table.
 "serve un numero da {1} a {2}, non ""{3}""";"a number from {1} to {2} is needed, not ""{3}"""
 non può essere vuoto;it cannot be empty
 "{1}, riga {2}: nella colonna {3} c'è ""{4}"", ma per quell'ID era ""{5}"". Le righe sono state ordinate senza portarsi dietro tutte le colonne, oppure la cella è stata cambiata. {6}";"{1t}, row {2}: column {3t} contains ""{4}"", but for that ID it was ""{5}"". The rows were sorted without bringing all the columns along, or the cell was changed. {6t}"
@@ -724,7 +721,7 @@ Righe saltate: {1}. Il loro ID non corrisponde a niente nella scheda PLC: righe 
 {1n} valori della scheda PLC sono cambiati dopo l'esportazione e tu non li hai toccati: restano come sono nella scheda PLC. Per vederli nella tabella, esporta di nuovo.;{1} values of the PLC tab have changed since the export and you did not touch them: they stay as they are in the PLC tab. To see them in the table, export again.
 Sola lettura;Read-only
 L'indirizzo si cambia solo sul primo canale del gruppo (casella bianca): gli altri seguono da soli.;The address is changed only on the first channel of the group (white cell): the others follow on their own.
-"si cambia solo sul primo canale del gruppo, gli altri seguono da soli";"it is changed only on the first channel of the group, the others follow on their own"
+si cambia solo sul primo canale del gruppo, gli altri seguono da soli;it is changed only on the first channel of the group, the others follow on their own
 "indirizzo ""{1}"" non riconosciuto: scrivilo come quello di prima ({2})";"address ""{1}"" not recognised: write it like the previous one ({2})"
 Questa colonna serve a ritrovare la riga: non si modifica. Scrivi nelle colonne con il titolo blu.;This column is used to find the row again: do not change it. Write in the columns with a blue title.
 la tabella risulta aperta: chiudila in Excel o LibreOffice e riprova. Se è già chiusa (per esempio dopo un blocco del computer), aprila e richiudila una volta;the table appears to be open: close it in Excel or LibreOffice and try again. If it is already closed (for example after a computer crash), open it and close it once
@@ -736,14 +733,13 @@ Nella tabella ci sono {1} modifiche non ancora applicate. Esportando di nuovo la
 Nella tabella ci sono dati che non riesco a leggere o a verificare. Esportando di nuovo la tabella viene rifatta e si perdono. Continuo?;The table contains data that cannot be read or verified. Exporting again rebuilds the table and they are lost. Continue?
 Nella tabella Excel ci sono {1} modifiche non ancora lette. Esportando di nuovo viene rifatta e si perdono. Continuo?;The Excel table contains {1} changes not read yet. Exporting again rebuilds it and they are lost. Continue?
 Nella tabella Excel ci sono dati che non riesco a leggere o a verificare. Esportando di nuovo viene rifatta e si perdono. Continuo?;The Excel table contains data that cannot be read or verified. Exporting again rebuilds it and they are lost. Continue?
-"Creata la tabella {1}, accanto allo schema. Modificala, salvala e poi premi ""Importa da Excel"".";"Created the table {1}, next to the diagram. Edit it, save it and then press ""Import from Excel""."
 "la tabella è stata salvata di nuovo dopo la lettura: premi ""Importa da Excel"" e ricontrolla l'elenco";"the table was saved again after it was read: press ""Import from Excel"" and check the list again"
 nella tabella non c'è niente di cambiato;nothing has changed in the table
 non riesco a scrivere la tabella: se è aperta in Excel, chiudila e riprova;cannot write the table: if it is open in Excel, close it and try again
 "la tabella non c'è ancora: premi prima ""Esporta in Excel""";"the table does not exist yet: press ""Export to Excel"" first"
 questa tabella non è l'ultima esportata per questo schema: esportala di nuovo;this table is not the last one exported for this diagram: export it again
 Catalogo dei materiali;Material catalogue
-"Aggiungi i moduli e compila ingressi e uscite, qui o in Excel; poi inserisci le pagine nella copia dello schema. I canali lasciati vuoti diventano RISERVA.";"Add the modules and fill in inputs and outputs, here or in Excel; then insert the pages in the copy of the diagram. Channels left empty become SPARE."
+"Aggiungi i moduli e compila ingressi e uscite, qui o in Excel; poi inserisci le pagine nello schema. I canali lasciati vuoti diventano RISERVA.";"Add the modules and fill in inputs and outputs, here or in Excel; then insert the pages in the diagram. Channels left empty become SPARE."
 Inserisci nello schema;Insert in the diagram
 Crea file a parte;Create a separate file
 Per;For
@@ -793,16 +789,15 @@ Incollate {1} righe su {2}: il modulo non ha altri canali.;Pasted {1} rows of {2
 Hai modifiche non salvate nella tabella PLC. Le perdi?;You have unsaved changes in the PLC table. Discard them?
 Tabella non caricata: {1};Table not loaded: {1}
 Caricata {1}. Modifiche da salvare.;Loaded {1}. Changes to be saved.
-Aggiorno la copia e la controllo...;Updating the copy and checking it...
+Aggiorno lo schema e lo controllo...;Updating the diagram and checking it...
 Non ho cambiato nulla. Correggi questi punti nella tabella e importala di nuovo:;Nothing was changed. Correct these points in the table and import it again:
 Canale;Channel
 Modulo;Module
 "Modifiche importate: {1}. Sono già nei canali qui sotto: ora premi ""Inserisci nello schema"" oppure ""Salva tabella"". ({2}, salvata alle {3})";"Imported changes: {1}. They are already in the channels below: now press ""Insert in the diagram"" or ""Save table"". ({2}, saved at {3})"
-"Creata la tabella {1}, accanto allo schema. Compila le colonne con il titolo blu, salvala e poi premi ""Importa da Excel"".";"Created the table {1}, next to the diagram. Fill in the columns with a blue title, save it and then press ""Import from Excel""."
 Salvata in {1}.;Saved in {1}.
 canale {1};channel {1}
 {1n} pagine PLC ({2n} moduli);{1} PLC pages ({2} modules)
-Aggiornata la copia {1}: {2} pagine PLC ({3} moduli).;Updated the copy {1}: {2} PLC pages ({3} modules).
+Aggiornato {1}: {2} pagine PLC ({3} moduli).;Updated {1}: {2} PLC pages ({3} modules).
 Pagine ritoccate a mano, tenute e aggiornate solo nei testi: {1}.;Pages edited by hand, kept and updated only in their texts: {1l}.
 Da sistemare a mano nelle pagine ritoccate: {1}.;To be fixed by hand on the edited pages: {1}.
 Sono cambiati i numeri di alcuni fili: inserisci di nuovo le morsettiere.;Some wire numbers have changed: insert the terminal strips again.
@@ -889,7 +884,7 @@ Fili non leggibili;Unreadable wires
 {1n} morsetti senza il nome della morsettiera.;{1} terminals without the name of the terminal strip.
 {1} è collegato a un simbolo che non esiste più.;{1} is linked to a symbol that no longer exists.
 Canale PLC senza il suo modulo ({1}).;PLC channel without its module ({1}).
-Lampada non collegata ({1}): se fa parte di un pulsante luminoso collegala al pulsante, altrimenti va bene così.;"Lamp not linked ({1}): if it is part of an illuminated push-button link it to the push-button, otherwise it is fine as it is."
+Lampada non collegata ({1}): se fa parte di un pulsante luminoso collegala al pulsante, altrimenti va bene così.;Lamp not linked ({1}): if it is part of an illuminated push-button link it to the push-button, otherwise it is fine as it is.
 Contatto non collegato a nessuna bobina ({1}).;Contact not linked to any coil ({1}).
 Freccia di rimando pagina non collegata (filo {1}).;Page reference arrow not linked (wire {1t}).
 Rimandi di pagina;Page references
@@ -1279,7 +1274,6 @@ Le posizioni sono pagina-riga-colonna, come nei rimandi di QET.;Positions are pa
 Se è aperta in QET, chiudila prima di modificare qui.;If it is open in QET, close it before making changes here.
 Originale;Original
 Non viene mai toccato: la prima modifica crea una copia.;It is never touched: the first change creates a copy.
-Toglie la copia con tutte le modifiche. Si recupera con Annulla ultima modifica.;Removes the copy with all its changes. Undo last change brings it back.
 Nessuna revisione scelta;No revision chosen
 Scegli l'altro file .qet: qui compare cosa è cambiato.;Choose the other .qet file: what changed will appear here.
 Confronto non riuscito;Comparison failed
@@ -1380,7 +1374,7 @@ continuo;continuo
 parola;parola
 riga {1}: primo indirizzo non valido: {2};row {1}: first address not valid: {2}
 Numeri dei fili ripetuti;Repeated wire numbers
-"Dove molti fili della stessa pagina hanno lo stesso numero, lo lascia visibile solo dove serve: vicino alle frecce di rimando e ai morsetti. Il numero resta sul filo, è nascosta solo la scritta.";"Where many wires of the same page have the same number, it is left visible only where it is needed: near the page arrows and the terminals. The number stays on the wire, only the text is hidden."
+Dove molti fili della stessa pagina hanno lo stesso numero, lo lascia visibile solo dove serve: vicino alle frecce di rimando e ai morsetti. Il numero resta sul filo, è nascosta solo la scritta.;Where many wires of the same page have the same number, it is left visible only where it is needed: near the page arrows and the terminals. The number stays on the wire, only the text is hidden.
 Cerca i numeri doppi;Find repeated numbers
 Nascondi i doppi;Hide the repeated ones
 Quali numeri restano visibili;Which numbers stay visible
@@ -1390,8 +1384,47 @@ Numeri da nascondere: {1}.;Numbers to hide: {1}.
 Numeri da nascondere: {1}. Qui sotto le prime {2}.;Numbers to hide: {1}. The first {2} are below.
 Nessun numero doppio da nascondere.;No repeated numbers to hide.
 Lasciati visibili perché li hai rimostrati tu: {1}.;Left visible because you showed them again: {1}.
-Aggiornata la copia {1}: {2} numeri doppi nascosti.;Updated the copy {1}: {2} repeated numbers hidden.
+Aggiornato {1}: {2} numeri doppi nascosti.;Updated {1}: {2} repeated numbers hidden.
 "In questo schema è attiva l'opzione di QElectroTech ""un solo testo per potenziale"": spegnila, altrimenti decide QElectroTech quali numeri mostrare.";"The QElectroTech option ""one text per potential"" is on in this diagram: turn it off, otherwise QElectroTech decides which numbers to show."
 Scritte adesso;Texts now
 Dopo;After
 Restano su;Stay on
+Rinomina;Rename
+Rinomina lo schema e tutti i file collegati;Renames the diagram and all its related files
+Nuovo nome del lavoro. Prima chiudi lo schema in QElectroTech e le tabelle in Excel.;New name of the job. First close the diagram in QElectroTech and the tables in Excel.
+Ci sono modifiche non salvate in questa pagina: rinominando si perdono. Continuo?;There are unsaved changes on this page: renaming loses them. Continue?
+Il lavoro ora si chiama {1}. File rinominati: {2}.;The job is now called {1}. Files renamed: {2}.
+"nome non valido: non può essere vuoto, iniziare o finire con un punto, né contenere \ / : * ? "" < > |";"invalid name: it cannot be empty, start or end with a dot, or contain \ / : * ? "" < > |"
+il nome è già questo;this is already the name
+esiste già {1}: scegli un altro nome;{1} already exists: choose another name
+non riesco a rinominare {1}: forse è aperto in un altro programma. Non ho cambiato nulla;I cannot rename {1}: it may be open in another program. Nothing was changed
+Creata la tabella {1} nella cartella {2}. La colonna Fatto serve a spuntare i lavori.;Created the table {1} in the folder {2}. The Done column is for ticking off the work.
+"Creata la tabella {1} nella cartella {2}. Modificala, salvala e poi premi ""Importa da Excel"".";"Created the table {1} in the folder {2}. Edit it, save it and then press ""Import from Excel""."
+"Creata la tabella {1} nella cartella {2}. Compila le colonne con il titolo blu, salvala e poi premi ""Importa da Excel"".";"Created the table {1} in the folder {2}. Fill in the columns with a blue title, save it and then press ""Import from Excel""."
+Torno all'originale? Tutte le modifiche, anche quelle fatte in QET, vengono tolte.;Go back to the original? All the changes, including those made in QET, will be removed.
+"Si riparte dall'originale. La versione di prima si recupera con ""Annulla ultima modifica"".";"Starting again from the original. The previous version can be recovered with ""Undo last change""."
+Toglie tutte le modifiche. Si recuperano con Annulla ultima modifica.;Removes all the changes. Undo last change brings them back.
+il nome non può finire con _controllo: è riservato ai lavori delle versioni precedenti;the name cannot end with _controllo: it is reserved for the jobs of the previous versions
+Se è aperto in QET, chiudilo prima di modificare qui.;If it is open in QET, close it before making changes here.
+Prima di modificare qui chiudilo in QET. L'originale viene conservato in TOOLKIT_DATA.;Close it in QET before making changes here. The original is kept in TOOLKIT_DATA.
+Una copia dell'originale resta sempre da parte.;A copy of the original is always kept aside.
+{1} è in sola lettura: non ho cambiato nulla;{1} is read-only: nothing was changed
+non riesco a mettere al sicuro la versione di adesso in {1}: non ho cambiato nulla;cannot save the current version in {1}: nothing was changed
+esiste già {1}: spostalo e riprova;{1} already exists: move it and try again
+esiste già un lavoro con questo nome: scegline un altro;a job with this name already exists: choose another one
+non riesco a spostare {1}: forse è aperto in un altro programma. Non ho cambiato nulla;cannot move {1}: maybe it is open in another program. Nothing was changed
+i file di questo lavoro sono già in ordine;the files of this job are already tidy
+Vuoi mettere in ordine i file di questo lavoro?;Do you want to tidy up the files of this job?
+Accanto resta solo lo schema;Only the diagram stays where it is,
+, tutto il resto va nella cartella TOOLKIT_DATA. Non si cancella niente.;: everything else goes into the TOOLKIT_DATA folder. Nothing is deleted.
+Prende questo nome la versione su cui stai lavorando:;The version you are working on takes this name:
+Questi file sono più recenti di quello su cui stai lavorando e finirebbero in TOOLKIT_DATA/BACKUP:;These files are newer than the one you are working on and would go into TOOLKIT_DATA/BACKUP:
+Prima chiudi lo schema in QElectroTech e le tabelle in Excel.;First close the diagram in QElectroTech and the tables in Excel.
+Metti in ordine;Tidy up
+Lascia così;Leave as it is
+Lascia accanto solo lo schema e sposta il resto nella cartella TOOLKIT_DATA. Non si cancella niente.;Leaves only the diagram and moves the rest into the TOOLKIT_DATA folder. Nothing is deleted.
+File in ordine: lo schema è {1}, gli altri sono in TOOLKIT_DATA. File spostati: {2}.;Files tidied up: the diagram is {1}, the others are in TOOLKIT_DATA. Files moved: {2}.
+"I file restano come sono. Per cambiare idea premi ""Metti in ordine"" in alto.";"The files stay as they are. If you change your mind press ""Tidy up"" at the top."
+Ci sono modifiche non salvate in questa pagina: continuando si perdono. Continuo?;There are unsaved changes in this page: they will be lost if you go on. Continue?
+Schema;Diagram
+ALIM;PSU

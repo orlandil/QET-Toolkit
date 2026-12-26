@@ -13,7 +13,7 @@ Si usa nel browser, ma tutto resta sul tuo computer: non serve la connessione e 
 1. [Cosa puoi fare](#1-cosa-puoi-fare)
 2. [Installare e avviare](#2-installare-e-avviare)
 3. [I primi cinque minuti](#3-i-primi-cinque-minuti)
-4. [Come lavora: originale e copia](#4-come-lavora-originale-e-copia)
+4. [Come lavora: schema e originale](#4-come-lavora-schema-e-originale)
 5. [Nuovo progetto](#5-nuovo-progetto)
 6. [Scheda PLC](#6-scheda-plc)
 7. [Scheda Morsettiere](#7-scheda-morsettiere)
@@ -85,26 +85,38 @@ Prova con lo schema di esempio, che contiene errori messi apposta:
 
 1. Avvia il programma, premi **Apri uno schema** e scegli `esempi/nastro_di_prova.qet`.
 2. Apri la scheda **Controllo**: vedi errori, punti da verificare e correzioni già pronte.
-3. Spunta una correzione e premi **Applica**. Accanto allo schema nasce `nastro_di_prova_controllo.qet`.
-4. Premi **Chiudi e apri in QET**, in alto a destra: il programma si chiude e QElectroTech apre la copia corretta.
+3. Spunta una correzione e premi **Applica**. Lo schema viene corretto e l'originale messo da parte nella cartella `TOOLKIT_DATA`.
+4. Premi **Chiudi e apri in QET**, in alto a destra: il programma si chiude e QElectroTech apre lo schema corretto.
 
-L'originale è rimasto com'era.
+Per rimettere l'esempio com'era: **Riparti dall'originale**.
 
 ---
 
-## 4. Come lavora: originale e copia
+## 4. Come lavora: schema e originale
 
-**Lo schema originale non viene mai modificato.** Alla prima modifica nasce una copia, `<nome>_controllo.qet`. Tutte le modifiche successive, da qualsiasi scheda, aggiornano sempre quella.
+**Accanto a te c'è un solo file: lo schema, `<nome>.qet`, sempre all'ultima versione.** Tutto il resto è nella cartella `TOOLKIT_DATA`, che nasce da sola lì vicino.
+
+**L'originale resta al sicuro.** Prima della prima modifica viene copiato in `TOOLKIT_DATA/ORIGINALE/<nome>_ORIGINALE.qet` e da lì non viene più toccato. Se la copia non riesce, lo schema non viene modificato.
 
 | Pulsante in alto | Cosa fa |
 |---|---|
 | **Annulla ultima modifica** | Torna indietro di un passo, uno solo |
-| **Riparti dall'originale** | Toglie la copia e tutte le sue modifiche, anche quelle fatte in QElectroTech |
-| **Chiudi e apri in QET** | Chiude il programma e apre la copia in QElectroTech |
+| **Riparti dall'originale** | Toglie tutte le modifiche, anche quelle fatte in QElectroTech |
+| **Rinomina** | Cambia nome allo schema e a tutti i suoi file in `TOOLKIT_DATA` |
+| **Chiudi e apri in QET** | Chiude il programma e apre lo schema in QElectroTech |
 
-**Passare da QElectroTech al Toolkit e viceversa.** Puoi ritoccare la copia a mano in QElectroTech: i ritocchi restano. Ricorda solo due cose:
+**Rinominare o spostare.** Usa **Rinomina** invece di cambiare nome a mano: così i file restano collegati. Prima chiudi lo schema in QElectroTech e le tabelle in Excel. Se sposti il lavoro, sposta insieme lo schema e la cartella `TOOLKIT_DATA`. Lo schema si apre anche senza la cartella, ma senza originale, tabella PLC e ordine delle morsettiere.
 
-- prima di modificare dal Toolkit, **salva e chiudi** la copia in QElectroTech;
+**Più schemi nella stessa cartella** usano la stessa `TOOLKIT_DATA`: ogni file comincia con il nome del suo schema.
+
+**Lavori iniziati con una versione precedente alla 2.2.0.** Avevano tutti i file accanto allo schema e una copia `<nome>_controllo.qet`. Quando ne apri uno, il programma chiede se metterlo in ordine:
+
+- **Metti in ordine**: la versione su cui stai lavorando prende il nome normale, il resto va in `TOOLKIT_DATA`. Non si cancella niente.
+- **Lascia così**: continua a funzionare come prima. Puoi cambiare idea con il pulsante **Metti in ordine** in alto.
+
+**Passare da QElectroTech al Toolkit e viceversa.** Puoi ritoccare lo schema a mano in QElectroTech: i ritocchi restano. Ricorda solo due cose:
+
+- prima di modificare dal Toolkit, **salva e chiudi** lo schema in QElectroTech;
 - dopo aver salvato in QElectroTech, **ricarica la pagina** del Toolkit.
 
 **Le posizioni** sono scritte come pagina-riga-colonna, come nei rimandi di QElectroTech: `2-F7` è pagina 2, riga F, colonna 7.
@@ -137,7 +149,7 @@ Compili una tabella di ingressi e uscite, e il programma disegna le pagine.
 
 1. Scrivi il codice o la descrizione del modulo e premi **+ Aggiungi modulo**. Sigla, indirizzi e pin si compilano da soli.
 2. Compila i canali, qui o in Excel. Quelli lasciati vuoti diventano RISERVA.
-3. Scegli la versione di QElectroTech e premi **Inserisci nello schema**. La prima volta le pagine vanno in fondo alla copia, poi restano dove le metti.
+3. Scegli la versione di QElectroTech e premi **Inserisci nello schema**. La prima volta le pagine vanno in fondo allo schema, poi restano dove le metti.
 
 **Crea file a parte** scrive invece `<nome>_plc.qet` con le sole pagine PLC.
 
@@ -248,7 +260,7 @@ Legge i morsetti dello schema, ti fa scegliere l'ordine e disegna la morsettiera
 **Cosa puoi fare ancora**
 
 - **Morsetti singoli o doppi** (due piani): il pulsante a destra della riga, o *Tipo di morsetti* per tutti.
-- **Spostare un filo**: trascina la sua etichetta (es. `20-D2`) su un altro morsetto o sul nome di un'altra morsettiera. Nella copia cambia il nome del morsetto.
+- **Spostare un filo**: trascina la sua etichetta (es. `20-D2`) su un altro morsetto o sul nome di un'altra morsettiera. Nello schema cambia il nome del morsetto.
 - **Aggiungere scorte**, singole o doppie.
 - **Riferimento di pagina**: mostra o nasconde la pagina accanto a ogni componente.
 - **Scaricare** il disegno in SVG, l'elenco in CSV, o stampare.
@@ -333,7 +345,7 @@ L'archivio dei materiali che usi. Si apre dalla pagina di avvio o dalla scheda D
 
 1. Cerca un articolo nel catalogo, a sinistra.
 2. Trascinalo sul componente, oppure cliccalo e premi "Metti qui".
-3. Premi **Applica**: i dati finiscono nella copia.
+3. Premi **Applica**: i dati finiscono nello schema.
 4. In QElectroTech crea la tabella dal menu *Progetto*, *Aggiungi una nomenclatura*.
 
 Con *Solo quelli senza codice* vedi cosa manca. **Aggiungi al catalogo i codici compilati** salva quelli nuovi. **Scarica distinta raggruppata CSV** somma i pezzi uguali e conta anche gli articoli ausiliari, come le basette PLC.
@@ -396,7 +408,7 @@ Mostra cosa è cambiato tra due revisioni: componenti, fili, morsetti, canali PL
 ![Scheda Confronto](immagini/guida/confronto.png)
 
 - **Scegli l'altra revisione** e indica l'altro file `.qet`. Se è quella più nuova, togli la spunta *L'altra revisione è la più vecchia*.
-- **Confronta con l'originale** mostra tutto quello che hai cambiato nella copia.
+- **Confronta con l'originale** mostra tutto quello che hai cambiato.
 - **Esporta in Excel** crea l'elenco con una colonna *Fatto*, da spuntare in officina. **Stampa** lo manda in stampa.
 
 ---
@@ -450,8 +462,6 @@ I valori di partenza sono indicativi: verificali prima di usarli.
 9. **Controllo**: applica le correzioni e sistema il resto in QElectroTech, finché non restano errori.
 10. Alla revisione dopo, **Confronto** ti dà l'elenco di cosa è cambiato.
 
-Il Toolkit riapre da solo la copia di lavoro, se esiste già.
-
 ---
 
 ## 15. Problemi frequenti
@@ -461,11 +471,11 @@ Il Toolkit riapre da solo la copia di lavoro, se esiste già.
 | Windows dice "Python non trovato" | Installa Python 3 da python.org e riprova |
 | La pagina non risponde più | Il programma si ferma pochi minuti dopo che chiudi la pagina: riavvialo |
 | Ho modificato in QElectroTech e il Toolkit non lo vede | Salva in QElectroTech e ricarica la pagina |
-| Le modifiche del Toolkit sono sparite | La copia era aperta in QElectroTech e l'hai salvata sopra. Chiudila sempre prima di modificare dal Toolkit |
+| Le modifiche del Toolkit sono sparite | Lo schema era aperto in QElectroTech e l'hai salvato sopra. Chiudilo sempre prima di modificare dal Toolkit |
 | L'importazione da Excel non trova modifiche | Salva la tabella in Excel, in formato `.xlsx`, poi importa |
 | L'importazione da Excel si ferma | Le righe sono state ordinate senza tutte le colonne: usa "Espandi selezione", oppure esporta di nuovo |
 | "Freccia di rimando pagina non collegata" nelle pagine PLC | È l'inizio o la fine di una linea di alimentazione, oppure un canale con RIMANDO: collegala in QElectroTech, o cancellala se non serve |
-| Un modulo PLC non viene rifatto | Una sua pagina è ritoccata a mano: cambiano solo i testi. Per averla nuova, cancellala nella copia e inserisci di nuovo |
+| Un modulo PLC non viene rifatto | Una sua pagina è ritoccata a mano: cambiano solo i testi. Per averla nuova, cancellala nello schema e inserisci di nuovo |
 | Il codice del modulo non è conosciuto | Aggiungilo in Dati, Moduli PLC, con i pin presi dal manuale |
 
 Per segnalare un errore apri una *issue* su [GitHub](https://github.com/orlandil/QET-Toolkit/issues), con uno schema inventato e senza dati di clienti.
@@ -474,20 +484,20 @@ Per segnalare un errore apri una *issue* su [GitHub](https://github.com/orlandil
 
 ## 16. File creati e riga di comando
 
-I file nascono accanto allo schema:
+Accanto allo schema c'è solo la cartella `TOOLKIT_DATA`:
 
-| File | Cos'è |
+| Cartella | Cosa contiene |
 |---|---|
-| `<nome>_controllo.qet` | **La copia di lavoro**, quella da consegnare |
-| `<nome>_controllo.bak` | La versione prima dell'ultima modifica |
-| `<nome>_controllo.html` | Il rapporto del controllo |
-| `<nome>_tabella_io.csv`, `.xlsx`, `.json` | La tabella PLC |
-| `<nome>_parametri.xlsx`, `.json` | La tabella dei parametri |
-| `<nome>_lavoro.json` | L'ordine delle morsettiere |
-| `<nome>_confronto.xlsx` | L'elenco delle differenze |
-| `<nome>_plc.qet` | Le sole pagine PLC, con *Crea file a parte* |
+| `ORIGINALE` | `<nome>_ORIGINALE.qet`: lo schema com'era prima della prima modifica |
+| `BACKUP` | `<nome>_PRECEDENTE.qet`, per *Annulla ultima modifica*, e le tabelle precedenti |
+| `PLC` | La tabella PLC, `<nome>_tabella_io.csv`, e `<nome>_plc.qet` con le sole pagine PLC, se usi *Crea file a parte* |
+| `EXCEL` | Le tabelle Excel di PLC, parametri e confronto |
+| `RAPPORTI` | `<nome>_rapporto.html`: il rapporto del controllo |
+| `DATI_INTERNI` | Quello che il programma deve ricordare, come l'ordine delle morsettiere. Non modificarlo |
 
-I file `.json` servono al programma: tienili finché lavori sullo schema.
+Da consegnare è solo lo schema. Tieni la cartella finché ci lavori.
+
+La cartella `<nome>-backups` è di QElectroTech 0.200, non del Toolkit.
 
 ```
 python3 controlla_qet.py                        pagina di avvio

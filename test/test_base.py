@@ -5,6 +5,7 @@ import base64
 import csv
 import html.parser
 import json
+import os
 import queue
 import re
 import shutil
@@ -13,6 +14,7 @@ import sys
 import tempfile
 import threading
 import unittest
+import unittest.mock
 import urllib.request
 import uuid
 import io
@@ -114,7 +116,7 @@ class Prove(unittest.TestCase):
             casi += [x[:1].upper() + x[1:] for x in casi]
             if " " in s.strip() and len(re.findall(r"[^\W\d_]{3,}", s)) > 1 and all(lingua.t(x) == x for x in casi):
                 manca.append("%s: %s" % (dove, s[:100]))
-        for f in ("controlla_qet.py", "blocco.py", "tabella_excel.py", "nuovo_progetto.py", "catalogo.py", "confronto.py", "stile.py", "numeri_fili.py"):
+        for f in ("controlla_qet.py", "blocco.py", "tabella_excel.py", "nuovo_progetto.py", "catalogo.py", "confronto.py", "stile.py", "numeri_fili.py", "cartella_lavoro.py"):
             for n in ast.walk(ast.parse((BASE / f).read_text(encoding="utf-8"))):
                 if not isinstance(n, ast.Call):
                     continue
@@ -797,18 +799,18 @@ class Prove(unittest.TestCase):
             q.plc("plc_nuovo", {"m": M, "codice": "INESISTENTE"}, f)
         for _ in range(2):
             q.plc("plc_crea", {"m": M, "stabile": True}, f)
-        self.assertTrue((Path(self.tmp.name) / "schema_plc.bak").exists())      # stesso file, quello di prima resta come .bak
+        self.assertTrue((Path(self.tmp.name) / "TOOLKIT_DATA/BACKUP/schema_plc.bak").exists())      # stesso file, quello di prima resta come .bak
         self.assertFalse((Path(self.tmp.name) / "schema_plc_2.qet").exists())
         self.assertEqual(q.plc_pagina(f)["moduli"], M)
 
     def _inserisci(self, f, M, stabile=True):
         orig = q.coppia(f)[0]
-        prima = orig.read_bytes()
+        prima = (orig if orig.exists() else q.attivo(f)).read_bytes()
         c = q.Controllo(q.attivo(f))
         c.esegui()
         r = q.plc("plc_inserisci", {"m": M, "stabile": stabile}, f, c)
         self.assertEqual(orig.read_bytes(), prima)
-        return f.parent / re.search(r"copia (\S+\.qet)", r["messaggio"]).group(1), r
+        return f.parent / re.search(r"Aggiornato (.+?\.qet)", r["messaggio"]).group(1), r
 
     def test_inserisci_pagine_plc(self):
         f, M = Path(self.tmp.name) / "schema.qet", self._esempio()
@@ -818,7 +820,7 @@ class Prove(unittest.TestCase):
             q.ripristina(f, "riparti")
             a, r = self._inserisci(f, M, stabile)
             self.assertIn("A1 (pag. 4)", r["avvisi"][0])        # già disegnato a mano: non si ripete
-            self.assertEqual(fuori(a)[:5], fuori(f))
+            self.assertEqual(fuori(a)[:5], fuori(q.coppia(f)[0]))
             titoli = [d.get("title") for d in ET.parse(a).getroot().findall("diagram")][5:]
             self.assertTrue(titoli and not any(x.startswith("A1 ") for x in titoli))
             # rifatte da capo: stesse pagine, non doppie, e una sola categoria di simboli
@@ -1199,6 +1201,62 @@ class Prove(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Terminazione: su questa riga"):
             fai("plc_excel_leggi", N)
 
+    def test_originale_spostato(self):
+        """The original is moved away and the work goes on from the copy: the PLC table and the other files are still found."""
+        f = Path(self.tmp.name) / "lavoro.qet"
+        f.write_bytes((BASE / "esempi/nastro_di_prova.qet").read_bytes())
+        f.with_name("lavoro_lavoro.json").write_text("{}")
+        M = self._esempio()
+        a, _ = self._inserisci(f, M)
+        self.assertEqual((a.name, q.plc_pagina(a)["moduli"]), ("lavoro_controllo.qet", M))
+        f.rename(f.with_name("vecchio.txt"))
+        self.assertEqual(q.plc_pagina(a)["moduli"], M)
+        b, r = self._inserisci(a, M)
+        self.assertEqual((b.name, q.plc_pagina(b)["moduli"]), ("lavoro_controllo_controllo.qet", M))
+        self.assertEqual({q.accanto(x, "_lavoro.json").name for x in (f, a, b)}, {"lavoro_lavoro.json"})
+        self.assertEqual(q.file_excel(b)[0].name, "lavoro_parametri.xlsx")
+
+    def test_rinomina_vecchia_disposizione(self):
+        """The diagram and all the files of the job change name together, or none does; the others are not touched."""
+        d = Path(self.tmp.name) / "rin"
+        d.mkdir()
+        f, M = d / "Rev. 0.qet", self._esempio()
+        f.write_bytes((BASE / "esempi/nastro_di_prova.qet").read_bytes())
+        (d / "Rev. 0_lavoro.json").write_text("x")
+        self._inserisci(f, M)
+        q.plc("plc_excel", {"m": M, "apri": False}, f)
+        (d / "Rev. 0_controllo-backups").mkdir()
+        (d / "Rev. 0_controllo-backups" / "Rev. 0_controllo 2026-12-26.qet").write_text("x")
+        for n in ("Rev. 0.pdf", "Rev. 01.qet", "Rev. 0_note.txt", "Rev. 0_lavoro.json", "Rev. 0_controllo_controllo.html"):
+            (d / n).write_text("x")
+        prima = {str(p.relative_to(d)) for p in d.rglob("*")}
+        for n in ("", " ", "a/b", "a:b", ".x", "x.", "x_controllo", "Rev. 0", "Rev. 0.qet"):
+            with self.assertRaises(ValueError):
+                q.rinomina(f, n)
+        (d / "Occupato_tabella_io.csv").write_text("x")
+        with self.assertRaisesRegex(ValueError, "esiste già"):
+            q.rinomina(f, "Occupato")
+        (d / "Occupato_tabella_io.csv").unlink()
+        vero, conta = Path.rename, []
+
+        def guasto(a, b):
+            conta.append(1)
+            if len(conta) == 4:
+                raise PermissionError
+            return vero(a, b)
+        with unittest.mock.patch.object(Path, "rename", guasto), self.assertRaisesRegex(ValueError, "Non ho cambiato nulla"):
+            q.rinomina(f, "Rev. 1")
+        self.assertEqual({str(p.relative_to(d)) for p in d.rglob("*")}, prima)
+        g_, n = q.rinomina(f, " Rev. 1.qet ")
+        self.assertEqual(g_.name, "Rev. 1.qet")
+        dopo = {str(p.relative_to(d)) for p in d.rglob("*")}
+        fermi = {"Rev. 0.pdf", "Rev. 01.qet", "Rev. 0_note.txt"}
+        self.assertEqual(dopo, {x if x in fermi else x.replace("Rev. 0", "Rev. 1") for x in prima})
+        self.assertEqual(q.attivo(g_).name, "Rev. 1_controllo.qet")
+        self.assertEqual(q.plc_pagina(g_)["moduli"], M)
+        self.assertEqual(q.plc("plc_excel_leggi", {"m": M}, g_)["quanti"], 0)
+        self.assertEqual(q.rinomina(q.attivo(g_), "Terzo")[0].name, "Terzo_controllo.qet")      # also starting from the copy
+
     def test_excel_indirizzi_plc(self):
         """The start address of a group changed in Excel: the other channels follow; wrong addresses change nothing."""
         mod, f = g.dati("moduli_plc"), Path(self.tmp.name) / "indirizzi.qet"
@@ -1311,7 +1369,7 @@ class Prove(unittest.TestCase):
         f = Path(self.tmp.name) / "solo.qet"
         f.write_text(g.genera(g.prepara(g.righe(self._esempio()), q.tabella("moduli_plc"), q.REGOLE), False).xml(), encoding="utf-8")
         a, r = self._inserisci(f, self._esempio())
-        self.assertEqual(*(len(ET.parse(x).getroot().findall("diagram")) for x in (f, a)))
+        self.assertEqual(*(len(ET.parse(x).getroot().findall("diagram")) for x in (q.coppia(f)[0], a)))
 
     def test_testi_in_blocco(self):
         f = Path(self.tmp.name) / "schema.qet"
@@ -1322,8 +1380,8 @@ class Prove(unittest.TestCase):
         def scrivi(*regole):
             q.ripristina(f, "riparti")
             r = q.modifica_parametri(c, f, list(regole), True)
-            self.assertEqual(f.read_bytes(), prima)
-            return f.parent / re.search(r"copia (\S+\.qet)", r["messaggio"]).group(1), r
+            self.assertEqual(q.coppia(f)[0].read_bytes(), prima)
+            return f.parent / re.search(r"Aggiornato (.+?\.qet)", r["messaggio"]).group(1), r
         # solo le sigle: cambiano quelle e nient'altro; simboli, morsetti e fili restano dove sono
         a, r = scrivi(dict(tipo="sigle", pt="+20%"))
         self.assertEqual(r["quanti"], sum(n["sigle"].values()))
@@ -1345,7 +1403,7 @@ class Prove(unittest.TestCase):
         # testi liberi con formato e carattere
         t = prima.replace(b'text="Commessa: ESEMPIO"', b'text="&lt;html&gt;&lt;body style=&quot;font-family:\'Arial\'; font-size:9pt;&quot;&gt;ESEMPIO&lt;/body&gt;&lt;/html&gt;"')
         self.assertNotEqual(t, prima)
-        q.ripristina(f, "riparti")
+        f = f.with_name("liberi.qet")
         f.write_bytes(t)
         prima, c = t, q.Controllo(f)
         b, r = scrivi(dict(tipo="liberi", pt="7", font="Liberation Sans Narrow", dx="10"))
@@ -1515,10 +1573,179 @@ class Prove(unittest.TestCase):
         with self.assertRaises(ValueError):
             tabella_excel.leggi_xlsx(b"non excel")
 
-    def test_copia_unica(self):
+    def test_tipo_breve_plc(self):
+        """Kind of module shown between its label and its part number."""
+        v = {x["c"]: x["s"] for x in q.plc_pagina(Path(self.tmp.name) / "x.qet")["codici"]}
+        attesi = {"6ES7510-1DJ01-0AB0": "CPU", "6ES7214-1AG40-0XB0": "CPU", "6ES7138-6AA00-0BA0": "TM COUNT", "6ES7131-6BH01-0BA0": "DI", "6ES7132-6BH01-0BA0": "DQ", "CJ1W-AD041-V1": "AI",
+                  "CJ1W-DA041": "AQ", "CJ1W-MAD42": "AI/AQ", "CP1W-20EDT1": "DI/DQ", "6ES7193-6AR00-0AA0": "BUS ADAPTER", "NJ-PA3001": "ALIM", "NX-SL3300": "CPU", "CJ1W-IC101": ""}
+        self.assertEqual({k: v[k] for k in attesi}, attesi)
+
+    def test_schema_e_originale(self):
+        """The changes go into the diagram itself; the original is put away first and never written again."""
+        d = Path(self.tmp.name)
+        f, da_parte = d / "schema.qet", d / "TOOLKIT_DATA/ORIGINALE/schema_ORIGINALE.qet"
+        f.write_bytes((BASE / "esempi/nastro_di_prova.qet").read_bytes())
+        orig = f.read_bytes()
+
+        def fai(par, val):
+            c = q.Controllo(q.attivo(f))
+            q.modifica_parametri(c, f, [dict(tipo="fili", par=par, val=val)], True)
+            return c
+        fai("conductor_section", "1,5")
+        uno = f.read_bytes()
+        vecchio = fai("function", "comando")
+        due = f.read_bytes()
+        self.assertIn(b'conductor_section="1,5"', due)
+        self.assertEqual((q.coppia(f), q.coppia(da_parte)), ((da_parte, f), (da_parte, f)))      # aprire l'uno o l'altro è lo stesso
+        self.assertEqual(da_parte.read_bytes(), orig)
+        q.ripristina(f, "annulla")
+        self.assertEqual(f.read_bytes(), uno)
+        q.ripristina(f, "annulla")
+        self.assertEqual(f.read_bytes(), due)
+        # ritocco fatto in QET dopo l'apertura della pagina: non si sovrascrive; ricaricando, resta e la modifica si aggiunge
+        c = q.Controllo(f)
+        f.write_bytes(due.replace(b"MOTORE ROTOCELLA", b"MOTORE A MANO"))
+        for x in (c, vecchio, q.Controllo(da_parte)):
+            with self.assertRaises(ValueError):
+                q.modifica_parametri(x, f, [dict(tipo="fili", par="cable", val="W1")], True)
+        fai("cable", "W1")
+        self.assertIn(b"MOTORE A MANO", f.read_bytes())
+        # morsettiera inserita due volte: una sola pagina
+        for _ in range(2):
+            c = q.Controllo(q.attivo(f))
+            c.esegui()
+            m = c.morsettiere_iniziali()
+            t = q.applica(c, f, {"m": m, "disegna": ["X1"]})
+        self.assertIn("pag. 6", t)
+        # pagina e posizione tra parentesi, e solo se richieste
+        testi = lambda rif: " ".join(z[5] for o in c.disegna_morsettiera(dict(next(x for x in m if x["nome"] == "X1"), rif=rif)) for z in o if z[0] == "t")
+        self.assertRegex(testi(True), r"KM1A \(2-C\d+\)")
+        self.assertNotIn("(", testi(False))
+        self.assertIn("M1:1", testi(False))
+        self.assertEqual(sum("GENERATA" in p.titolo for p in q.Controllo(f).pagine), 1)
+        q.ripristina(f, "riparti")
+        self.assertEqual((f.read_bytes(), da_parte.read_bytes()), (orig, orig))
+        self.assertEqual({p.relative_to(d).as_posix() for p in d.rglob("schema*")},
+                         {"schema.qet", "TOOLKIT_DATA/ORIGINALE/schema_ORIGINALE.qet", "TOOLKIT_DATA/BACKUP/schema_PRECEDENTE.qet"})
+        q.ripristina(f, "annulla")
+        self.assertIn(b"MOTORE A MANO", f.read_bytes())
+        # the diagram was deleted: the original is opened, and the first change makes the diagram again
+        f.unlink()
+        self.assertEqual(q.attivo(f), da_parte)
+        fai("cable", "W2")
+        self.assertIn(b'cable="W2"', f.read_bytes())
+        self.assertEqual(da_parte.read_bytes(), orig)
+
+    def test_originale_non_salvabile(self):
+        """If the original cannot be put away, the diagram stays as it is."""
+        d = Path(self.tmp.name)
+        f = d / "schema.qet"
+        f.write_bytes((BASE / "esempi/nastro_di_prova.qet").read_bytes())
+        prima = f.read_bytes()
+        (d / "TOOLKIT_DATA").write_text("x")
+        with self.assertRaisesRegex(ValueError, "non ho cambiato nulla"):
+            q.modifica_parametri(q.Controllo(f), f, [dict(tipo="fili", par="cable", val="W1")], True)
+        self.assertEqual(f.read_bytes(), prima)
+
+    def test_rinomina(self):
+        """The diagram and its files in TOOLKIT_DATA change name together; those of the other diagrams stay."""
+        d = Path(self.tmp.name)
+        f, M = d / "Rev. 0.qet", self._esempio()
+        for n in ("Rev. 0", "Rev. 0_controllo", "Rev. 01"):       # the second is only a similar name
+            x = d / (n + ".qet")
+            if n != "Rev. 0_controllo":
+                x.write_bytes((BASE / "esempi/nastro_di_prova.qet").read_bytes())
+                self._inserisci(x, M)
+                q.plc("plc_excel", {"m": M, "apri": False}, x)
+        q.plc("plc_crea", {"m": M, "stabile": True}, f)
+        (d / "Rev. 0_controllo.qet").write_bytes(f.read_bytes())
+        self.assertEqual(q.principale(d / "Rev. 0_controllo.qet").name, "Rev. 0_controllo.qet")
+        (d / "Rev. 0-backups").mkdir()
+        (d / "Rev. 0-backups" / "Rev. 0 2026.qet").write_text("x")
+        tutti = lambda: {p.relative_to(d).as_posix() for p in d.rglob("*")}
+        prima = tutti()
+        with self.assertRaisesRegex(ValueError, "esiste già"):
+            q.rinomina(f, "Rev. 01")
+        self.assertEqual(tutti(), prima)
+        g_, n = q.rinomina(f, "Nuovo")
+        fermi = lambda x: "Rev. 01" in x or x == "Rev. 0_controllo.qet"
+        self.assertEqual(tutti(), {x if fermi(x) else x.replace("Rev. 0", "Nuovo") for x in prima})
+        self.assertEqual((g_.name, q.attivo(g_), q.plc_pagina(g_)["moduli"]), ("Nuovo.qet", g_, M))
+        self.assertEqual(q.plc("plc_excel_leggi", {"m": M}, g_)["quanti"], 0)
+
+    def test_riordina(self):
+        """A job of the previous versions: all its files go into TOOLKIT_DATA, none is lost, all or none."""
+        base = Path(self.tmp.name)
+        tutti = lambda d: {p.relative_to(d).as_posix(): p.read_text() for p in d.rglob("*") if p.is_file()}
+
+        def prepara(n, *file):
+            d = base / n
+            d.mkdir()
+            for i, k in enumerate(file):
+                p = d / ("a b" + k)
+                p.parent.mkdir(exist_ok=True)
+                p.write_text(k)
+                os.utime(p, (1000 + i, 1000 + i))
+            (d / "a bc.qet").write_text("altro")
+            return d
+        d = prepara("completo", ".qet", "_controllo.qet", "_controllo.bak", "_controllo.html", "_lavoro.json", "_numeri.json", "_tabella_io.csv", "_tabella_io.bak", "_tabella_io.xlsx",
+                    "_tabella_io.xlsx.bak", "_tabella_io.json", "_parametri.xlsx", "_confronto.xlsx", "_plc.qet", ".pdf", "_controllo-backups/x.qet", "_vecchio.qet")
+        f = d / "a b.qet"
+        self.assertTrue(q.vecchio(f) and q.vecchio(d / "a b_controllo.qet"))
+        self.assertFalse(q.vecchio(d / "a bc.qet"))
+        prima = tutti(d)
+        vero, conta = Path.rename, []
+
+        def guasto(a, b):
+            conta.append(1)
+            if len(conta) == 6:
+                raise PermissionError
+            return vero(a, b)
+        with unittest.mock.patch.object(Path, "rename", guasto), self.assertRaisesRegex(ValueError, "Non ho cambiato nulla"):
+            q.riordina(f)
+        self.assertEqual(tutti(d), prima)
+        self.assertFalse((d / "TOOLKIT_DATA").exists())
+        self.assertEqual(q.riordina(d / "a b_controllo.qet"), (f, 15))
+        t = "TOOLKIT_DATA/%s/a b"
+        self.assertEqual(tutti(d), {
+            "a b.qet": "_controllo.qet", "a b.pdf": ".pdf", "a b_vecchio.qet": "_vecchio.qet", "a bc.qet": "altro", t % "ORIGINALE" + "_ORIGINALE.qet": ".qet", t % "BACKUP" + "_PRECEDENTE.qet": "_controllo.bak",
+            t % "RAPPORTI" + "_rapporto.html": "_controllo.html", t % "BACKUP" + "_tabella_io.bak": "_tabella_io.bak", t % "BACKUP" + "_tabella_io.xlsx.bak": "_tabella_io.xlsx.bak",
+            t % "BACKUP" + "_controllo-backups/x.qet": "_controllo-backups/x.qet", t % "EXCEL" + "_confronto.xlsx": "_confronto.xlsx", t % "PLC" + "_plc.qet": "_plc.qet",
+            **{t % c + k: k for c, k in (("DATI_INTERNI", "_lavoro.json"), ("DATI_INTERNI", "_numeri.json"), ("DATI_INTERNI", "_tabella_io.json"), ("PLC", "_tabella_io.csv"), ("EXCEL", "_tabella_io.xlsx"), ("EXCEL", "_parametri.xlsx"))}})
+        self.assertFalse(q.vecchio(f))
+        with self.assertRaises(ValueError):
+            q.riordina(f)
+        # only the tables next to the diagram: it keeps its name and its place, with the backups of QElectroTech
+        d = prepara("tabelle", ".qet", "_tabella_io.csv", "-backups/y.qet")
+        q.riordina(d / "a b.qet")
+        self.assertEqual(set(tutti(d)), {"a b.qet", "a bc.qet", "a b-backups/y.qet", t % "PLC" + "_tabella_io.csv"})
+        # the original was moved away and a copy of the copy was made; the one being worked on wins, the others go into BACKUP
+        d = prepara("spostato", "_controllo.qet", "_controllo_controllo.qet", "_controllo_controllo.bak")
+        self.assertEqual(q.riordina(d / "a b_controllo.qet")[0].read_text(), "_controllo_controllo.qet")
+        self.assertEqual(tutti(d)[t % "ORIGINALE" + "_ORIGINALE.qet"], "_controllo.qet")
+        d = prepara("tre", ".qet", "_controllo.qet", "_controllo_controllo.qet")
+        self.assertEqual([p.name for p in q.piano(d / "a b.qet")[2]], ["a b_controllo_controllo.qet"])      # newer: the page says so
+        self.assertIn("più recenti", q.striscia(d / "a b.qet")[2])
+        q.riordina(d / "a b.qet")
+        self.assertEqual(tutti(d)[t % "BACKUP" + "_controllo_controllo.qet"], "_controllo_controllo.qet")
+        # a file is in the way: nothing moves
+        d = prepara("occupato", ".qet", "_controllo.qet")
+        (d / "TOOLKIT_DATA").mkdir()
+        (d / "TOOLKIT_DATA/RAPPORTI").mkdir()
+        (d / "TOOLKIT_DATA/RAPPORTI/a b_rapporto.html").write_text("x")
+        (d / "a b_controllo.html").write_text("y")
+        prima = tutti(d)
+        with self.assertRaisesRegex(ValueError, "esiste già"):
+            q.riordina(d / "a b.qet")
+        self.assertEqual(tutti(d), prima)
+
+
+    def test_copia_vecchia_disposizione(self):
+        """A job of the previous versions, not tidied up, goes on with its _controllo copy."""
         d = Path(self.tmp.name)
         f, copia = d / "schema.qet", d / "schema_controllo.qet"
         f.write_bytes((BASE / "esempi/nastro_di_prova.qet").read_bytes())
+        copia.write_bytes(f.read_bytes())
         orig = f.read_bytes()
 
         def fai(par, val):

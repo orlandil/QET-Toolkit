@@ -289,6 +289,12 @@ def tipo_modulo(g):
     v=[n for n,(i,o) in (('DIGITAL',('DI','DO')),('ANALOG',('AI','AO'))) if i in g or o in g]
     if v:return ' + '.join(n+' '+'/'.join(w for w,t in (('INPUT',n[0]+'I'),('OUTPUT',n[0]+'O')) if t in g) for n in v)
     return T_('ALIMENTATORE') if des.startswith('Alimentatore') else T_(des).upper()
+def tipo_breve(des,tipi):
+    """Kind of module in a few letters, for the PLC tab: CPU, DI, DQ, AI, AQ, DI/DQ... Empty when nothing short says it."""
+    if re.match(r'(SIPLUS )?CPU\b',des):return 'CPU'
+    if 'ENC' in tipi:return 'TM COUNT'
+    if 'NET' in tipi:return 'BUS ADAPTER'
+    return '/'.join(b for a,b in (('DI','DI'),('DO','DQ'),('AI','AI'),('AO','AQ')) if a in tipi) or ('ALIM' if des.startswith('Aliment') else '')
 def u():return '{%s}'%uuid.uuid4()
 class Prog:
     """A .qet project under construction. nat: QET 0.200 with native PLC tables, otherwise QET 0.100."""

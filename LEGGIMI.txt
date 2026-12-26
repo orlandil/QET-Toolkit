@@ -20,12 +20,15 @@ COME FUNZIONA
      QET), "Nuovo progetto" con la copertina compilata, "Apri il catalogo".
   2. Scelto lo schema, la pagina mostra le schede con strumenti e controlli.
   3. Nella scheda Controllo spunta le correzioni giuste e premi "Applica".
-  4. Premi "Chiudi e apri in QET": si chiude il programma e si apre in QET la
-     copia "<nome>_controllo.qet". Controllala.
-  La copia e' una sola: ogni modifica la aggiorna. In alto nella pagina ci sono
-  "Annulla ultima modifica" e "Riparti dall'originale". Se la copia e' aperta in
-  QET, salvala e chiudila prima di modificare dalla pagina.
-  L'originale non viene mai modificato. Nulla esce dal computer.
+  4. Premi "Chiudi e apri in QET": si chiude il programma e lo schema si apre
+     in QET. Controllalo.
+  Accanto resta un solo file, lo schema, sempre all'ultima versione. Il resto e'
+  nella cartella TOOLKIT_DATA: l'originale (<nome>_ORIGINALE.qet, messo da parte
+  prima della prima modifica e mai piu' toccato), backup, tabelle, rapporti.
+  In alto nella pagina ci sono "Annulla ultima modifica" e "Riparti
+  dall'originale". Se lo schema e' aperto in QET, salvalo e chiudilo prima di
+  modificare dalla pagina. Se sposti il lavoro, sposta anche TOOLKIT_DATA.
+  Nulla esce dal computer.
 
   La lingua (italiano o inglese) si cambia in alto a destra.
 
@@ -41,13 +44,13 @@ MORSETTIERE
   Si parte dall'ordine del disegno gia' presente nello schema, se c'e'.
   Trascina la riga per ordinare; trascina l'etichetta (es. 20-D2) per spostare
   il filo in un altro morsetto o in un'altra morsettiera.
-  Nella copia, un filo passato a un'altra morsettiera cambia il nome del suo
+  Un filo passato a un'altra morsettiera cambia il nome del suo
   morsetto nello schema. L'ordine invece vale solo per il disegno.
   Le pagine generate finiscono in fondo allo schema; quelle fatte a mano non
   vengono toccate. Rigenerandole, le vecchie pagine generate vengono sostituite.
   "Tieni sopra la posizione" sceglie cosa sta sopra; "Usa sempre per tutti gli
   schemi" compare se la scelta e' diversa da posizioni_quadro e la salva li'.
-  Il lavoro resta salvato nel file "<nome>_lavoro.json".
+  Il lavoro resta salvato in TOOLKIT_DATA.
 
 DISTINTA
   La tabella e' quella di QET: Progetto, "Aggiungi una nomenclatura".
@@ -105,7 +108,7 @@ PARAMETRI
 
 PAGINE PLC DA TABELLA
   Si fa dalla scheda PLC della pagina: "Inserisci nello schema" le mette
-  nella copia di lavoro, "Crea file a parte"
+  nello schema, "Crea file a parte"
   scrive <nome>_plc.qet, per QET 0.100 o 0.200.
   Codice e Partenza servono solo nella prima riga di ogni modulo e tipo.
   Il Canale parte da 0; i canali non scritti diventano RISERVA.

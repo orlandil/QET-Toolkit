@@ -25,7 +25,7 @@ The page opens in your browser, with one tab per job:
 | Tab | What it is for |
 |---|---|
 | **Motors and loads** | The chain of each motor (protection, control, inverter, terminals, cable) and the load on each phase |
-| **PLC** | PLC pages from an I/O table, including CPUs, bus adapters and power supplies with their network ports and supply terminals; filled in on the page or in Excel, added to a copy of the project or written to a separate file. Each digital channel ends on a terminal, a page reference or an interface relay coil. A page lists the part numbers to order |
+| **PLC** | PLC pages from an I/O table, including CPUs, bus adapters and power supplies with their network ports and supply terminals; filled in on the page or in Excel, added to the project or written to a separate file. Each digital channel ends on a terminal, a page reference or an interface relay coil. A page lists the part numbers to order |
 | **Parameters** | Bulk changes to wires, component data, title blocks and texts, on the whole project or part of it; or one by one, by exporting an Excel table and importing it back |
 | **Terminal strips** | Order and drawing of terminal strips, single and double |
 | **Bill of materials** | Data for the QElectroTech bill of materials, with your own catalogue |
@@ -35,7 +35,7 @@ The page opens in your browser, with one tab per job:
 
 Started without a file, the program shows three buttons: open a project, create a new one with the cover page already filled in, or open the materials catalogue. A new project also gets its title block (chosen from the ones installed with QElectroTech or your own, with a preview) and its project properties filled in from the same data. The catalogue can be exported to Excel and imported back; until you have your own you see a small sample one.
 
-The original project is never modified: changes go to a single copy, `<name>_controllo.qet`, and the last one can be undone. "Close and open in QET" ends the program and opens that copy in QElectroTech.
+Before the first change the original project is put aside in the `TOOLKIT_DATA` folder and never touched again; the last change can be undone. Tables, reports and backups are in the same folder, so next to you there is only the project, always at its latest version. "Close and open in QET" ends the program and opens it in QElectroTech.
 
 ## Screenshots
 
@@ -55,6 +55,7 @@ Take the zip from the [latest release](https://github.com/orlandil/QET-Toolkit/r
 
 | Version | New features |
 |---|---|
+| **2.2.0** | `TOOLKIT_DATA` folder for the original, backups, tables and reports, so next to you there is only the updated project · "Rename" button for the project and all its files · "Tidy up" for jobs started with earlier versions · Kind of module (CPU, DI, DQ, AI, AQ) shown in the PLC tab |
 | **2.1.0** | Page references paired by wire number · Repeated wire numbers hidden, except near arrows and terminals · PLC addresses can also be changed from Excel · Texts and addresses updated on PLC pages edited by hand too, without touching the drawing |
 | **2.0.0** | Guide with screenshots, in English and Italian · Termination of every PLC channel: terminal, page reference or relay coil · Positive and negative lines on every page with digital channels · Page with the PLC part numbers to order · ET 200SP BaseUnits · Choice of the channels to draw · Favourites · PLC addresses table |
 | **1.2.1** | Siemens TM Count counter module and encoder signals |

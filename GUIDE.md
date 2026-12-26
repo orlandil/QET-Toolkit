@@ -13,7 +13,7 @@ You use it in the browser, but everything stays on your computer: no connection 
 1. [What you can do](#1-what-you-can-do)
 2. [Install and start](#2-install-and-start)
 3. [The first five minutes](#3-the-first-five-minutes)
-4. [How it works: original and copy](#4-how-it-works-original-and-copy)
+4. [How it works: diagram and original](#4-how-it-works-diagram-and-original)
 5. [New project](#5-new-project)
 6. [PLC tab](#6-plc-tab)
 7. [Terminal strips tab](#7-terminal-strips-tab)
@@ -85,26 +85,38 @@ Try it on the sample diagram, which contains mistakes made on purpose. Its texts
 
 1. Start the program, press **Open a diagram** and choose `esempi/nastro_di_prova.qet`.
 2. Open the **Check** tab: you see errors, points to verify and corrections ready to apply.
-3. Tick a correction and press **Apply**. A file called `nastro_di_prova_controllo.qet` appears next to the diagram.
-4. Press **Close and open in QET**, at the top right: the program closes and QElectroTech opens the corrected copy.
+3. Tick a correction and press **Apply**. The diagram is corrected and the original is put aside in the `TOOLKIT_DATA` folder.
+4. Press **Close and open in QET**, at the top right: the program closes and QElectroTech opens the corrected diagram.
 
-The original is still as it was.
+To put the sample back as it was: **Start again from the original**.
 
 ---
 
-## 4. How it works: original and copy
+## 4. How it works: diagram and original
 
-**The original diagram is never modified.** The first change creates a copy, `<name>_controllo.qet`. All later changes, from any tab, update that same copy.
+**You have one file in front of you: the diagram, `<name>.qet`, always the latest version.** Everything else is in the `TOOLKIT_DATA` folder, created automatically next to it.
+
+**The original is kept safe.** Before the first change it is copied to `TOOLKIT_DATA/ORIGINALE/<name>_ORIGINALE.qet` and is never touched again. If the copy fails, the diagram is not changed.
 
 | Button at the top | What it does |
 |---|---|
 | **Undo last change** | Goes back one step, only one |
-| **Start again from the original** | Removes the copy and all its changes, including those made in QElectroTech |
-| **Close and open in QET** | Closes the program and opens the copy in QElectroTech |
+| **Start again from the original** | Removes all the changes, including those made in QElectroTech |
+| **Rename** | Changes the name of the diagram and of all its files in `TOOLKIT_DATA` |
+| **Close and open in QET** | Closes the program and opens the diagram in QElectroTech |
 
-**Moving between QElectroTech and the Toolkit.** You can edit the copy by hand in QElectroTech, and your edits stay. Just remember two things:
+**Renaming or moving.** Use **Rename** instead of renaming by hand: the files stay linked. First close the diagram in QElectroTech and the tables in Excel. If you move the job, move the diagram and the `TOOLKIT_DATA` folder together. The diagram opens without the folder too, but without the original, the PLC table and the order of the terminal strips.
 
-- before making changes from the Toolkit, **save and close** the copy in QElectroTech;
+**More diagrams in the same folder** share the same `TOOLKIT_DATA`: every file starts with the name of its diagram.
+
+**Jobs started with a version before 2.2.0.** They had all their files next to the diagram and a copy, `<name>_controllo.qet`. When you open one, the program asks whether to tidy it up:
+
+- **Tidy up**: the version you are working on takes the normal name, the rest goes into `TOOLKIT_DATA`. Nothing is deleted.
+- **Leave as it is**: it goes on working as before. You can change your mind with the **Tidy up** button at the top.
+
+**Moving between QElectroTech and the Toolkit.** You can edit the diagram by hand in QElectroTech, and your edits stay. Just remember two things:
+
+- before making changes from the Toolkit, **save and close** the diagram in QElectroTech;
 - after saving in QElectroTech, **reload the Toolkit page**.
 
 **Positions** are written as page-row-column, as in QElectroTech cross-references: `2-F7` is page 2, row F, column 7.
@@ -137,7 +149,7 @@ You fill in a table of inputs and outputs, and the program draws the pages.
 
 1. Type the part number or the description of the module and press **+ Add module**. Label, addresses and pins are filled in automatically.
 2. Fill in the channels, here or in Excel. The ones left empty become SPARE.
-3. Choose the QElectroTech version and press **Insert in the diagram**. The first time the pages go at the end of the copy, then they stay where you put them.
+3. Choose the QElectroTech version and press **Insert in the diagram**. The first time the pages go at the end of the diagram, then they stay where you put them.
 
 **Create a separate file** writes `<name>_plc.qet` instead, with the PLC pages only.
 
@@ -248,7 +260,7 @@ It reads the terminals of the diagram, lets you choose their order and draws the
 **What else you can do**
 
 - **Single or double terminals** (two levels): the button on the right of the row, or *Terminal type* for all of them.
-- **Move a wire**: drag its tag (e.g. `20-D2`) to another terminal or to the name of another terminal strip. In the copy the name of the terminal changes.
+- **Move a wire**: drag its tag (e.g. `20-D2`) to another terminal or to the name of another terminal strip. In the diagram the name of the terminal changes.
 - **Add spares**, single or double.
 - **Page reference**: shows or hides the page next to each component.
 - **Download** the drawing as SVG or the list as CSV, or print it.
@@ -333,7 +345,7 @@ The archive of the materials you use. Open it from the start page or from the Bi
 
 1. Look for an article in the catalogue, on the left.
 2. Drag it onto the component, or click it and press "Put here".
-3. Press **Apply**: the data go into the copy.
+3. Press **Apply**: the data go into the diagram.
 4. In QElectroTech create the table from the *Project* menu, by adding a nomenclature.
 
 *Only those without part number* shows what is missing. **Add the filled-in part numbers to the catalogue** saves the new ones. **Download grouped bill of materials as CSV** adds up identical parts and also counts auxiliary articles, such as PLC BaseUnits.
@@ -396,7 +408,7 @@ It shows what changed between two revisions: components, wires, terminals, PLC c
 ![Compare tab](immagini/guide/confronto.png)
 
 - **Choose the other revision** and select the other `.qet` file. If it is the newer one, clear the tick on *The other revision is the older one*.
-- **Compare with the original** shows everything you changed in the copy.
+- **Compare with the original** shows everything you changed.
 - **Export to Excel** creates the list with a *Done* column, to be ticked off in the workshop. **Print** prints it.
 
 ---
@@ -450,8 +462,6 @@ The initial values are indicative: verify them before using them.
 9. **Check**: apply the corrections and fix the rest in QElectroTech, until no errors are left.
 10. At the next revision, **Compare** gives you the list of what changed.
 
-The Toolkit opens the working copy again by itself, if there already is one.
-
 ---
 
 ## 15. Common problems
@@ -461,11 +471,11 @@ The Toolkit opens the working copy again by itself, if there already is one.
 | Windows says Python was not found | Install Python 3 from python.org and try again |
 | The page no longer responds | The program stops a few minutes after you close the page: start it again |
 | I made changes in QElectroTech and the Toolkit does not see them | Save in QElectroTech and reload the page |
-| The changes made by the Toolkit are gone | The copy was open in QElectroTech and you saved over it. Always close it before making changes from the Toolkit |
+| The changes made by the Toolkit are gone | The diagram was open in QElectroTech and you saved over it. Always close it before making changes from the Toolkit |
 | The import from Excel finds no changes | Save the table in Excel, in `.xlsx` format, then import it |
 | The import from Excel stops | The rows were sorted without all their columns: use "Expand the selection", or export again |
 | "Page reference arrow not linked" on the PLC pages | It is the start or the end of a supply line, or a channel with REFERENCE: link it in QElectroTech, or delete it if you do not need it |
-| A PLC module is not redone | One of its pages was edited by hand: only the texts change. To get a new one, delete it in the copy and insert again |
+| A PLC module is not redone | One of its pages was edited by hand: only the texts change. To get a new one, delete it in the diagram and insert again |
 | The part number of the module is unknown | Add it in Data, PLC modules, with the pins taken from the manual |
 
 To report a bug, open an issue on [GitHub](https://github.com/orlandil/QET-Toolkit/issues), with a made-up diagram and no customer data.
@@ -474,20 +484,20 @@ To report a bug, open an issue on [GitHub](https://github.com/orlandil/QET-Toolk
 
 ## 16. Files created and command line
 
-The files are created next to the diagram:
+Next to the diagram there is only the `TOOLKIT_DATA` folder. Its folders have Italian names:
 
-| File | What it is |
+| Folder | What it contains |
 |---|---|
-| `<name>_controllo.qet` | **The working copy**, the one to deliver |
-| `<name>_controllo.bak` | The version before the last change |
-| `<name>_controllo.html` | The check report |
-| `<name>_tabella_io.csv`, `.xlsx`, `.json` | The PLC table |
-| `<name>_parametri.xlsx`, `.json` | The parameters table |
-| `<name>_lavoro.json` | The order of the terminal strips |
-| `<name>_confronto.xlsx` | The list of differences |
-| `<name>_plc.qet` | The PLC pages only, with *Create a separate file* |
+| `ORIGINALE` (original) | `<name>_ORIGINALE.qet`: the diagram as it was before the first change |
+| `BACKUP` | `<name>_PRECEDENTE.qet`, for *Undo last change*, and the previous tables |
+| `PLC` | The PLC table, `<name>_tabella_io.csv`, and `<name>_plc.qet` with the PLC pages only, if you use *Create a separate file* |
+| `EXCEL` | The Excel tables of PLC, parameters and compare |
+| `RAPPORTI` (reports) | `<name>_rapporto.html`: the check report |
+| `DATI_INTERNI` (internal data) | What the program needs to remember, such as the order of the terminal strips. Do not edit it |
 
-The program needs the `.json` files: keep them as long as you work on the diagram.
+Only the diagram has to be delivered. Keep the folder as long as you work on it.
+
+The `<name>-backups` folder belongs to QElectroTech 0.200, not to the Toolkit.
 
 ```
 python3 controlla_qet.py                          start page

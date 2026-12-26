@@ -25,7 +25,7 @@ La pagina si apre nel browser, con una scheda per ogni lavoro:
 | Scheda | A cosa serve |
 |---|---|
 | **Motori e carichi** | La catena di ogni motore (protezione, comando, inverter, morsetti, cavo) e il carico sulle fasi |
-| **PLC** | Pagine PLC da una tabella I/O, anche per CPU, bus adapter e alimentatori con porte di rete e morsetti di alimentazione; compilata nella pagina o in Excel, in una copia dello schema o in un file a parte. Ogni canale digitale finisce su un morsetto, un rimando di pagina o la bobina di un relè di interfaccia. Una pagina elenca i codici da ordinare |
+| **PLC** | Pagine PLC da una tabella I/O, anche per CPU, bus adapter e alimentatori con porte di rete e morsetti di alimentazione; compilata nella pagina o in Excel, nello schema o in un file a parte. Ogni canale digitale finisce su un morsetto, un rimando di pagina o la bobina di un relè di interfaccia. Una pagina elenca i codici da ordinare |
 | **Parametri** | Modifiche in blocco di fili, dati dei componenti, cartiglio e testi, su tutto lo schema o su una parte; oppure uno per uno, esportando una tabella Excel e rileggendola |
 | **Morsettiere** | Ordine e disegno delle morsettiere, singole e doppie |
 | **Distinta** | Dati per la distinta di QElectroTech, con un catalogo proprio |
@@ -35,7 +35,7 @@ La pagina si apre nel browser, con una scheda per ogni lavoro:
 
 Avviato senza un file, il programma mostra tre pulsanti: apri uno schema, crea un progetto nuovo con la copertina già compilata, apri il catalogo dei materiali. Il progetto nuovo ha già compilati anche il cartiglio (scelto tra quelli installati con QElectroTech o i tuoi, con l'anteprima) e le proprietà del progetto, con gli stessi dati. Il catalogo si esporta in Excel e si reimporta; finché non ne hai uno tuo ne vedi uno piccolo di esempio.
 
-Lo schema originale non viene mai modificato: le modifiche finiscono in una sola copia, `<nome>_controllo.qet`, con annullamento dell'ultima. "Chiudi e apri in QET" chiude il programma e apre quella copia in QElectroTech.
+Prima della prima modifica lo schema originale viene messo nella cartella `TOOLKIT_DATA` e non viene più toccato; l'ultima modifica si può annullare. Nella stessa cartella ci sono tabelle, rapporti e backup: accanto resta solo lo schema, sempre all'ultima versione. "Chiudi e apri in QET" chiude il programma e lo apre in QElectroTech.
 
 ## Schermate
 
@@ -55,6 +55,7 @@ Prendi lo zip dall'[ultima versione](https://github.com/orlandil/QET-Toolkit/rel
 
 | Versione | Funzioni nuove |
 |---|---|
+| **2.2.0** | Cartella `TOOLKIT_DATA` per originale, backup, tabelle e rapporti: accanto resta solo lo schema aggiornato · Pulsante "Rinomina" per lo schema e tutti i suoi file · "Metti in ordine" per i lavori iniziati con le versioni precedenti · Tipo di modulo (CPU, DI, DQ, AI, AQ) nella scheda PLC |
 | **2.1.0** | Rimandi di pagina accoppiati per numero di filo · Numeri di filo ripetuti nascosti, tranne vicino a frecce e morsetti · Indirizzi PLC modificabili anche da Excel · Testi e indirizzi aggiornati anche nelle pagine PLC ritoccate a mano, senza toccare il disegno |
 | **2.0.0** | Guida con schermate, in italiano e in inglese · Terminazione di ogni canale PLC: morsetto, rimando o bobina di relè · Linee del positivo e del negativo su ogni pagina con canali digitali · Pagina con i codici PLC da ordinare · Basette ET 200SP · Scelta dei canali da disegnare · Preferiti · Tabella degli indirizzi PLC |
 | **1.2.1** | Modulo contatore Siemens TM Count e segnali encoder |
