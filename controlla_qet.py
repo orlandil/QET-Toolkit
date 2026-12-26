@@ -3218,13 +3218,12 @@ HTML_BLOCCO = """<div id=vb hidden>
 <div class=att><button class="p i i-ok" id=b_ok disabled>Applica</button><button id=b_piu>+ Altra modifica</button></div><p id=b_m role=status></p>
 <div id=bt></div><ul id=b_e class=attenzione></ul>
 <div class=largo><table id=b_t></table></div>
-<h2 class=tit>Numeri dei fili: doppi e fuori posto</h2>
-<p>Doppi: dove molti fili della stessa pagina hanno lo stesso numero, lo lascia visibile solo dove serve, vicino alle frecce di rimando e ai morsetti. Il numero resta sul filo, è nascosta solo la scritta.</p>
-<p>Fuori posto: i numeri lontani dal loro filo, o scritti uno sopra l'altro, tornano accanto al loro filo. Prima nascondi i doppi, poi rimetti a posto gli altri.</p>
-<div class=att><label>Pagine <input type=text id=n_p placeholder="tutte, es. 3, 5-8"></label><label>Numeri dei fili <input type=text id=n_n placeholder="tutti, es. L1, 24*"></label><label>Fili verticali <select id=n_lv><option value="">lato di adesso<option value=sinistra>a sinistra<option value=destra>a destra</select></label><label>Fili orizzontali <select id=n_lo><option value="">lato di adesso<option value=sopra>sopra<option value=sotto>sotto</select></label></div><div class=att><button id=n_v>Cerca i numeri doppi</button><button id=n_f>Cerca i numeri fuori posto</button><button class="p i i-ok" id=n_ok hidden>Nascondi i doppi</button><button class="p i i-ok" id=n_fok hidden>Rimetti a posto</button></div><p id=n_m role=status></p><ul id=n_e class=attenzione></ul>
+<h2 class=tit>Numeri dei fili</h2>
+<p>Un comando solo: nasconde i numeri doppi, rimette visibili quelli che mancano e li scrive accanto al loro filo, vicino a frecce di rimando e morsetti. Prima vedi l'elenco, poi applichi. Fili, simboli e numeri non cambiano.</p>
+<div class=att><label>Pagine <input type=text id=n_p placeholder="tutte, es. 3, 5-8"></label><label>Numeri dei fili <input type=text id=n_n placeholder="tutti, es. L1, 24*"></label><label>Fili verticali <select id=n_lv><option value=sinistra>a sinistra<option value=destra>a destra</select></label><label>Fili orizzontali <select id=n_lo><option value=sopra>sopra<option value=sotto>sotto</select></label></div><div class=att><button id=n_v>Controlla i numeri</button><button class="p i i-ok" id=n_ok hidden>Metti in ordine</button></div><p id=n_m role=status></p><ul id=n_e class=attenzione></ul>
 <div class=largo><table id=n_t></table></div>
-<details><summary>Quali numeri restano visibili</summary><p>Accanto a ogni freccia di rimando. Sui due lati di un morsetto; se il numero cambia tra ingresso e uscita restano tutti. Nelle file di morsetti ponticellati con lo stesso numero: su ogni morsetto dal lato libero, e una volta sola sul lato in comune. Negli altri casi uno solo, sul filo più lungo. Per rimostrarne uno: in QElectroTech doppio clic sul filo e spunta "Testo visibile". Il programma lo ricorda e non lo nasconde più.</p></details>
-<details><summary>Dove vengono scritti i numeri fuori posto</summary><p>Accanto al filo, vicino al morsetto o alla freccia, sempre alla stessa distanza. Chi è già al suo posto non si muove. Fili, simboli e numeri non cambiano. Le pagine PLC create dal programma sono già in ordine e vengono saltate. Se un numero ti piaceva dov'era, spostalo a mano in QElectroTech: finché è accanto al suo filo il programma lo lascia lì.</p><p>Con "Fili verticali" e "Fili orizzontali" scegli da che parte del filo stanno i numeri. Un numero cambia parte solo se non finisce su una sigla, su una scritta o su un altro filo.</p></details>
+<details><summary>Quali numeri restano visibili</summary><p>Accanto a ogni freccia di rimando. Sui due lati di un morsetto; se il numero cambia tra ingresso e uscita restano tutti. Nelle file di morsetti ponticellati con lo stesso numero: su ogni morsetto dal lato libero, e una volta sola sul lato in comune. Negli altri casi uno solo, sul filo più lungo. Per rimostrarne uno: in QElectroTech doppio clic sul filo e spunta "Testo visibile". Il programma lo ricorda e non lo nasconde più.</p><p>Se cancelli il filo che mostrava il numero, il programma lo rimette visibile su un altro filo collegato. Un numero che nascondi tu dopo che è stato rimesso resta nascosto.</p></details>
+<details><summary>Dove vengono scritti</summary><p>Accanto al filo, vicino al morsetto o alla freccia, sempre alla stessa distanza. Chi è già al suo posto non si muove. Fili, simboli e numeri non cambiano. Nelle pagine PLC create dal programma, se non le hai ritoccate, i numeri sono già in ordine e non si spostano. Se un numero ti piaceva dov'era, spostalo a mano in QElectroTech: finché è accanto al suo filo il programma lo lascia lì.</p><p>Con "Fili verticali" e "Fili orizzontali" scegli da che parte del filo stanno i numeri. Un numero cambia parte solo se non finisce su una sigla, su una scritta o su un altro filo.</p><p>All'apertura è scelto il lato impostato nel progetto. Se lo cambi e lasci "Pagine" vuoto, cambia anche nel progetto.</p></details>
 <details><summary>Cosa non si può cambiare da qui</summary><p>I numeri di pagina e linea che QET scrive da solo sotto contatti e bobine: hanno una grandezza fissa dentro QET. Le scritte che fanno parte del disegno del simbolo (es. 1/L1 su certi contatti): si cambiano nell'editor dei simboli. Il programma non controlla se i testi ingranditi si toccano tra loro: guarda lo schema in QET.</p></details></div>"""
 
 JS_BLOCCO = r"""
@@ -3264,16 +3263,14 @@ el('x_esp').onclick=async()=>{el('x_ok').hidden=true;xt();let r=await xc('excel_
 el('x_leg').onclick=async()=>{el('x_ok').hidden=true;xd('Leggo...');const r=await xc('excel_leggi',{});if(!r.ok){xt();return xd('Niente da applicare finché non correggi questi punti nella tabella:',r.errore.split('\n'))}
  letto=r.letto;xt(r.righe);el('x_ok').hidden=!r.quanti;xd((r.quanti?`Modifiche: ${r.quanti}.`+(r.quanti>r.righe.length?` Qui sotto le prime ${r.righe.length}.`:''):'Nessuna modifica trovata: hai salvato la tabella?')+` (${r.file}, salvata alle ${r.ora})`,r.avvisi)};
 el('x_ok').onclick=async()=>{el('x_ok').hidden=true;xd('Aggiorno lo schema...');const r=await xc('excel_scrivi',{letto});if(r.ok)rifatto({messaggio:r.messaggio});else xd('Non ho scritto nulla.',r.errore.split('\n'))};
-// repeated wire numbers: search, then hide
-const nd=(t,e)=>{el('n_m').textContent=t||'';el('n_e').innerHTML=(e||[]).map(x=>'<li>'+esc(x)).join('')},nx=()=>({pagine:el('n_p').value,numeri:el('n_n').value,verticali:el('n_lv').value,orizzontali:el('n_lo').value}),nv=()=>{el('n_ok').hidden=el('n_fok').hidden=true;el('n_t').innerHTML='';nd('')};
+// wire numbers: preview, then everything in one go
+const nd=(t,e)=>{el('n_m').textContent=t||'';el('n_e').innerHTML=(e||[]).map(x=>'<li>'+esc(x)).join('')},nx=()=>({pagine:el('n_p').value,numeri:el('n_n').value,verticali:el('n_lv').value,orizzontali:el('n_lo').value}),nv=()=>{el('n_ok').hidden=true;el('n_t').innerHTML='';nd('')};
 el('n_p').oninput=el('n_n').oninput=el('n_lv').onchange=el('n_lo').onchange=nv;
-el('n_v').onclick=async()=>{nv();const r=await xc('numeri_prova',nx());if(!r.ok)return nd('',[r.errore]);el('n_ok').hidden=!r.quanti;
- nd(r.quanti?`Numeri da nascondere: ${r.quanti}.`+(r.gruppi>r.righe.length?` Qui sotto le prime ${r.righe.length}.`:''):'Nessun numero doppio da nascondere.',r.avvisi.concat(r.tenuti?[`Lasciati visibili perché li hai rimostrati tu: ${r.tenuti}.`]:[]));
- if(r.quanti)el('n_t').innerHTML='<tr><th>Pagina<th>Filo<th>Scritte adesso<th>Dopo<th>Restano su</tr>'+r.righe.map(x=>`<tr><td>${esc(x.pagina)}<td>${esc(x.numero)}<td>${x.prima}<td>${x.dopo}<td>${esc(x.dove)}</tr>`).join('')};
-el('n_f').onclick=async()=>{nv();const r=await xc('posto_prova',nx());if(!r.ok)return nd('',[r.errore]);el('n_fok').hidden=!(r.quanti||r.fili||r.nuovi);
- nd(r.quanti?`Numeri da rimettere a posto: ${r.quanti}.`+(r.gruppi>r.righe.length?` Qui sotto le prime ${r.righe.length}.`:''):'Tutti i numeri sono accanto al loro filo.',[...(r.fili?[`Fili a cui cambia il lato del numero: ${r.fili}.`]:[]),...(r.nuovi?['Il lato vale anche per i fili che disegnerai in queste pagine.']:[]),...(r.restano?[`Numeri che restano dall'altra parte, perché non c'è posto: ${r.restano}.`]:[])]);
- if(r.quanti)el('n_t').innerHTML='<tr><th>Pagina<th>Filo<th>Scritte da spostare<th>Vanno vicino a</tr>'+r.righe.map(x=>`<tr><td>${esc(x.pagina)}<td>${esc(x.numero)}<td>${x.quanti}<td>${esc(x.dove)}</tr>`).join('')};
-el('n_fok').onclick=async()=>{el('n_fok').hidden=true;nd('Aggiorno lo schema...');const r=await xc('posto_scrivi',nx());if(r.ok)rifatto({messaggio:r.messaggio});else nd('Non ho scritto nulla.',[r.errore])};
+el('n_v').onclick=async()=>{nv();const r=await xc('numeri_prova',nx());if(!r.ok)return nd('',[r.errore]);const n=r.gruppi;el('n_ok').hidden=!(n||r.fili||r.nuovi);
+ nd(n?`Da nascondere: ${r.nascosti}. Da rimettere visibili: ${r.mostrati}. Da spostare: ${r.spostati}.`+(n>r.righe.length?` Qui sotto le prime ${r.righe.length}.`:''):'I numeri dei fili sono in ordine.',
+  [...r.avvisi,...(r.fili?[`Fili a cui cambia il lato del numero: ${r.fili}.`]:[]),...(r.nuovi?['Il lato vale anche per i fili che disegnerai in queste pagine.']:[]),...(r.restano?[`Numeri che restano dall'altra parte, perché non c'è posto: ${r.restano}.`]:[]),
+  ...(r.tenuti?[`Lasciati visibili perché li hai rimostrati tu: ${r.tenuti}.`]:[]),...(r.tolti?[`Lasciati nascosti perché li hai nascosti tu: ${r.tolti}.`]:[])]);
+ if(n)el('n_t').innerHTML='<tr><th>Pagina<th>Filo<th>Da nascondere<th>Da rimettere<th>Da spostare<th>Restano vicino a</tr>'+r.righe.map(x=>`<tr><td>${esc(x.pagina)}<td>${esc(x.numero)}<td>${x.nascondi||''}<td>${x.mostra||''}<td>${x.sposta||''}<td>${esc(x.vicino)}</tr>`).join('')};
 el('n_ok').onclick=async()=>{el('n_ok').hidden=true;nd('Aggiorno lo schema...');const r=await xc('numeri_scrivi',nx());if(r.ok)rifatto({messaggio:r.messaggio,avvisi:r.avvisi});else nd('Non ho scritto nulla.',[r.errore])};
 el('b_ok').onclick=async()=>{clearTimeout(tc);giro++;const b=el('b_ok');b.disabled=true;dico('Aggiorno lo schema...');const r=await chiedi('blocco_scrivi');if(r.ok)rifatto(r);else{dico('Non ho scritto nulla.',[r.errore]);b.disabled=false}};
 B.insertAdjacentHTML('afterend','<datalist id=b_col>'+D.testi.colori.map(x=>`<option value=${x}>`).join('')+'</datalist>');riga()})();
@@ -3526,7 +3523,7 @@ def rapporto(c, nome, gettone=None, mors=None, copia=("", "", "")):
         o.append("<div class=schede role=tablist>" + "".join("<button role=tab id=%s aria-selected=%s>%s%s</button>" % (k, "true" if k == "tl" else "false", t, x) for k, t, x in (
             ("tl", "Motori e carichi", nu("tl", len(c.catena))), ("tp", "PLC", nu("tp", 0)), ("tb", "Parametri", ""), ("tm", "Morsettiere", nu("tm", 0)), ("td", "Distinta", ""),
             ("tf", "Confronto", ""), ("tc", "Controllo", nu("tc", conta[ERR], " rosso")), ("tg", "Dati", ""))) + "</div>")
-        o.append(HTML_MORS.replace("__QUADRO__", html.escape(REGOLE["posizioni_quadro"]) or "niente") + HTML_PLC + HTML_BLOCCO + HTML_DIST + HTML_CONFRONTO + HTML_DATI + "<div id=vl hidden><p class=spi>Protezioni, comandi, cavi e correnti dei motori e carico sulle fasi, letti dallo schema. Qui si guarda soltanto.</p>" + esito_carichi(c) + html_carichi(c) + "</div><div id=vc>")
+        o.append(HTML_MORS.replace("__QUADRO__", html.escape(REGOLE["posizioni_quadro"]) or "niente") + HTML_PLC + re.sub("<option value=(%s)>" % "|".join(lato_progetto(c)), r"<option value=\1 selected>", HTML_BLOCCO) + HTML_DIST + HTML_CONFRONTO + HTML_DATI + "<div id=vl hidden><p class=spi>Protezioni, comandi, cavi e correnti dei motori e carico sulle fasi, letti dallo schema. Qui si guarda soltanto.</p>" + esito_carichi(c) + html_carichi(c) + "</div><div id=vc>")
         o.append("<p class=spi>Errori e punti da verificare trovati nello schema. Spunta le correzioni giuste, modifica il testo se serve e premi \"Applica\".</p>" + riassunto + "<div class='att azioni' data-ap><button class='p i i-ok' id=ap>Applica</button>")
         if REGOLE["sigle_standard"] or REGOLE["standard_ordine_pagine"]:
             o.append("<label><input type=checkbox%s onchange=\"location.href=location.pathname+(this.checked?'?standard=1':'')+'#controllo'\"> Controlla anche lo standard aziendale (sigle e ordine delle pagine)</label>" % (" checked" if c.con_standard else ""))
@@ -3647,6 +3644,9 @@ def ripristina(f, cosa):
     """annulla: swaps the diagram with its previous version. riparti: back to the original."""
     originale, lavoro = coppia(f)
     bak = precedente(f)
+    fj, nascosti, mostrati = memoria_numeri(f)
+    if mostrati:        # going back hides them again: it is not a choice of the user
+        scrivi_file(fj, json.dumps(dict(nascosti=nascosti)).encode("utf-8"))
     if cosa == "annulla":
         if not bak.exists():
             raise ValueError("non c'è una versione precedente")
@@ -3869,69 +3869,85 @@ def modifica_parametri(c, f, regole, scrivi):
     return dict(r, messaggio="Aggiornato %s: %d modifiche." % (out.name, len(righe)))
 
 
-def numeri_doppi(c, f, x, scrivi):
-    """Repeated wire numbers (Parameters tab): preview, or the superfluous ones hidden in the working copy.
-    <name>_numeri.json remembers which were hidden: those the user shows again in QElectroTech are left visible.
-    """
+LATI = dict(sinistra="AlignLeft", destra="AlignRight", sopra="AlignTop", sotto="AlignBottom")       # side of the wire numbers, as QElectroTech writes it
+
+
+def memoria_numeri(f):
+    """(file, [[keys hidden together on a page]], {keys shown again by the program}) of the wire numbers of a diagram."""
     fj = accanto(f, "_numeri.json")
     try:
-        memoria = [[str(k) for k in v] for v in json.loads(fj.read_text(encoding="utf-8"))["nascosti"]]
-    except (OSError, ValueError, KeyError, TypeError):
-        memoria = []
+        d = json.loads(fj.read_text(encoding="utf-8"))
+        return fj, [[str(k) for k in v] for v in d["nascosti"]], {str(k) for k in d.get("mostrati", [])}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return fj, [], set()
+
+
+def lato_progetto(c):
+    """The side of the wire numbers set in the project (QElectroTech: project properties, new diagrams, conductors): the page starts from it.
+    Without the setting QElectroTech uses right and below.
+    """
+    e = c.root.find("newdiagrams/conductors")
+    e = {} if e is None else e
+    return "sinistra" if e.get("vertical-alignment") == "AlignLeft" else "destra", "sopra" if e.get("horizontal-alignment") == "AlignTop" else "sotto"
+
+
+def numeri_in_ordine(c, f, x, scrivi):
+    """Wire numbers (Parameters tab), all in one go: hides the superfluous ones, shows again the ones that are missing, puts them beside their wire on the side asked for.
+    Preview, or written in the diagram. <name>_numeri.json remembers which were hidden and which shown again: what the user then changes in QElectroTech stays as it is.
+    """
+    fj, memoria, mostrati = memoria_numeri(f)
     pag = blocco.pagine(x.get("pagine") or "", {p.folio for p in c.pagine})
     soli = [n for n in re.split(r"[,;\s]+", blocco.scelti(x.get("numeri")).upper()) if n]
+    scelto = lambda n: blocco._filo_scelto(n, soli)
     tenuti = numeri_fili.rimostrati(c, memoria)
-    v = numeri_fili.doppi(c, num, lambda p: TITOLI_ESCLUSI.search(p.titolo), pag, lambda n: blocco._filo_scelto(n, soli), tenuti)
-    via = [w for _, _, _, z in v for w in z]
-    dove = lambda w: " - ".join(s.sigla or s.pos for s in (c.simboli[e[0]] for e in w[2:4]))
-    r = dict(quanti=len(via), righe=[dict(pagina=p.folio, numero=n, prima=len(a) + len(z), dopo=len(a), dove=", ".join(map(dove, a[:6])) + (", ..." if len(a) > 6 else "")) for p, n, a, z in v[:300]], gruppi=len(v), tenuti=len(tenuti),
+    tolti = {k for k in (numeri_fili.chiave(w[4]) for w in c.fili if w[4].get("displaytext") == "0") if k in mostrati}
+    v = numeri_fili.doppi(c, num, lambda p: TITOLI_ESCLUSI.search(p.titolo), pag, scelto, tenuti, {k for z in memoria for k in z}, tolti)
+    via, mostra = ([w for z in v for w in z[k]] for k in (3, 4))
+    # the places are chosen on the numbers that will be visible. The PLC pages made by the program and not changed by hand are left out: they are already tidy
+    d = Controllo(c.file, c.con_standard, c._scrivi({(w[4], "attr", "displaytext"): t for z, t in ((via, "0"), (mostra, "1")) for w in z})) if via or mostra else c
+    elenchi, riepiloghi, canali, toccate = d.pagine_plc()
+    nostre = (elenchi | riepiloghi | set(canali)) - toccate
+    lati = (LATI.get(x.get("verticali") or ""), LATI.get(x.get("orizzontali") or ""))
+    saltata, fissi = lambda p: p.i in nostre or TITOLI_ESCLUSI.search(p.titolo), []
+    sposta = numeri_fili.fuori_posto(d, num, genera_plc.largo, saltata, pag, scelto, lati, fissi)
+    # the side is also written in the wires, and in the pages for the ones still to be drawn
+    mod, qui = {}, lambda p: not saltata(p) and (pag is None or p.folio in pag)
+    dove = [w[4] for w in d.fili if qui(w[0]) and (not soli or scelto(num(w[1])))]
+    if not soli:
+        dove += [e for p in d.pagine if qui(p) for e in p.xml.findall("defaultconductor")] + ([] if pag is not None else d.root.findall("newdiagrams/conductors"))
+    for nome, val in zip(("vertical-alignment", "horizontal-alignment"), lati):
+        mod.update({(e, "attr", nome): val for e in dove if val and e.get(nome) != val})
+    fili, nuovi = len({e for e, *_ in mod if e.tag == "conductor"}), any(e.tag != "conductor" for e, *_ in mod)
+    per = {}
+    riga = lambda p, n: per.setdefault((p.i, n), dict(pagina=p.folio, numero=n, nascondi=0, mostra=0, sposta=0, vicino=[]))
+    for p, n, a, z, m in v:
+        k = riga(p, n)
+        k["nascondi"], k["mostra"] = k["nascondi"] + len(z), k["mostra"] + len(m)
+        k["vicino"] += [" - ".join(s.sigla or s.pos for s in (c.simboli[e[0]] for e in w[2:4])) for w in a]
+    for w, *_, s in sposta:
+        k = riga(w[0], num(w[1]))
+        k["sposta"] += 1
+        if not k["nascondi"] and not k["mostra"]:
+            k["vicino"].append(s.sigla or s.pos)
+    righe = [dict(k, vicino=", ".join(k["vicino"][:6]) + (", ..." if len(k["vicino"]) > 6 else "")) for _, k in sorted(per.items())]
+    r = dict(nascosti=len(via), mostrati=len(mostra), spostati=len(sposta), fili=fili, nuovi=nuovi, restano=len(fissi), tenuti=len(tenuti), tolti=len(tolti), gruppi=len(righe), righe=righe[:300],
              avvisi=["In questo schema è attiva l'opzione di QElectroTech \"un solo testo per potenziale\": spegnila, altrimenti decide QElectroTech quali numeri mostrare."]
              if any(e.get("onetextperfolio") == "1" for t in ("defaultconductor", "newdiagrams/conductors") for e in c.root.findall(t) + c.root.findall("diagram/" + t)) else [])
     if not scrivi:
         return r
-    if not via:
-        raise ValueError("non ci sono numeri doppi da nascondere con queste scelte")
-    out = scrivi_copia(c, f, c._scrivi({(w[4], "attr", "displaytext"): "0" for w in via}))
-    per = collections.defaultdict(list)
-    for w in via:
-        per[w[0].i].append(numeri_fili.chiave(w[4]))
-    scrivi_file(fj, json.dumps(dict(nascosti=memoria + list(per.values()))).encode("utf-8"))
-    return dict(r, messaggio="Aggiornato %s: %d numeri doppi nascosti." % (out.name, len(via)))
-
-
-LATI = dict(sinistra="AlignLeft", destra="AlignRight", sopra="AlignTop", sotto="AlignBottom")       # side of the wire numbers, as QElectroTech writes it
-
-
-def numeri_posto(c, f, x, scrivi):
-    """Wire numbers far from their own wire or on top of one another (Parameters tab): preview, or put back in their place.
-    The PLC pages made by the program are left out: they are already tidy.
-    """
-    pag = blocco.pagine(x.get("pagine") or "", {p.folio for p in c.pagine})
-    soli = [n for n in re.split(r"[,;\s]+", blocco.scelti(x.get("numeri")).upper()) if n]
-    nostre = set().union(*map(set, c.pagine_plc()[:3]))
-    lati = (LATI.get(x.get("verticali") or ""), LATI.get(x.get("orizzontali") or ""))
-    saltata, scelto, fissi = lambda p: p.i in nostre or TITOLI_ESCLUSI.search(p.titolo), lambda n: blocco._filo_scelto(n, soli), []
-    v = numeri_fili.fuori_posto(c, num, genera_plc.largo, saltata, pag, scelto, lati, fissi)
-    # the side is also written in the wires, and in the pages for the ones still to be drawn
-    lato, qui = {}, lambda p: not saltata(p) and (pag is None or p.folio in pag)
-    dove = [f[4] for f in c.fili if qui(f[0]) and (not soli or scelto(num(f[1])))]
-    if not soli:
-        dove += [e for p in c.pagine if qui(p) for e in p.xml.findall("defaultconductor")] + ([] if pag is not None else c.root.findall("newdiagrams/conductors"))
-    for nome, val in zip(("vertical-alignment", "horizontal-alignment"), lati):
-        lato.update({(e, "attr", nome): val for e in dove if val and e.get(nome) != val})
-    per = collections.OrderedDict()
-    for w, *_, s in v:
-        per.setdefault((w[0].folio, num(w[1])), []).append(s.sigla or s.pos)
-    r = dict(quanti=len(v), fili=len({e for e, *_ in lato if e.tag == "conductor"}), nuovi=any(e.tag != "conductor" for e, *_ in lato), restano=len(fissi), gruppi=len(per), righe=[dict(pagina=p, numero=n, quanti=len(d), dove=", ".join(d[:6]) + (", ..." if len(d) > 6 else "")) for (p, n), d in list(per.items())[:300]])
-    if not scrivi:
-        return r
-    if not v and not lato:
-        raise ValueError("non ci sono numeri fuori posto con queste scelte")
-    mod = lato
-    for w, a, b, g, _ in [z for z in v if z[1] is not None] + [z for z in fissi if lato and z[0][4].get("userx") is None]:       # without a position they would follow the new side
+    if not (via or mostra or sposta or mod):
+        raise ValueError("i numeri dei fili sono già in ordine con queste scelte")
+    for w, a, b, g, _ in [z for z in sposta if z[1] is not None] + [z for z in fissi if mod and z[0][4].get("userx") is None]:       # without a position they would follow the new side
         mod.update({(w[4], "attr", "userx"): "%g" % a, (w[4], "attr", "usery"): "%g" % b, (w[4], "attr", "rotation"): "%g" % g})
-    out = scrivi_copia(c, f, c._scrivi(mod))
-    return dict(r, messaggio="Aggiornato %s: %d numeri rimessi a posto." % (out.name, len(v)))
+    out = scrivi_copia(c, f, d._scrivi(mod))
+    if via or mostra:
+        pagine = collections.defaultdict(list)
+        for w in via:
+            pagine[w[0].i].append(numeri_fili.chiave(w[4]))
+        adesso = {numeri_fili.chiave(w[4]) for w in mostra}
+        memoria = [k for k in ([k for k in z if k not in adesso] for z in memoria) if k] + list(pagine.values())
+        scrivi_file(fj, json.dumps(dict(nascosti=memoria, mostrati=sorted((mostrati | adesso) - {numeri_fili.chiave(w[4]) for w in via}))).encode("utf-8"))
+    return dict(r, messaggio="Aggiornato %s: %d numeri nascosti, %d rimessi visibili, %d spostati." % (out.name, len(via), len(mostra), len(sposta)))
 
 
 def file_excel(f):
@@ -4334,7 +4350,7 @@ def servi(c, f, mostra=webbrowser.open):
             corpo = self.rfile.read(int(self.headers.get("Content-Length") or 0))
             try:
                 # these actions depend on the diagram shown: refuse them if the file changed in the meantime
-                if cosa in ("applica", "blocco_prova", "blocco_scrivi", "numeri_prova", "numeri_scrivi", "posto_prova", "posto_scrivi", "plc_inserisci", "excel_esporta", "excel_leggi", "excel_scrivi") and self.headers.get("X-Versione") != versione(stato["c"]):
+                if cosa in ("applica", "blocco_prova", "blocco_scrivi", "numeri_prova", "numeri_scrivi", "plc_inserisci", "excel_esporta", "excel_leggi", "excel_scrivi") and self.headers.get("X-Versione") != versione(stato["c"]):
                     raise ValueError("questa pagina non è aggiornata: ricaricala e riprova")
                 if cosa == "vivo":
                     r = {}
@@ -4405,9 +4421,7 @@ def servi(c, f, mostra=webbrowser.open):
                 elif cosa in ("blocco_prova", "blocco_scrivi"):
                     r = dict(modifica_parametri(stato["c"], f, json.loads(corpo)["r"], cosa == "blocco_scrivi"), ok=True)
                 elif cosa in ("numeri_prova", "numeri_scrivi"):
-                    r = dict(numeri_doppi(stato["c"], f, json.loads(corpo), cosa == "numeri_scrivi"), ok=True)
-                elif cosa in ("posto_prova", "posto_scrivi"):
-                    r = dict(numeri_posto(stato["c"], f, json.loads(corpo), cosa == "posto_scrivi"), ok=True)
+                    r = dict(numeri_in_ordine(stato["c"], f, json.loads(corpo), cosa == "numeri_scrivi"), ok=True)
                 elif cosa in ("excel_esporta", "excel_leggi", "excel_scrivi"):
                     r = dict(excel(cosa, json.loads(corpo), stato["c"], f), ok=True)
                 elif cosa == "disegno":
@@ -4545,7 +4559,7 @@ def installa():
     print(T("Fatto: cerca \"QET Toolkit\" tra le applicazioni. Se sposti la cartella, ripeti questo comando."))
 
 
-VERSIONE = "2.4.0"      # also the name of the release on GitHub
+VERSIONE = "2.5.0"      # also the name of the release on GitHub
 AIUTO_IT = """Controllo e correzione di uno schema QElectroTech (.qet). Linux e Windows.
 
 Uso:   python3 controlla_qet.py schema.qet

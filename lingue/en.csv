@@ -1373,20 +1373,11 @@ canale;canale
 continuo;continuo
 parola;parola
 riga {1}: primo indirizzo non valido: {2};row {1}: first address not valid: {2}
-Cerca i numeri doppi;Find repeated numbers
-Nascondi i doppi;Hide the repeated ones
 Quali numeri restano visibili;Which numbers stay visible
 "Accanto a ogni freccia di rimando. Sui due lati di un morsetto; se il numero cambia tra ingresso e uscita restano tutti. Nelle file di morsetti ponticellati con lo stesso numero: su ogni morsetto dal lato libero, e una volta sola sul lato in comune. Negli altri casi uno solo, sul filo più lungo. Per rimostrarne uno: in QElectroTech doppio clic sul filo e spunta ""Testo visibile"". Il programma lo ricorda e non lo nasconde più.";"Next to every page arrow. On both sides of a terminal; if the number changes between input and output they all stay. In rows of bridged terminals with the same number: on the free side of every terminal, and only once on the common side. In the other cases just one, on the longest wire. To show one again: in QElectroTech double-click the wire and tick ""Visible text"". The program remembers it and does not hide it any more."
-non ci sono numeri doppi da nascondere con queste scelte;there are no repeated numbers to hide with these choices
-Numeri da nascondere: {1}.;Numbers to hide: {1}.
-Numeri da nascondere: {1}. Qui sotto le prime {2}.;Numbers to hide: {1}. The first {2} are below.
-Nessun numero doppio da nascondere.;No repeated numbers to hide.
 Lasciati visibili perché li hai rimostrati tu: {1}.;Left visible because you showed them again: {1}.
-Aggiornato {1}: {2} numeri doppi nascosti.;Updated {1}: {2} repeated numbers hidden.
 "In questo schema è attiva l'opzione di QElectroTech ""un solo testo per potenziale"": spegnila, altrimenti decide QElectroTech quali numeri mostrare.";"The QElectroTech option ""one text per potential"" is on in this diagram: turn it off, otherwise QElectroTech decides which numbers to show."
-Scritte adesso;Texts now
 Dopo;After
-Restano su;Stay on
 Rinomina lo schema e tutti i file collegati;Renames the diagram and all its related files
 Nuovo nome del lavoro. Prima chiudi lo schema in QElectroTech e le tabelle in Excel.;New name of the job. First close the diagram in QElectroTech and the tables in Excel.
 Ci sono modifiche non salvate in questa pagina: rinominando si perdono. Continuo?;There are unsaved changes on this page: renaming loses them. Continue?
@@ -1425,27 +1416,28 @@ File in ordine: lo schema è {1}, gli altri sono in TOOLKIT_DATA. File spostati:
 Ci sono modifiche non salvate in questa pagina: continuando si perdono. Continuo?;There are unsaved changes in this page: they will be lost if you go on. Continue?
 Schema;Diagram
 ALIM;PSU
-Numeri dei fili: doppi e fuori posto;Wire numbers: repeated and out of place
-Doppi: dove molti fili della stessa pagina hanno lo stesso numero, lo lascia visibile solo dove serve, vicino alle frecce di rimando e ai morsetti. Il numero resta sul filo, è nascosta solo la scritta.;Repeated: where many wires of the same page have the same number, it stays visible only where it is needed, near page reference arrows and terminals. The number stays on the wire, only its text is hidden.
-Fuori posto: i numeri lontani dal loro filo, o scritti uno sopra l'altro, tornano accanto al loro filo. Prima nascondi i doppi, poi rimetti a posto gli altri.;Out of place: the numbers far from their wire, or written on top of one another, go back next to their wire. First hide the repeated ones, then put the others in place.
-Cerca i numeri fuori posto;Find the numbers out of place
-Rimetti a posto;Put them in place
-Dove vengono scritti i numeri fuori posto;Where the numbers out of place are written
-Accanto al filo, vicino al morsetto o alla freccia, sempre alla stessa distanza. Chi è già al suo posto non si muove. Fili, simboli e numeri non cambiano. Le pagine PLC create dal programma sono già in ordine e vengono saltate. Se un numero ti piaceva dov'era, spostalo a mano in QElectroTech: finché è accanto al suo filo il programma lo lascia lì.;Beside the wire, near the terminal or the arrow, always at the same distance. A number already in its place does not move. Wires, symbols and numbers do not change. The PLC pages made by the program are already tidy and are skipped. If you preferred a number where it was, move it by hand in QElectroTech: as long as it is beside its wire the program leaves it there.
-Numeri da rimettere a posto: {1}.;Numbers to put in place: {1}.
-Tutti i numeri sono accanto al loro filo.;All the numbers are beside their wire.
-Scritte da spostare;Texts to move
-Vanno vicino a;They go near
-non ci sono numeri fuori posto con queste scelte;there are no numbers out of place with these choices
-Aggiornato {1}: {2} numeri rimessi a posto.;Updated {1}: {2} numbers put in place.
+Accanto al filo, vicino al morsetto o alla freccia, sempre alla stessa distanza. Chi è già al suo posto non si muove. Fili, simboli e numeri non cambiano. Nelle pagine PLC create dal programma, se non le hai ritoccate, i numeri sono già in ordine e non si spostano. Se un numero ti piaceva dov'era, spostalo a mano in QElectroTech: finché è accanto al suo filo il programma lo lascia lì.;Beside the wire, near the terminal or the arrow, always at the same distance. A number already in its place does not move. Wires, symbols and numbers do not change. On the PLC pages made by the program, if you have not edited them, the numbers are already tidy and do not move. If you preferred a number where it was, move it by hand in QElectroTech: as long as it is beside its wire the program leaves it there.
 Fili a cui cambia il lato del numero: {1}.;Wires whose number changes side: {1}.
 Il lato vale anche per i fili che disegnerai in queste pagine.;The side also applies to the wires you will draw on these pages.
 Numeri che restano dall'altra parte, perché non c'è posto: {1}.;Numbers that stay on the other side, because there is no room: {1}.
 "Con ""Fili verticali"" e ""Fili orizzontali"" scegli da che parte del filo stanno i numeri. Un numero cambia parte solo se non finisce su una sigla, su una scritta o su un altro filo.";"With ""Vertical wires"" and ""Horizontal wires"" you choose the side of the wire the numbers are on. A number changes side only if it does not end up on a label, a text or another wire."
 Fili verticali;Vertical wires
 Fili orizzontali;Horizontal wires
-lato di adesso;side as it is
+"All'apertura è scelto il lato impostato nel progetto. Se lo cambi e lasci ""Pagine"" vuoto, cambia anche nel progetto.";"When the page opens, the side set in the project is selected. If you change it and leave ""Pages"" empty, it changes in the project too."
 a sinistra;on the left
 a destra;on the right
 sopra;above
 sotto;below
+Un comando solo: nasconde i numeri doppi, rimette visibili quelli che mancano e li scrive accanto al loro filo, vicino a frecce di rimando e morsetti. Prima vedi l'elenco, poi applichi. Fili, simboli e numeri non cambiano.;One command: it hides the repeated numbers, shows again the ones that are missing and writes them beside their wire, near page reference arrows and terminals. First you see the list, then you apply it. Wires, symbols and numbers do not change.
+Controlla i numeri;Check the numbers
+Dove vengono scritti;Where they are written
+Da nascondere: {1}. Da rimettere visibili: {2}. Da spostare: {3}.;To hide: {1}. To show again: {2}. To move: {3}.
+I numeri dei fili sono in ordine.;The wire numbers are tidy.
+Lasciati nascosti perché li hai nascosti tu: {1}.;Left hidden because you hid them: {1}.
+Da nascondere;To hide
+Da rimettere;To show again
+Da spostare;To move
+Restano vicino a;They stay near
+i numeri dei fili sono già in ordine con queste scelte;the wire numbers are already tidy with these choices
+Aggiornato {1}: {2} numeri nascosti, {3} rimessi visibili, {4} spostati.;Updated {1}: {2} numbers hidden, {3} shown again, {4} moved.
+Se cancelli il filo che mostrava il numero, il programma lo rimette visibile su un altro filo collegato. Un numero che nascondi tu dopo che è stato rimesso resta nascosto.;If you delete the wire that showed the number, the program shows it again on another connected wire. A number that you hide after it has been shown again stays hidden.

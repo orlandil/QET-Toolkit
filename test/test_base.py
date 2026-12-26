@@ -1041,12 +1041,12 @@ class Prove(unittest.TestCase):
                 if w[4].get("displaytext") != "0":
                     v[w[0].i].append((q.num(w[1]), "/".join(sorted(c.simboli[e[0]].tipo[:5] for e in w[2:4])), min(c.simboli[e[0]].x for e in w[2:4])))
             return {k: sorted(x) for k, x in v.items()}
-        fai = lambda scrivi, **x: q.numeri_doppi(q.Controllo(q.attivo(f)), f, x, scrivi)
+        fai = lambda scrivi, **x: q.numeri_in_ordine(q.Controllo(q.attivo(f)), f, x, scrivi)
         self.assertEqual([len(x) for x in visti(f).values()], [8, 8, 5])
         r = fai(False)
-        self.assertEqual([(x["pagina"], x["numero"], x["prima"], x["dopo"]) for x in r["righe"]], [("1", "+1", 8, 5), ("3", "0V", 4, 1)])
-        self.assertEqual(fai(False, pagine="3")["quanti"], 3)
-        self.assertEqual(fai(False, numeri="+*", pagine="1")["quanti"], 3)
+        self.assertEqual([(x["pagina"], x["numero"], x["nascondi"], x["mostra"]) for x in r["righe"] if x["nascondi"]], [("1", "+1", 3, 0), ("3", "0V", 3, 0)])
+        self.assertEqual(fai(False, pagine="3")["nascosti"], 3)
+        self.assertEqual(fai(False, numeri="+*", pagine="1")["nascosti"], 3)
         fai(True)
         a = q.attivo(f)
         v = visti(a)
@@ -1062,16 +1062,16 @@ class Prove(unittest.TestCase):
                     self.assertTrue([w for w in c.fili_di[(s.uuid, k)] if w[4].get("displaytext") != "0"], (s.pos, k))
         self.assertEqual(v[2], [("0V", "simpl/simpl", 100.0), ("0V", "simpl/simpl", 150.0)])
         self.assertEqual(sorted(w[1] for w in c.fili), sorted(w[1] for w in q.Controllo(f).fili))
-        self.assertEqual(fai(False)["quanti"], 0)
+        self.assertEqual(fai(False)["nascosti"], 0)
         # one shown again in QElectroTech stays visible; after "Undo" they can all be hidden again
         t = ET.parse(a)
         w = next(w for w in t.getroot().findall("diagram")[2].iter("conductor") if w.get("displaytext") == "0")
         w.set("displaytext", "1")
         t.write(a, encoding="utf-8")
         r = fai(False)
-        self.assertEqual((r["quanti"], r["tenuti"]), (0, 1))
+        self.assertEqual((r["nascosti"], r["tenuti"]), (0, 1))
         q.ripristina(f, "riparti")
-        self.assertEqual((fai(False)["quanti"], fai(False)["tenuti"]), (6, 0))
+        self.assertEqual((fai(False)["nascosti"], fai(False)["tenuti"]), (6, 0))
         with self.assertRaisesRegex(ValueError, "la pagina 9"):
             fai(False, pagine="9")
 
@@ -1579,9 +1579,11 @@ class Prove(unittest.TestCase):
         P.freccia(g.ARRIVA)
         P.defi("scatola", "Scatola", "simple", [], (-10, -10, 20, 20), [(0, 0, "e", "1")], "", [])
         P.defi("mors", "Morsetto", "terminal", [], (-10, -10, 20, 20), [(0, -10, "n", "1"), (0, 10, "s", "2")], "", [])
+        P.defi("sopra", "Sopra", "simple", [], (-10, -10, 20, 20), [(0, 0, "s", "1")], "", [])
+        P.defi("sotto", "Sotto", "simple", [], (-10, -10, 20, 20), [(0, 0, "n", "1")], "", [])
         p = P.pagina("USCITE")
         for x in (200, 400):
-            a, m, b = P.metti(p, "scatola", x, 180), P.metti(p, "mors", x, 300), P.metti(p, "scatola", x, 420)
+            a, m, b = P.metti(p, "sopra", x, 180), P.metti(p, "mors", x, 300), P.metti(p, "sotto", x, 420)
             P.filo(p, a, 0, m, 0, "Q%d" % x)
             P.filo(p, m, 1, b, 0, "Q%d" % x)
         P.filo(p, P.metti(p, "scatola", 600, 100), 0, P.metti(p, "scatola", 700, 100), 0, "SOLO")
@@ -1593,11 +1595,11 @@ class Prove(unittest.TestCase):
             t = t.replace('num="%s"' % n, 'num="%s" %s' % (n, xy))
         f.write_text(t, encoding="utf-8")
         c = q.Controllo(f)
-        r = q.numeri_posto(c, f, {}, False)
-        self.assertEqual([(x["numero"], x["quanti"]) for x in r["righe"]], [("-", 1), ("Q200", 1)] if r["righe"][0]["numero"] == "-" else [("Q200", 1), ("-", 1)])
-        self.assertEqual(q.numeri_posto(c, f, {"numeri": "Q*"}, False)["quanti"], 1)
+        r = q.numeri_in_ordine(c, f, {}, False)
+        self.assertEqual([(x["numero"], x["sposta"]) for x in r["righe"]], [("-", 1), ("Q200", 1)] if r["righe"][0]["numero"] == "-" else [("Q200", 1), ("-", 1)])
+        self.assertEqual(q.numeri_in_ordine(c, f, {"numeri": "Q*"}, False)["spostati"], 1)
         prima = [dict(e.attrib) for e in c.root.iter("conductor")]
-        q.numeri_posto(c, f, {}, True)
+        q.numeri_in_ordine(c, f, {}, True)
         d = q.Controllo(f)
         dopo = [dict(e.attrib) for e in d.root.iter("conductor")]
         diversi = [(b["num"], float(b["userx"]), float(b["usery"]), b["rotation"]) for a, b in zip(prima, dopo) if a != b]
@@ -1611,9 +1613,65 @@ class Prove(unittest.TestCase):
         self.assertTrue(50 <= x < 90 and 470 < y < 510, (x, y))
         for a, b in zip(prima, dopo):
             self.assertEqual({k: v for k, v in a.items() if k not in ("userx", "usery", "rotation")}, {k: v for k, v in b.items() if k not in ("userx", "usery", "rotation")})
-        self.assertEqual(q.numeri_posto(d, f, {}, False)["quanti"], 0)
+        self.assertEqual(q.numeri_in_ordine(d, f, {}, False)["spostati"], 0)
         with self.assertRaises(ValueError):
-            q.numeri_posto(d, f, {}, True)
+            q.numeri_in_ordine(d, f, {}, True)
+
+    def test_numero_rimesso_visibile(self):
+        """If the wire that showed the number is deleted, another one shows it; a number the user hides again stays hidden."""
+        P = g.Prog(False)
+        P.defi("scatola", "Scatola", "simple", [], (-10, -10, 20, 20), [(0, 0, "e", "1")], "", [])
+        p = P.pagina("COMPONENTI")
+        s = [P.metti(p, "scatola", x, 100) for x in (100, 200, 450, 550)]
+        for a, b in zip(s, s[1:]):
+            P.filo(p, a, 0, b, 0, "0V")
+        f = Path(self.tmp.name) / "rimesso.qet"
+        f.write_text(P.xml(), encoding="utf-8")
+
+        def fai(scrivi):
+            r = q.numeri_in_ordine(q.Controllo(f), f, {}, scrivi)
+            return r["nascosti"], r["mostrati"], r["tolti"]
+
+        def cambia(cosa):
+            t = ET.parse(f)
+            for d in t.getroot().iter("conductors"):
+                for w in list(d):
+                    if d.tag == "conductors" and w.get("displaytext") == "1":
+                        d.remove(w) if cosa == "cancella" else w.set("displaytext", "0")
+            t.write(f, encoding="utf-8")
+        self.assertEqual(fai(True), (2, 0, 0))
+        cambia("cancella")
+        self.assertEqual(fai(True), (0, 2, 0))          # the two wires left are no longer joined: one number each
+        self.assertEqual(fai(False), (0, 0, 0))
+        q.ripristina(f, "annulla")
+        self.assertEqual(fai(False), (0, 2, 0))         # hidden by "Undo", not by the user
+        fai(True)
+        cambia("nascondi")
+        self.assertEqual(fai(False), (0, 0, 2))
+
+    def test_numeri_attraversati(self):
+        """A number crossed by another wire moves along its own; if several automatic wires share a line, the numbers go near their ends."""
+        P = g.Prog(False)
+        P.defi("giu", "Giu", "simple", [], (-10, -10, 20, 20), [(0, 0, "s", "1")], "", [])
+        P.defi("su", "Su", "simple", [], (-10, -10, 20, 20), [(0, 0, "n", "1")], "", [])
+        P.defi("est", "Est", "simple", [], (-10, -10, 20, 20), [(0, 0, "e", "1")], "", [])
+        P.defi("ovest", "Ovest", "simple", [], (-10, -10, 20, 20), [(0, 0, "w", "1")], "", [])
+        p = P.pagina("USCITE")
+        P.filo(p, P.metti(p, "giu", 200, 100), 0, P.metti(p, "su", 200, 400), 0, "A1")
+        P.filo(p, P.metti(p, "est", 100, 250), 0, P.metti(p, "ovest", 300, 250), 0, "_")
+        for k in range(3):          # three wires that turn on the same row
+            P.filo(p, P.metti(p, "giu", 500 + 100 * k, 100), 0, P.metti(p, "su", 960 - 60 * k, 400), 0, "C%d" % k)
+        f = Path(self.tmp.name) / "attraversati.qet"
+        f.write_text(P.xml(), encoding="utf-8")
+        q.numeri_in_ordine(q.Controllo(f), f, {}, True)
+        c = q.Controllo(f)
+        v = {k[1]: k[4] for k in c.fili}
+        y = float(v["A1"].get("usery"))
+        self.assertTrue(y <= 252 or y - 20 >= 248, y)
+        for k in range(3):
+            y = float(v["C%d" % k].get("usery"))
+            self.assertTrue(y < 200 or y > 300, y)
+        self.assertEqual(q.numeri_in_ordine(c, f, {}, False)["spostati"], 0)
 
     def test_lato_dei_numeri(self):
         """The numbers go to the side asked for, if there is room; the side is also written for the wires still to be drawn."""
@@ -1630,23 +1688,33 @@ class Prove(unittest.TestCase):
         f = Path(self.tmp.name) / "lato.qet"
         t = re.sub(r'(vertical-alignment)="\w+"', r'\1="AlignRight"', P.xml())
         t = re.sub(r'(horizontal-alignment)="\w+"', r'\1="AlignBottom"', t)
+        t = t.replace("</newdiagrams>", '<conductors vertical-alignment="AlignRight" horizontal-alignment="AlignBottom"/></newdiagrams>')      # as in every project saved by QElectroTech
         f.write_text(t.replace('num="A1"', 'num="A1" userx="200" usery="210" rotation="270"').replace('num="D1"', 'num="D1" userx="590" usery="500" rotation="0"'), encoding="utf-8")
         x = {"verticali": "sinistra", "orizzontali": "sopra"}
-        self.assertEqual(q.numeri_posto(q.Controllo(f), f, {}, False)["quanti"], 0)
-        r = q.numeri_posto(q.Controllo(f), f, x, False)
-        self.assertEqual((r["quanti"], r["fili"], r["restano"], r["nuovi"]), (4, 5, 1, True))
-        self.assertFalse(q.numeri_posto(q.Controllo(f), f, dict(x, numeri="A*"), False)["nuovi"])
-        q.numeri_posto(q.Controllo(f), f, x, True)
+        self.assertEqual(q.lato_progetto(q.Controllo(f)), ("destra", "sotto"))
+        self.assertEqual(q.numeri_in_ordine(q.Controllo(f), f, {"numeri": "A*"}, False)["spostati"], 0)
+        r = q.numeri_in_ordine(q.Controllo(f), f, x, False)
+        self.assertEqual((r["spostati"], r["fili"], r["restano"], r["nuovi"]), (4, 5, 1, True))
+        self.assertFalse(q.numeri_in_ordine(q.Controllo(f), f, dict(x, numeri="A*"), False)["nuovi"])
+        q.numeri_in_ordine(q.Controllo(f), f, x, True)
+        c = q.Controllo(f)
+        self.assertEqual(q.lato_progetto(c), ("sinistra", "sopra"))                     # the page starts from the side set in the project
+        c.esegui()
+        pagina = q.rapporto(c, "x", "g")
+        self.assertEqual(re.findall(r"<option value=(\w+) selected>", pagina[pagina.index("id=n_lv"):pagina.index("id=n_v>")]), ["sinistra", "sopra"])
+        c.root.remove(c.root.find("newdiagrams"))
+        self.assertEqual(q.lato_progetto(c), ("destra", "sotto"))
         c = q.Controllo(f)
         v = {k[1]: k[4] for k in c.fili}
         self.assertTrue(float(v["A1"].get("userx")) < 200 and v["A1"].get("usery") == "210")
         self.assertTrue(float(v["D1"].get("usery")) < 500 and v["D1"].get("userx") == "590")
-        self.assertEqual([v[k].get("userx") for k in ("B1", "C1")], [None, None])       # placed by QElectroTech, on the new side
+        self.assertTrue(float(v["B1"].get("userx")) < 400)                              # it was crossed by the wire of B2
+        self.assertIsNone(v["C1"].get("userx"))                                         # placed by QElectroTech, on the new side
         self.assertEqual(float(v["B2"].get("userx")), 416)                              # no room: it stays where it was
         for e in [*c.root.iter("conductor"), *c.root.iter("defaultconductor")]:
             self.assertEqual((e.get("vertical-alignment"), e.get("horizontal-alignment")), ("AlignLeft", "AlignTop"))
-        r = q.numeri_posto(c, f, x, False)
-        self.assertEqual((r["quanti"], r["fili"], r["nuovi"]), (0, 0, False))
+        r = q.numeri_in_ordine(c, f, x, False)
+        self.assertEqual((r["spostati"], r["fili"], r["nuovi"]), (0, 0, False))
 
     def test_numeri_vicino_alle_frecce(self):
         """An arrow gets its number before a terminal whose other side shows the same one, not before a terminal where the number changes."""
@@ -1663,17 +1731,17 @@ class Prove(unittest.TestCase):
                 P.filo(p, a, 0, m, 1, "-")
             f = Path(self.tmp.name) / ("frecce%d.qet" % freccia)
             f.write_text(P.xml(), encoding="utf-8")
-            q.numeri_posto(q.Controllo(f), f, {}, True)
+            q.numeri_in_ordine(q.Controllo(f), f, {}, True)
             d = q.Controllo(f)
             vicini = [x for x in d.fili if x[1] == "-" and x[4].get("userx") and float(x[4].get("userx")) < 130 and 460 < float(x[4].get("usery")) < 520]
             self.assertEqual(len(vicini), int(freccia), sopra)
-            self.assertEqual(q.numeri_posto(d, f, {}, False)["quanti"], 0)
+            self.assertEqual(q.numeri_in_ordine(d, f, {}, False)["spostati"], 0)
 
     def test_numero_su_freccia_corta(self):
         """A number standing on the short wire of an arrow lies down along it."""
         P = g.Prog(False)
         P.freccia(g.ARRIVA)
-        P.defi("scatola", "Scatola", "simple", [], (-10, -10, 20, 20), [(0, 0, "n", "1")], "", [])
+        P.defi("scatola", "Scatola", "terminal", [], (-10, -10, 20, 20), [(0, 0, "n", "1")], "", [])
         P.defi("sotto", "Sotto", "simple", [], (-10, -10, 20, 20), [(0, 0, "s", "1")], "", [])
         p = P.pagina("USCITE")
         a, s = P.metti(p, g.ARRIVA, 260, 300), P.metti(p, "sotto", 300, 100)
@@ -1681,11 +1749,11 @@ class Prove(unittest.TestCase):
         P.filo(p, s, 0, P.metti(p, "scatola", 300, 420), 0, "24170")
         f = Path(self.tmp.name) / "corta.qet"
         f.write_text(P.xml().replace('num="24170"', 'num="24170" userx="281" usery="296" rotation="270"', 1), encoding="utf-8")
-        q.numeri_posto(q.Controllo(f), f, {}, True)
+        q.numeri_in_ordine(q.Controllo(f), f, {}, True)
         d = q.Controllo(f)
         self.assertEqual(d.fili[0][4].get("rotation"), "0")
         self.assertTrue(275 < float(d.fili[0][4].get("usery")) <= 300)          # above or below the wire, as set in QElectroTech
-        self.assertEqual(q.numeri_posto(d, f, {}, False)["quanti"], 0)
+        self.assertEqual(q.numeri_in_ordine(d, f, {}, False)["spostati"], 0)
 
     def test_filtro_tutti(self):
         """"TUTTE" or "tutti" written in a filter is the same as leaving it empty; "all" only with the page in English."""
@@ -1694,15 +1762,15 @@ class Prove(unittest.TestCase):
         c, prima = q.Controllo(f), lingua._attuale
         self.addCleanup(setattr, lingua, "_attuale", prima)
         lingua._attuale = "it"
-        vuoto = q.numeri_doppi(c, f, {}, False)
-        self.assertTrue(vuoto["quanti"])
-        self.assertEqual(q.numeri_doppi(c, f, {"pagine": "TUTTE", "numeri": " Tutti "}, False), vuoto)
+        vuoto = q.numeri_in_ordine(c, f, {}, False)
+        self.assertTrue(vuoto["nascosti"])
+        self.assertEqual(q.numeri_in_ordine(c, f, {"pagine": "TUTTE", "numeri": " Tutti "}, False), vuoto)
         conta = lambda **x: q.modifica_parametri(c, f, [dict(tipo="componenti", par="location", val="QX", **x)], False)["quanti"]
         self.assertEqual(conta(pagine="tutte", sigle="TUTTE", simbolo="tutti"), conta())
         with self.assertRaisesRegex(ValueError, "la pagina all non c'è"):
-            q.numeri_doppi(c, f, {"pagine": "all"}, False)
+            q.numeri_in_ordine(c, f, {"pagine": "all"}, False)
         lingua._attuale = "en"
-        self.assertEqual(q.numeri_doppi(c, f, {"pagine": "ALL", "numeri": "all"}, False)["quanti"], vuoto["quanti"])
+        self.assertEqual(q.numeri_in_ordine(c, f, {"pagine": "ALL", "numeri": "all"}, False)["nascosti"], vuoto["nascosti"])
 
     def test_tipo_breve_plc(self):
         """Kind of module shown between its label and its part number."""

@@ -43,8 +43,7 @@ Si usa nel browser, ma tutto resta sul tuo computer: non serve la connessione e 
 | Assegnare i codici ai componenti per la distinta | **Distinta** |
 | Tenere un archivio dei materiali, con i preferiti | **Apri il catalogo** |
 | Vedere se ogni motore ha protezione, comando e cavo, e quanto assorbe il quadro | **Motori e carichi** |
-| Togliere i numeri di filo ripetuti nella stessa pagina | **Parametri**, Numeri dei fili: doppi e fuori posto |
-| Rimettere i numeri accanto al loro filo | **Parametri**, Numeri dei fili: doppi e fuori posto |
+| Mettere in ordine i numeri dei fili: doppi, mancanti, fuori posto | **Parametri**, Numeri dei fili |
 | Collegare le frecce di rimando tra le pagine | **Controllo**, Rimandi di pagina |
 | Trovare sigle doppie, fili senza numero, rimandi aperti, errori di ortografia | **Controllo** |
 | Sapere cosa è cambiato rispetto alla revisione precedente | **Confronto** |
@@ -301,24 +300,28 @@ Scegli **Cosa**, **Parametro** e **Nuovo valore**. Sotto compare l'elenco di cos
 
 Esempi: sezione 1,5 a tutti i fili `24*`; posizione `+Q1` a tutti i `KM`; la nuova data su tutte le pagine.
 
-### Numeri dei fili: doppi e fuori posto
+### Numeri dei fili
 
-Un positivo che tocca molti simboli mostra lo stesso numero su ogni tratto. Premi **Cerca i numeri doppi**, guarda l'elenco pagina per pagina e premi **Nascondi i doppi**. Puoi limitarlo ad alcune pagine o ad alcuni numeri.
+Un positivo che tocca molti simboli mostra lo stesso numero su ogni tratto, spesso lontano dal suo filo. Premi **Controlla i numeri**, guarda l'elenco pagina per pagina e premi **Metti in ordine**. In un colpo solo il Toolkit:
 
-Il numero resta sul filo: si nasconde solo la scritta. Rimane visibile:
+- nasconde i numeri doppi;
+- rimette visibili quelli che mancano, per esempio perché hai cancellato il filo che mostrava il numero;
+- scrive i numeri accanto al loro filo, vicino al morsetto o alla freccia, senza sovrapporli.
+
+Puoi limitarlo ad alcune pagine o ad alcuni numeri. Fili e simboli non cambiano, e il numero resta sul filo anche quando la scritta è nascosta. Rimane visibile:
 
 - accanto a ogni freccia di rimando;
 - sui due lati di un morsetto; se il numero cambia tra ingresso e uscita restano tutti;
 - nelle file di morsetti ponticellati con lo stesso numero, su ogni morsetto dal lato libero e una volta sola sul lato in comune;
 - negli altri casi una volta sola, sul filo più lungo.
 
-Per rimostrare un numero, in QElectroTech fai doppio clic sul filo e spunta *Testo visibile*. Togli prima la spunta che applica le proprietà a tutto il potenziale. Il Toolkit lo ricorda e non lo nasconde più.
+Un filo ha un numero solo: se va da una freccia a un morsetto, il numero sta vicino alla freccia quando il morsetto mostra lo stesso numero sull'altro lato.
 
-I numeri rimasti possono essere lontani dal loro filo o uno sopra l'altro. Premi **Cerca i numeri fuori posto**, guarda l'elenco e premi **Rimetti a posto**: ogni numero torna accanto al suo filo, vicino al morsetto o alla freccia. Chi è già al suo posto non si muove. Fili e simboli non cambiano.
+**Da che parte del filo.** Con *Fili verticali* (a sinistra, a destra) e *Fili orizzontali* (sopra, sotto) scegli il lato. All'apertura c'è quello impostato nel progetto di QElectroTech. Se lo cambi vale anche per i fili che disegnerai dopo; con *Pagine* vuoto cambia anche nel progetto. Se dall'altra parte c'è una sigla, una scritta o un altro filo, il numero resta dov'è.
 
-**Da che parte del filo.** Con *Fili verticali* (a sinistra, a destra) e *Fili orizzontali* (sopra, sotto) scegli il lato, poi premi **Cerca i numeri fuori posto**. Vale anche per i fili che disegnerai dopo. Se dall'altra parte c'è una sigla, una scritta o un altro filo, il numero resta dov'è.
+**Le tue scelte restano.** Un numero già accanto al suo filo non si muove. Per rimostrare un numero nascosto, in QElectroTech fai doppio clic sul filo e spunta *Testo visibile*, dopo aver tolto la spunta che applica le proprietà a tutto il potenziale: il Toolkit lo ricorda e non lo nasconde più. Se nascondi tu un numero che il Toolkit ha rimesso, resta nascosto.
 
-Conviene nascondere prima i doppi. Le pagine PLC create dal programma vengono saltate. Un filo ha un numero solo: se va da una freccia a un morsetto, il numero sta vicino alla freccia quando il morsetto mostra lo stesso numero sull'altro lato.
+Nelle pagine PLC create dal programma, se non le hai ritoccate a mano, i numeri non vengono spostati: sono già in ordine.
 
 ### Ogni elemento per conto suo, in Excel
 

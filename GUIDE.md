@@ -43,8 +43,7 @@ You use it in the browser, but everything stays on your computer: no connection 
 | Assign part numbers to the components for the bill of materials | **Bill of materials** |
 | Keep an archive of your materials, with favourites | **Open the catalogue** |
 | See whether every motor has protection, control and cable, and how much current the panel draws | **Motors and loads** |
-| Remove the wire numbers repeated on the same page | **Parameters**, Wire numbers: repeated and out of place |
-| Put the numbers back beside their wire | **Parameters**, Wire numbers: repeated and out of place |
+| Tidy up the wire numbers: repeated, missing, out of place | **Parameters**, Wire numbers |
 | Link the reference arrows between pages | **Check**, Page references |
 | Find duplicate labels, wires without a number, open references, spelling mistakes | **Check** |
 | Know what changed since the previous revision | **Compare** |
@@ -301,24 +300,28 @@ Choose **What**, **Parameter** and **New value**. The list of what changes appea
 
 Examples: cross-section 1.5 for all the `24*` wires; location `+Q1` for all the `KM`; the new date on every page.
 
-### Wire numbers: repeated and out of place
+### Wire numbers
 
-A positive that reaches many symbols shows the same number on every stretch. Press **Find repeated numbers**, look at the list page by page and press **Hide the repeated ones**. You can limit it to some pages or some numbers.
+A positive that reaches many symbols shows the same number on every stretch, often far from its wire. Press **Check the numbers**, look at the list page by page and press **Tidy up**. In one go the Toolkit:
 
-The number stays on the wire: only the text is hidden. It stays visible:
+- hides the repeated numbers;
+- shows again the ones that are missing, for example because you deleted the wire that showed the number;
+- writes the numbers beside their wire, near the terminal or the arrow, without overlaps.
+
+You can limit it to some pages or some numbers. Wires and symbols do not change, and the number stays on the wire even when its text is hidden. It stays visible:
 
 - next to every page arrow;
 - on both sides of a terminal; if the number changes between input and output they all stay;
 - in rows of bridged terminals with the same number, on the free side of every terminal and only once on the common side;
 - in the other cases only once, on the longest wire.
 
-To show a number again, in QElectroTech double-click the wire and tick *Visible text*. First untick the box that applies the properties to the whole potential. The Toolkit remembers it and does not hide it any more.
+A wire has only one number: if it goes from an arrow to a terminal, the number is near the arrow when the terminal shows the same number on its other side.
 
-The numbers left may be far from their wire or on top of one another. Press **Find the numbers out of place**, look at the list and press **Put them in place**: every number goes back beside its wire, near the terminal or the arrow. A number already in its place does not move. Wires and symbols do not change.
+**Which side of the wire.** With *Vertical wires* (left, right) and *Horizontal wires* (above, below) you choose the side. It starts from the one set in the QElectroTech project. If you change it, it also applies to the wires you draw later; with *Pages* empty it changes in the project too. If there is a label, a text or another wire on the other side, the number stays where it is.
 
-**Which side of the wire.** With *Vertical wires* (left, right) and *Horizontal wires* (above, below) you choose the side, then press **Find the numbers out of place**. It also applies to the wires you draw later. If there is a label, a text or another wire on the other side, the number stays where it is.
+**Your choices stay.** A number already beside its wire does not move. To show a hidden number again, in QElectroTech double-click the wire and tick *Visible text*, after unticking the box that applies the properties to the whole potential: the Toolkit remembers it and does not hide it any more. If you hide a number that the Toolkit has shown again, it stays hidden.
 
-It is best to hide the repeated ones first. The PLC pages made by the program are skipped. A wire has only one number: if it goes from an arrow to a terminal, the number is near the arrow when the terminal shows the same number on its other side.
+On the PLC pages made by the program, if you have not edited them by hand, the numbers are not moved: they are already tidy.
 
 ### Each element on its own, in Excel
 

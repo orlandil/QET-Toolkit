@@ -55,6 +55,7 @@ Take the zip from the [latest release](https://github.com/orlandil/QET-Toolkit/r
 
 | Version | New features |
 |---|---|
+| **2.5.0** | One command for the wire numbers: hides the repeated ones, shows again the missing ones, puts each one beside its wire · The side starts from the one set in the QElectroTech project |
 | **2.4.0** | Side of the wire numbers: left or right of vertical wires, above or below horizontal ones, on the whole project or on some pages |
 | **2.3.0** | Wire numbers far from their wire, or on top of one another, put back beside it, near arrows and terminals · A text corrected in the project is corrected in the I/O table too · `all` accepted in the filters |
 | **2.2.0** | `TOOLKIT_DATA` folder for the original, backups, tables and reports, so next to you there is only the updated project · "Rename" button for the project and all its files · "Tidy up" for jobs started with earlier versions · Kind of module (CPU, DI, DQ, AI, AQ) shown in the PLC tab |

@@ -85,14 +85,16 @@ def _posti(c, fili, numero, num):
     return r, frecce
 
 
-def doppi(c, num, saltata, pagine=None, numeri=None, rimostrati=()):
-    """[(page, number, [wires that stay visible], [wires to hide])]. num: cleans a wire number; saltata(page) -> leave it alone;
-    pagine, numeri: only these (numeri: function); rimostrati: keys of the wires the user has shown again.
+def doppi(c, num, saltata, pagine=None, numeri=None, rimostrati=(), nostri=(), tolti=()):
+    """[(page, number, [wires that stay visible], [wires to hide], [wires to show again])]. num: cleans a wire number; saltata(page) -> leave it alone;
+    pagine, numeri: only these (numeri: function); rimostrati: keys of the wires the user has shown again; nostri: keys of those hidden by this program;
+    tolti: keys of those shown again by this program and hidden by the user.
+    A wire is shown again if its number is no longer visible anywhere, or if a place that needs it has lost the one it had.
     """
     per, r = collections.defaultdict(dict), []
     for i, f in enumerate(c.fili):
         n = num(f[1])
-        if n and not saltata(f[0]) and (pagine is None or f[0].folio in pagine) and (numeri is None or numeri(n)):
+        if n and n != "_" and not saltata(f[0]) and (pagine is None or f[0].folio in pagine) and (numeri is None or numeri(n)):
             per[(f[0].i, n)][i] = f
     for (_, n), fili in sorted(per.items()):
         # connected through their ends, and through the symbols that have the same number on more than one terminal
@@ -102,23 +104,30 @@ def doppi(c, num, saltata, pagine=None, numeri=None, rimostrati=()):
                 a_simbolo[e[0]].append(i)
         for g in _gruppi([(v[0], x) for v in a_simbolo.values() for x in v[1:]], fili):
             gruppo = {i: fili[i] for i in g}
-            visibili = {i for i in g if gruppo[i][4].get("displaytext") != "0"}
-            miei = {i for i in visibili if chiave(gruppo[i][4]) in rimostrati}      # besides the ones chosen here, not in their place
-            visibili -= miei
-            if len(visibili) < 2:
+            all_inizio = {i for i in g if gruppo[i][4].get("displaytext") != "0"}
+            miei = {i for i in all_inizio if chiave(gruppo[i][4]) in rimostrati}      # besides the ones chosen here, not in their place
+            pronti = {i for i in set(g) - all_inizio if chiave(gruppo[i][4]) not in tolti and (not all_inizio or chiave(gruppo[i][4]) in nostri)}
+            visibili = all_inizio - miei
+            if len(visibili) < 2 and not pronti:
                 continue
-            restano = set()
-            posti, frecce = ([p & visibili for p in v if p & visibili] for v in _posti(c, gruppo, n, num))
-            prima = posti + frecce or [visibili]
-            for p in sorted(posti or prima[:0 if frecce else 1], key=lambda p: (len(p), min(p))):
-                if not p & restano:         # the wire that serves more places, then the longest
-                    restano.add(max(p, key=lambda i: (sum(i in q and not q & restano for q in prima), _lungo(c, gruppo[i]), -i)))
-            # every arrow has its own number, if there is a wire that is not already the one of a terminal
-            liberi = {k: sorted(p - restano, key=lambda i: (-_lungo(c, gruppo[i]), i)) for k, p in enumerate(frecce)}
-            restano |= set(_abbina(sorted(liberi, key=lambda k: (len(liberi[k]), min(frecce[k]))), liberi))
-            via = visibili - restano
-            if via:
-                r.append((gruppo[g[0]][0], n, [gruppo[i] for i in sorted(restano | miei)], [gruppo[i] for i in sorted(via)]))
+            tutti_posti, tutte_frecce = _posti(c, gruppo, n, num)
+            for _ in range(5):          # until nothing changes: a wire shown again may make another one superfluous
+                buoni = visibili | pronti
+                posti, frecce = ([p & buoni for p in v if p & visibili or (p & pronti and not p & miei)] for v in (tutti_posti, tutte_frecce))
+                prima = posti + frecce or ([buoni] if visibili or not miei else [])
+                restano = set()
+                for p in sorted(posti or prima[:0 if frecce else 1], key=lambda p: (len(p), min(p))):
+                    if not p & restano:         # one already visible, then the wire that serves more places, then the longest
+                        restano.add(max(p, key=lambda i: (i in visibili, sum(i in q and not q & restano for q in prima), _lungo(c, gruppo[i]), -i)))
+                # every arrow has its own number, if there is a wire that is not already the one of a terminal
+                liberi = {k: sorted(p - restano, key=lambda i: (i not in visibili, -_lungo(c, gruppo[i]), i)) for k, p in enumerate(frecce)}
+                restano |= set(_abbina(sorted(liberi, key=lambda k: (len(liberi[k]), min(frecce[k]))), liberi))
+                if restano == visibili:
+                    break
+                pronti, visibili = (pronti | visibili) - restano, restano
+            via, mostra = all_inizio - miei - visibili, visibili - all_inizio
+            if via or mostra:
+                r.append((gruppo[g[0]][0], n, [gruppo[i] for i in sorted(visibili | miei)], [gruppo[i] for i in sorted(via)], [gruppo[i] for i in sorted(mostra)]))
     return r
 
 
@@ -157,12 +166,14 @@ def percorso(c, f):
         capi.append(((t["x"], t["y"]), (o + s.giri) % 4))
     (p1, o1), (p2, o2) = capi
     seg = f[4].findall("segment")
-    if seg:
-        v = [p1]
+    # the saved route starts from the tip of the terminal: in the file its point may be 4 px behind
+    punta = lambda p, o, n: (p[0] + n * VERSO[o][0], p[1] + n * VERSO[o][1])
+    for k1, k2 in ((0, 0), (4, 4), (4, 0), (0, 4)) if seg else ():
+        v, fine = [punta(p1, o1, k1)], punta(p2, o2, k2)
         for s in seg:
             n = float(s.get("length") or 0)
             v.append((v[-1][0] + n, v[-1][1]) if s.get("orientation") == "horizontal" else (v[-1][0], v[-1][1] + n))
-        if abs(v[-1][0] - p2[0]) < 2 and abs(v[-1][1] - p2[1]) < 2:
+        if abs(v[-1][0] - fine[0]) < 2 and abs(v[-1][1] - fine[1]) < 2:
             return v
 
     def esce(p, o):
@@ -254,16 +265,22 @@ def _numero_di(v, default):
         return default
 
 
-def _angolo(e, t, tratti):
-    """Rotation of the number of the wire e, written beside the stretch t."""
-    a, b = max(tratti, key=lambda t: abs(t[0][0] - t[1][0]) + abs(t[0][1] - t[1][1]))
+def _del_numero(v):
+    """The stretch of the route v in the middle of which QElectroTech writes the number: the first of the longest segments, those in line not joined."""
+    r = _tratti(v)
+    return r[0] if len(r) == 1 else max(zip(v, v[1:]), key=lambda t: abs(t[0][0] - t[1][0]) + abs(t[0][1] - t[1][1]), default=None)
+
+
+def _angolo(e, tratto):
+    """Rotation of the number of the wire e. tratto: see _del_numero."""
+    a, b = tratto
     return int(_numero_di(e.get("rotation") if e.get("userx") is not None else None, 270 if a[0] == b[0] else 0)) % 360
 
 
-def _adesso(f, tratti, w, h):
+def _adesso(f, tratto, w, h):
     """Rectangle of the number as it is now: where the user left it, or in the middle of the longest stretch as QElectroTech does."""
     e = f[4]
-    a, b = max(tratti, key=lambda t: abs(t[0][0] - t[1][0]) + abs(t[0][1] - t[1][1]))
+    a, b = tratto
     if e.get("userx") is not None:
         return _girato(_numero_di(e.get("x"), 0) + _numero_di(e.get("userx"), 0), _numero_di(e.get("y"), 0) + _numero_di(e.get("usery"), 0), w, h,
                        _numero_di(e.get("rotation"), 270 if a[0] == b[0] else 0))
@@ -330,6 +347,18 @@ def _assegna(c, fili, numero, buono, num):
     return preso
 
 
+def _confusi(tutti, tratti, num):
+    """Wires without a route of their own in the file, with a middle stretch on the same line as another wire: QElectroTech 0.200 spreads them
+    while drawing, so only their first and last stretches are certain."""
+    def insieme(t, z):
+        for k in (0, 1):            # same column or same row, for a part at least
+            if t[0][k] == t[1][k] and z[0][k] == z[1][k] and abs(t[0][k] - z[0][k]) < 1:
+                return min(max(t[0][1 - k], t[1][1 - k]), max(z[0][1 - k], z[1][1 - k])) - max(min(t[0][1 - k], t[1][1 - k]), min(z[0][1 - k], z[1][1 - k])) > 0
+        return False
+    return {i for i, f in tutti.items() if len(tratti[i]) > 2 and f[4].find("segment") is None
+            and any(insieme(t, z) for j in tutti if num(tutti[j][1]) != num(f[1]) for z in tratti[j] for t in tratti[i][1:-1])}
+
+
 def _di_lato(q, tratti):
     """The stretch the text q is written beside, and its side: (stretch, "AlignLeft" | "AlignRight" | "AlignTop" | "AlignBottom")."""
     x, y = (q[0] + q[2]) / 2, (q[1] + q[3]) / 2
@@ -355,10 +384,12 @@ def fuori_posto(c, num, largo, saltata, pagine=None, numeri=None, lati=(None, No
     for p, tutti in sorted(per_pagina.items()):
         if pagine is not None and next(iter(tutti.values()))[0].folio not in pagine:
             continue
-        tratti = {i: _tratti(percorso(c, f)) for i, f in tutti.items()}
+        vie = {i: percorso(c, f) for i, f in tutti.items()}
+        tratti = {i: _tratti(v) for i, v in vie.items()}
         fili = {i: f for i, f in tutti.items() if tratti[i] and f[4].get("displaytext") != "0" and num(f[1]) not in ("", "_")}
         mis = {i: _ingombro(f[1].strip(), _numero_di(f[4].get("numsize"), 7), largo) for i, f in fili.items()}
-        ora = {i: _adesso(f, tratti[i], *mis[i]) for i, f in fili.items()}
+        scelto = {i: _del_numero(vie[i]) for i in fili}
+        ora = {i: _adesso(f, scelto[i], *mis[i]) for i, f in fili.items()}
         accanto = {i: any(_a_fianco(ora[i], _rett(*t)) for t in tratti[i]) for i in fili}
 
         def punto(e):
@@ -381,17 +412,19 @@ def fuori_posto(c, num, largo, saltata, pagine=None, numeri=None, lati=(None, No
             per[num(f[1])][i] = f
         for n, v in per.items():
             dove.update(_assegna(c, v, n, buono, num))
-        # those in their place stay; of the ones on top of each other stays the one of the simplest wire, nearest to its end
-        restano = []
-        for i in sorted(fili, key=lambda i: (len(tratti[i]), _vuoto(ora[i], _rett(punto(dove[i]))) if i in dove else 0, i)):
-            if (buono(i, dove[i]) if i in dove else accanto[i]) and not any(_coperti(ora[i], ora[j], 0.3) for j in restano):
-                restano.append(i)
-        scritti = [ora[i] for i in restano]
-        ostacoli = _scritte_simboli(di_pagina[p], largo) + _scritte_pagina(next(iter(tutti.values()))[0], largo)
-
         def croci(q):
             """How many wires cross the text q."""
             return sum(max(t[0], q[0]) <= min(t[2], q[2]) and max(t[1], q[1]) <= min(t[3], q[3]) for j in tutti for t in (_rett(*t) for t in tratti[j]))
+
+        # those in their place stay; of the ones on top of each other stays the one of the simplest wire, nearest to its end
+        confusi = _confusi(tutti, tratti, num)
+        incerti = {i for i in confusi if i in fili and fili[i][4].get("userx") is None}        # QElectroTech chooses, on a stretch that is not known here
+        restano, attraversati = [], {i for i, (a, b, x, y) in ora.items() if croci((a + 2, b + 2, x - 2, y - 2))}
+        for i in sorted(fili, key=lambda i: (len(tratti[i]), _vuoto(ora[i], _rett(punto(dove[i]))) if i in dove else 0, i)):
+            if i not in attraversati and i not in incerti and (buono(i, dove[i]) if i in dove else accanto[i]) and not any(_coperti(ora[i], ora[j], 0.3) for j in restano):
+                restano.append(i)
+        scritti = [ora[i] for i in restano]
+        ostacoli = _scritte_simboli(di_pagina[p], largo) + _scritte_pagina(next(iter(tutti.values()))[0], largo)
 
         def altro_lato(i):
             """Place of a number that is fine but on the wrong side: opposite to where it is, or a little further along the wire. None if there is no room."""
@@ -418,7 +451,7 @@ def fuori_posto(c, num, largo, saltata, pagine=None, numeri=None, lati=(None, No
         for i in restano:
             if any(lati) and (numeri is None or numeri(num(fili[i][1]))):
                 t, lato = _di_lato(ora[i], tratti[i])
-                if lati[t[0][0] != t[1][0]] not in (None, lato) and _angolo(fili[i][4], t, tratti[i]) in (0, 270):
+                if lati[t[0][0] != t[1][0]] not in (None, lato) and _angolo(fili[i][4], scelto[i]) in (0, 270):
                     girare[i] = t, lato
         fatto = True
         while girare and fatto:             # a number that moves may leave its room to the one beside
@@ -427,7 +460,7 @@ def fuori_posto(c, num, largo, saltata, pagine=None, numeri=None, lati=(None, No
                 z = altro_lato(i)
                 if z:
                     (x0, y0, _, y1), d = z
-                    f, g = fili[i], _angolo(fili[i][4], girare[i][0], tratti[i])
+                    f, g = fili[i], _angolo(fili[i][4], scelto[i])
                     da_solo = f[4].get("userx") is None and not d
                     r.append((f, None if da_solo else round(x0 - _numero_di(f[4].get("x"), 0), 1), None if da_solo else round((y1 if g == 270 else y0) - _numero_di(f[4].get("y"), 0), 1),
                               g, c.simboli[dove.get(i, f[2])[0]]))
@@ -436,7 +469,7 @@ def fuori_posto(c, num, largo, saltata, pagine=None, numeri=None, lati=(None, No
         for i in girare:
             f, q = fili[i], ora[i]
             if fissi is not None:
-                g = _angolo(f[4], girare[i][0], tratti[i])
+                g = _angolo(f[4], scelto[i])
                 fissi.append((f, round(q[0] - _numero_di(f[4].get("x"), 0), 1), round((q[3] if g == 270 else q[1]) - _numero_di(f[4].get("y"), 0), 1), g, c.simboli[f[2][0]]))
         scritti = list(ora_.values())
         for i in sorted(set(fili) - set(restano)):
@@ -447,6 +480,8 @@ def fuori_posto(c, num, largo, saltata, pagine=None, numeri=None, lati=(None, No
             v = tratti[i] if e == f[2] else [(b, a) for a, b in reversed(tratti[i])]
             meglio = None
             for k, (a, b) in enumerate(v):          # along the wire starting from its end, on one side and on the other
+                if i in confusi and 0 < k < len(v) - 1:
+                    continue
                 lungo = abs(a[0] - b[0]) + abs(a[1] - b[1])
                 inpiedi = a[0] == b[0]
                 w, h = mis[i]
@@ -479,8 +514,11 @@ def fuori_posto(c, num, largo, saltata, pagine=None, numeri=None, lati=(None, No
                         break
                 if meglio[0][0] == 0:
                     break
+            if i in attraversati - confusi and meglio[0][0] and accanto[i]:        # crossed by a wire, but there is nothing better
+                scritti.append(ora[i])
+                continue
             (x, y, g), q = meglio[1:]
             scritti.append(q)
-            if _vuoto(q, ora[i]) or not _coperti(q, ora[i], 0.9):
+            if i in incerti or _vuoto(q, ora[i]) or not _coperti(q, ora[i], 0.9):
                 r.append((f, round(x - _numero_di(f[4].get("x"), 0), 1), round(y - _numero_di(f[4].get("y"), 0), 1), g, c.simboli[e[0]]))
     return r
