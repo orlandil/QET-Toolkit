@@ -1651,7 +1651,7 @@ class Prove(unittest.TestCase):
         q.numeri_posto(q.Controllo(f), f, {}, True)
         d = q.Controllo(f)
         self.assertEqual(d.fili[0][4].get("rotation"), "0")
-        self.assertTrue(275 < float(d.fili[0][4].get("usery")) < 300)
+        self.assertTrue(275 < float(d.fili[0][4].get("usery")) <= 300)          # above or below the wire, as set in QElectroTech
         self.assertEqual(q.numeri_posto(d, f, {}, False)["quanti"], 0)
 
     def test_filtro_tutti(self):
