@@ -1615,6 +1615,39 @@ class Prove(unittest.TestCase):
         with self.assertRaises(ValueError):
             q.numeri_posto(d, f, {}, True)
 
+    def test_lato_dei_numeri(self):
+        """The numbers go to the side asked for, if there is room; the side is also written for the wires still to be drawn."""
+        P = g.Prog(False)
+        P.defi("giu", "Giu", "simple", [], (-10, -10, 20, 20), [(0, 0, "s", "1")], "", [])
+        P.defi("su", "Su", "simple", [], (-10, -10, 20, 20), [(0, 0, "n", "1")], "", [])
+        P.defi("est", "Est", "simple", [], (-10, -10, 20, 20), [(0, 0, "e", "1")], "", [])
+        P.defi("ovest", "Ovest", "simple", [], (-10, -10, 20, 20), [(0, 0, "w", "1")], "", [])
+        p = P.pagina("USCITE")
+        for x, n in ((200, "A1"), (400, "B1"), (416, "B2")):        # B2 has a wire close on its left
+            P.filo(p, P.metti(p, "giu", x, 100), 0, P.metti(p, "su", x, 300), 0, n)
+        P.filo(p, P.metti(p, "est", 500, 400), 0, P.metti(p, "ovest", 700, 400), 0, "C1")
+        P.filo(p, P.metti(p, "est", 500, 500), 0, P.metti(p, "ovest", 700, 500), 0, "D1")
+        f = Path(self.tmp.name) / "lato.qet"
+        t = re.sub(r'(vertical-alignment)="\w+"', r'\1="AlignRight"', P.xml())
+        t = re.sub(r'(horizontal-alignment)="\w+"', r'\1="AlignBottom"', t)
+        f.write_text(t.replace('num="A1"', 'num="A1" userx="200" usery="210" rotation="270"').replace('num="D1"', 'num="D1" userx="590" usery="500" rotation="0"'), encoding="utf-8")
+        x = {"verticali": "sinistra", "orizzontali": "sopra"}
+        self.assertEqual(q.numeri_posto(q.Controllo(f), f, {}, False)["quanti"], 0)
+        r = q.numeri_posto(q.Controllo(f), f, x, False)
+        self.assertEqual((r["quanti"], r["fili"], r["restano"], r["nuovi"]), (4, 5, 1, True))
+        self.assertFalse(q.numeri_posto(q.Controllo(f), f, dict(x, numeri="A*"), False)["nuovi"])
+        q.numeri_posto(q.Controllo(f), f, x, True)
+        c = q.Controllo(f)
+        v = {k[1]: k[4] for k in c.fili}
+        self.assertTrue(float(v["A1"].get("userx")) < 200 and v["A1"].get("usery") == "210")
+        self.assertTrue(float(v["D1"].get("usery")) < 500 and v["D1"].get("userx") == "590")
+        self.assertEqual([v[k].get("userx") for k in ("B1", "C1")], [None, None])       # placed by QElectroTech, on the new side
+        self.assertEqual(float(v["B2"].get("userx")), 416)                              # no room: it stays where it was
+        for e in [*c.root.iter("conductor"), *c.root.iter("defaultconductor")]:
+            self.assertEqual((e.get("vertical-alignment"), e.get("horizontal-alignment")), ("AlignLeft", "AlignTop"))
+        r = q.numeri_posto(c, f, x, False)
+        self.assertEqual((r["quanti"], r["fili"], r["nuovi"]), (0, 0, False))
+
     def test_numeri_vicino_alle_frecce(self):
         """An arrow gets its number before a terminal whose other side shows the same one, not before a terminal where the number changes."""
         for sopra, freccia in (("-", True), ("77", False)):

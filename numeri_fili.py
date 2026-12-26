@@ -4,6 +4,7 @@ Used by the "Parametri" tab of controlla_qet.py. Only the text changes (displayt
 The code was written with Claude (Anthropic).
 """
 import collections
+import html
 import re
 
 RIMANDI = ("next_report", "previous_report")
@@ -253,6 +254,12 @@ def _numero_di(v, default):
         return default
 
 
+def _angolo(e, t, tratti):
+    """Rotation of the number of the wire e, written beside the stretch t."""
+    a, b = max(tratti, key=lambda t: abs(t[0][0] - t[1][0]) + abs(t[0][1] - t[1][1]))
+    return int(_numero_di(e.get("rotation") if e.get("userx") is not None else None, 270 if a[0] == b[0] else 0)) % 360
+
+
 def _adesso(f, tratti, w, h):
     """Rectangle of the number as it is now: where the user left it, or in the middle of the longest stretch as QElectroTech does."""
     e = f[4]
@@ -285,6 +292,20 @@ def _scritte_simboli(simboli, largo):
     return r
 
 
+def _scritte_pagina(pagina, largo):
+    """Rectangles of the texts written by hand on the page."""
+    r = []
+    for t in pagina.xml.findall("inputs/input"):
+        testo, pt = t.get("text") or "", _numero_di(((t.get("font") or "").split(",") + [""])[1], 9)
+        if "<html" in testo.lower():
+            corpo = re.sub(r"(?is)^.*?<body[^>]*>|</body>.*$", "", testo)
+            pt = max([float(x) for x in re.findall(r"font-size:\s*([\d.]+)pt", corpo)] or [float(x) for x in re.findall(r"font-size:\s*([\d.]+)pt", testo)] or [pt])
+            testo = html.unescape(re.sub(r"<[^>]+>", "", re.sub(r"(?i)</p>\s*|<br\s*/?>", "\n", corpo)))
+        if testo.strip():
+            r.append(_girato(_numero_di(t.get("x"), 0), _numero_di(t.get("y"), 0), *_ingombro(testo.rstrip("\n"), pt, largo), _numero_di(t.get("rotation"), 0)))
+    return r
+
+
 def _assegna(c, fili, numero, buono, num):
     """Which end each number is written at: {wire: end}. First the arrows with only one wire, then the terminals where the number changes,
     then the other arrows, then the other terminals: those can be read on their other side too. Each number serves one end."""
@@ -309,9 +330,21 @@ def _assegna(c, fili, numero, buono, num):
     return preso
 
 
-def fuori_posto(c, num, largo, saltata, pagine=None, numeri=None):
+def _di_lato(q, tratti):
+    """The stretch the text q is written beside, and its side: (stretch, "AlignLeft" | "AlignRight" | "AlignTop" | "AlignBottom")."""
+    x, y = (q[0] + q[2]) / 2, (q[1] + q[3]) / 2
+    a, b = min((t for t in tratti if _a_fianco(q, _rett(*t))), key=lambda t: _vuoto((x, y, x, y), _rett(*t)))
+    if a[0] == b[0]:
+        return (a, b), "AlignLeft" if x < a[0] else "AlignRight"
+    return (a, b), "AlignTop" if y < a[1] else "AlignBottom"
+
+
+def fuori_posto(c, num, largo, saltata, pagine=None, numeri=None, lati=(None, None), fissi=None):
     """Numbers written far from their own wire, or on top of one another: [(wire, x, y, rotation, symbol they go next to)].
     x, y, rotation: userx, usery and rotation of the wire in the file. A number already in its place is not moved. largo(text, points) -> px.
+    lati: side wanted for the vertical wires (AlignLeft, AlignRight) and for the horizontal ones (AlignTop, AlignBottom), None = as they are.
+    A number goes to the other side of its wire only if it finds room there. With x None the side of the wire is enough: QElectroTech places the number by itself.
+    fissi: list that receives the numbers left on their side because there is no room: same tuples, with the place where they are.
     """
     per_pagina, di_pagina, r = collections.defaultdict(dict), collections.defaultdict(list), []
     for i, f in enumerate(c.fili):
@@ -354,7 +387,58 @@ def fuori_posto(c, num, largo, saltata, pagine=None, numeri=None):
             if (buono(i, dove[i]) if i in dove else accanto[i]) and not any(_coperti(ora[i], ora[j], 0.3) for j in restano):
                 restano.append(i)
         scritti = [ora[i] for i in restano]
-        ostacoli = _scritte_simboli(di_pagina[p], largo)
+        ostacoli = _scritte_simboli(di_pagina[p], largo) + _scritte_pagina(next(iter(tutti.values()))[0], largo)
+
+        def croci(q):
+            """How many wires cross the text q."""
+            return sum(max(t[0], q[0]) <= min(t[2], q[2]) and max(t[1], q[1]) <= min(t[3], q[3]) for j in tutti for t in (_rett(*t) for t in tratti[j]))
+
+        def altro_lato(i):
+            """Place of a number that is fine but on the wrong side: opposite to where it is, or a little further along the wire. None if there is no room."""
+            (a, b), _ = girare[i]
+            t, q, inpiedi = _rett(a, b), ora[i], a[0] == b[0]
+            w, h = q[2] - q[0], q[3] - q[1]
+            for d in (0, 10, -10, 20, -20, 30, -30, 40, -40):
+                if inpiedi:
+                    x, y = t[0] - (w if lati[0] == "AlignLeft" else 0), q[1] + d
+                    if d and not t[1] <= y <= t[3] - h:
+                        continue
+                else:
+                    x, y = q[0] + d, t[1] - (h if lati[1] == "AlignTop" else 0)
+                    if d and not t[0] <= x <= t[2] - w:
+                        continue
+                n = (x, y, x + w, y + h)
+                dentro = (x + 2, y + 2, x + w - 2, y + h - 2)
+                if d and i in dove and len(per[num(fili[i][1])]) > 1 and _vuoto(n, _rett(punto(dove[i]))) > LONTANO:
+                    continue
+                if not (any(_coperti(n, ora_[j], 0.05) for j in ora_ if j != i) or any(_coperti(dentro, s) for s in ostacoli) or croci(dentro)):
+                    return n, d
+            return None
+        girare, ora_ = {}, {i: ora[i] for i in restano}
+        for i in restano:
+            if any(lati) and (numeri is None or numeri(num(fili[i][1]))):
+                t, lato = _di_lato(ora[i], tratti[i])
+                if lati[t[0][0] != t[1][0]] not in (None, lato) and _angolo(fili[i][4], t, tratti[i]) in (0, 270):
+                    girare[i] = t, lato
+        fatto = True
+        while girare and fatto:             # a number that moves may leave its room to the one beside
+            fatto = False
+            for i in sorted(girare):
+                z = altro_lato(i)
+                if z:
+                    (x0, y0, _, y1), d = z
+                    f, g = fili[i], _angolo(fili[i][4], girare[i][0], tratti[i])
+                    da_solo = f[4].get("userx") is None and not d
+                    r.append((f, None if da_solo else round(x0 - _numero_di(f[4].get("x"), 0), 1), None if da_solo else round((y1 if g == 270 else y0) - _numero_di(f[4].get("y"), 0), 1),
+                              g, c.simboli[dove.get(i, f[2])[0]]))
+                    ora_[i], fatto = z[0], True
+                    del girare[i]
+        for i in girare:
+            f, q = fili[i], ora[i]
+            if fissi is not None:
+                g = _angolo(f[4], girare[i][0], tratti[i])
+                fissi.append((f, round(q[0] - _numero_di(f[4].get("x"), 0), 1), round((q[3] if g == 270 else q[1]) - _numero_di(f[4].get("y"), 0), 1), g, c.simboli[f[2][0]]))
+        scritti = list(ora_.values())
         for i in sorted(set(fili) - set(restano)):
             if numeri is not None and not numeri(num(fili[i][1])):
                 scritti.append(ora[i])
@@ -371,22 +455,24 @@ def fuori_posto(c, num, largo, saltata, pagine=None, numeri=None):
                 # beside an arrow with a short wire the number may start a little before the wire
                 corto = lungo - passo - 2
                 sporge = k == 0 and not inpiedi and c.simboli[e[0]].tipo in RIMANDI and -SPORGE <= corto < STACCO
-                for d in [corto] if sporge else range(STACCO, max(STACCO, int(lungo - passo)) + 1, 10):
-                    for lato in (0, 1):
+                posti = [corto] if sporge else range(STACCO, max(STACCO, int(lungo - passo)) + 1, 10)
+                voluto = lati[0 if inpiedi else 1]
+                di_qua = (voluto or f[4].get("vertical-alignment" if inpiedi else "horizontal-alignment")) in ("AlignLeft", "AlignTop")
+                # the side asked for is tried first, near the end; then both
+                for d, prove in ([(d, (0,)) for d in posti if d <= LONTANO / 2] if voluto else []) + [(d, (0, 1)) for d in posti]:
+                    for lato in prove:
                         verso = 1 if (b[1] > a[1] if inpiedi else b[0] > a[0]) else -1
                         da = (a[1] if inpiedi else a[0]) + verso * d
                         inizio = da if verso > 0 else da - passo
                         if inpiedi:
-                            x = a[0] - ((h if ritto else w) if lato ^ (f[4].get("vertical-alignment") == "AlignLeft") else 0)
+                            x = a[0] - ((h if ritto else w) if lato ^ di_qua else 0)
                             z = (x, inizio + passo, 270) if ritto else (x, inizio, 0)
                         else:
-                            z = (inizio, a[1] - (h if lato ^ (f[4].get("horizontal-alignment") == "AlignTop") else 0), 0)
+                            z = (inizio, a[1] - (h if lato ^ di_qua else 0), 0)
                         q = _girato(z[0], z[1], w, h, z[2])
                         dentro = (q[0] + 2, q[1] + 2, q[2] - 2, q[3] - 2)
                         male = (4 * sum(_coperti(q, s, 0.05) for s in scritti) + 3 * sum(_coperti(dentro, s) for s in ostacoli)
-                                + 2 * sum(max(t[0], dentro[0]) <= min(t[2], dentro[2]) and max(t[1], dentro[1]) <= min(t[3], dentro[3])
-                                          for j in tutti for t in (_rett(*t) for t in tratti[j]))
-                                + 2 * (lungo < passo + STACCO and not sporge))
+                                + 2 * croci(dentro) + 2 * (lungo < passo + STACCO and not sporge))
                         if meglio is None or (male, k) < meglio[0]:
                             meglio = ((male, k), z, q)
                     if meglio[0][0] == 0:

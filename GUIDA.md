@@ -316,6 +316,8 @@ Per rimostrare un numero, in QElectroTech fai doppio clic sul filo e spunta *Tes
 
 I numeri rimasti possono essere lontani dal loro filo o uno sopra l'altro. Premi **Cerca i numeri fuori posto**, guarda l'elenco e premi **Rimetti a posto**: ogni numero torna accanto al suo filo, vicino al morsetto o alla freccia. Chi è già al suo posto non si muove. Fili e simboli non cambiano.
 
+**Da che parte del filo.** Con *Fili verticali* (a sinistra, a destra) e *Fili orizzontali* (sopra, sotto) scegli il lato, poi premi **Cerca i numeri fuori posto**. Vale anche per i fili che disegnerai dopo. Se dall'altra parte c'è una sigla, una scritta o un altro filo, il numero resta dov'è.
+
 Conviene nascondere prima i doppi. Le pagine PLC create dal programma vengono saltate. Un filo ha un numero solo: se va da una freccia a un morsetto, il numero sta vicino alla freccia quando il morsetto mostra lo stesso numero sull'altro lato.
 
 ### Ogni elemento per conto suo, in Excel

@@ -316,6 +316,8 @@ To show a number again, in QElectroTech double-click the wire and tick *Visible 
 
 The numbers left may be far from their wire or on top of one another. Press **Find the numbers out of place**, look at the list and press **Put them in place**: every number goes back beside its wire, near the terminal or the arrow. A number already in its place does not move. Wires and symbols do not change.
 
+**Which side of the wire.** With *Vertical wires* (left, right) and *Horizontal wires* (above, below) you choose the side, then press **Find the numbers out of place**. It also applies to the wires you draw later. If there is a label, a text or another wire on the other side, the number stays where it is.
+
 It is best to hide the repeated ones first. The PLC pages made by the program are skipped. A wire has only one number: if it goes from an arrow to a terminal, the number is near the arrow when the terminal shows the same number on its other side.
 
 ### Each element on its own, in Excel

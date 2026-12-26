@@ -810,7 +810,7 @@ comune;common
 vuota;empty
 Sostituite {1} pagine PLC create in precedenza.;Replaced {1} PLC pages created earlier.
 Corretta anche la tabella I/O della scheda PLC (descrizioni: {1}).;The I/O table of the PLC tab has been corrected too (descriptions: {1}).
-Non sono riuscito a correggere anche la tabella I/O della scheda PLC: correggi lì le descrizioni, o torneranno come prima.;"I could not correct the I/O table of the PLC tab too: correct the descriptions there, or they will go back to how they were."
+Non sono riuscito a correggere anche la tabella I/O della scheda PLC: correggi lì le descrizioni, o torneranno come prima.;I could not correct the I/O table of the PLC tab too: correct the descriptions there, or they will go back to how they were.
 Segnalazioni: errori da {1} a {2}, da verificare da {3} a {4}.;Findings: errors from {1} to {2}, to verify from {3} to {4}.
 Frecce di alimentazione collegate a quelle dello schema: {1}.;Supply arrows linked to those of the diagram: {1}.
 Frecce di rimando da ricollegare, il loro filo non c'è più nelle pagine PLC: {1}.;Reference arrows to be linked again, their wire is no longer in the PLC pages: {1}.
@@ -1318,7 +1318,6 @@ Alimentazione;Supply
 Disegna tutti o nessuno;Draw all or none
 Disegna {1};Draw {1}
 Morsetti di alimentazione da disegnare;Supply terminals to draw
-scrivi sì oppure no;write yes or no
 ★ Preferiti;★ Favourites
 Sono gli stessi dell'archivio materiali e stanno in cima all'elenco dei codici. Per aggiungerne uno cercalo qui e premi la stella. Per toglierlo premila di nuovo.;The same as in the materials catalogue, and they come first in the list of part numbers. To add one, search for it here and press the star. Press it again to remove it.
 ★ solo preferiti;★ favourites only
@@ -1333,7 +1332,6 @@ Aggiungi ai preferiti;Add to favourites
 Preferiti: {1n};Favourites: {1}
 Trovati: {1n};Found: {1}
 Basette;BaseUnits
-nessuna;none
 chiara, con alimentazione;light, with supply
 scura, senza alimentazione;dark, without supply
 BaseUnit chiara, con alimentazione;Light BaseUnit, with supply
@@ -1389,7 +1387,6 @@ Aggiornato {1}: {2} numeri doppi nascosti.;Updated {1}: {2} repeated numbers hid
 Scritte adesso;Texts now
 Dopo;After
 Restano su;Stay on
-Rinomina;Rename
 Rinomina lo schema e tutti i file collegati;Renames the diagram and all its related files
 Nuovo nome del lavoro. Prima chiudi lo schema in QElectroTech e le tabelle in Excel.;New name of the job. First close the diagram in QElectroTech and the tables in Excel.
 Ci sono modifiche non salvate in questa pagina: rinominando si perdono. Continuo?;There are unsaved changes on this page: renaming loses them. Continue?
@@ -1440,4 +1437,15 @@ Tutti i numeri sono accanto al loro filo.;All the numbers are beside their wire.
 Scritte da spostare;Texts to move
 Vanno vicino a;They go near
 non ci sono numeri fuori posto con queste scelte;there are no numbers out of place with these choices
-Aggiornato {1}: {2} numeri rimessi accanto al loro filo.;Updated {1}: {2} numbers put back beside their wire.
+Aggiornato {1}: {2} numeri rimessi a posto.;Updated {1}: {2} numbers put in place.
+Fili a cui cambia il lato del numero: {1}.;Wires whose number changes side: {1}.
+Il lato vale anche per i fili che disegnerai in queste pagine.;The side also applies to the wires you will draw on these pages.
+Numeri che restano dall'altra parte, perché non c'è posto: {1}.;Numbers that stay on the other side, because there is no room: {1}.
+"Con ""Fili verticali"" e ""Fili orizzontali"" scegli da che parte del filo stanno i numeri. Un numero cambia parte solo se non finisce su una sigla, su una scritta o su un altro filo.";"With ""Vertical wires"" and ""Horizontal wires"" you choose the side of the wire the numbers are on. A number changes side only if it does not end up on a label, a text or another wire."
+Fili verticali;Vertical wires
+Fili orizzontali;Horizontal wires
+lato di adesso;side as it is
+a sinistra;on the left
+a destra;on the right
+sopra;above
+sotto;below
