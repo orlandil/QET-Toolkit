@@ -104,8 +104,8 @@ PARAMETRI
   colonne con il titolo blu, salva, "Importa da Excel", "Applica".
 
 PAGINE PLC DA TABELLA
-  Si fa dalla scheda PLC della pagina: "Inserisci nello schema" le mette in
-  fondo alla copia di lavoro, "Crea file a parte"
+  Si fa dalla scheda PLC della pagina: "Inserisci nello schema" le mette
+  nella copia di lavoro, "Crea file a parte"
   scrive <nome>_plc.qet, per QET 0.100 o 0.200.
   Codice e Partenza servono solo nella prima riga di ogni modulo e tipo.
   Il Canale parte da 0; i canali non scritti diventano RISERVA.

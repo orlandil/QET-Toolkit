@@ -51,6 +51,19 @@ The original project is never modified: changes go to a single copy, `<name>_con
 
 Take the zip from the [latest release](https://github.com/orlandil/QET-Toolkit/releases/latest) and extract it anywhere. To update, extract the new version and copy your old `personale/` folder into it.
 
+## Features added, version by version
+
+| Version | New features |
+|---|---|
+| **2.1.0** | Page references paired by wire number · Repeated wire numbers hidden, except near arrows and terminals · PLC addresses can also be changed from Excel · Texts and addresses updated on PLC pages edited by hand too, without touching the drawing |
+| **2.0.0** | Guide with screenshots, in English and Italian · Termination of every PLC channel: terminal, page reference or relay coil · Positive and negative lines on every page with digital channels · Page with the PLC part numbers to order · ET 200SP BaseUnits · Choice of the channels to draw · Favourites · PLC addresses table |
+| **1.2.1** | Siemens TM Count counter module and encoder signals |
+| **1.2.0** | PLC pages for CPUs, bus adapters and power supplies · 82 more Siemens and Omron part numbers |
+| **1.1.0** | Light and dark theme · Result summed up at the top of each tab |
+| **1.0.0** | First numbered release · English interface · Compare tab · "Close and open in QET" button |
+
+Fixes and changes are in the [notes of each release](https://github.com/orlandil/QET-Toolkit/releases).
+
 ## Usage
 
 There is only one program to start; everything is in its tabs and on the start page.

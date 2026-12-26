@@ -272,6 +272,10 @@ def e_rimando(v):
     return v.strip().upper().startswith('RIMAND') or v.strip().upper()=='REFERENCE'
 def e_rele(v):return v.strip().upper().rstrip("'") in ('RELAY','RELE','RELÈ','RELÉ')
 def sigla_rele(c):return c['campo'] or 'KA'+c['ad'].lstrip('%Q')      # KA + number of the output, e.g. KA4.0 for Q4.0, unless the table gives another label
+def riga_tabella(c):
+    """What a channel has in the table, kept in its symbol to know later what has changed: component | termination | common."""
+    if c['tipo'] not in ('DI','DO'):return ' |  | '
+    return ' | '.join((sigla_rele(c) if c['tipo']=='DO' and e_rele(c['mors']) else c['campo'],c['mors'],c['com']))
 def riferimento(n,x,y):
     """Text of a page reference as QET calculates it (%f-%l%c) for the arrow at x,y of page n."""
     return '%d-%s%d'%(n,chr(65+max(0,int((y-25.5)//80))),max(1,int((x-30)//60)+1))
@@ -379,9 +383,9 @@ def pagine_codici(P,righe):
                     while largo(t+'...',k)>w-12:t=t[:-1]
                     t+='...'
                 p['i'].append((36+x,50+i*20,k,t))
-def genera(M,nat,frecce=True,uscite=(),numero=str,basi=None,elenco=None):
+def genera(M,nat,frecce=True,uscite=(),numero=lambda k,c=None:str(k),basi=None,elenco=None):
     """The project with summary and channel pages, 8 channels per page. frecce=False: layout with potential marks instead of arrows (only for those who replace them).
-    numero: from the position among these pages (1, 2...) to the number written in the Page column of the summary.
+    numero: from the position among these pages (1, 2...) and the channel (module, type, address) to the number written in the Page column of the summary.
     basi: {part number of a BaseUnit: (description, brand)}, to use the texts of the catalogue.
     elenco: the modules for the list of part numbers, when they are more than those to draw.
     """
@@ -458,7 +462,7 @@ def genera(M,nat,frecce=True,uscite=(),numero=str,basi=None,elenco=None):
                 if not gr:
                     vuoti+=1;pezzi=['' if 'MOD' in g else T_('ALIMENTAZIONE'),str(vuoti) if vuoti>1 else '']
                     pezzi=[' '.join(z for z in pezzi if z)]
-                p=P.pagina(f"{s} {nome} {', '.join(pezzi)}".strip())
+                p=P.pagina(f"{s} {nome} {', '.join(pezzi)}".strip());p.update(modulo=s,canali=[(s,c['tipo'],c['ad']) for c in gr])
                 uso={};usi.append((p,uso))
                 p['i'].append((30,30,11,f"{s}  {c0['Codice']}  {T_(c0['Descrizione'])}"+(f"  +  {bas}" if bas else '')))
                 if frecce and any(c['tipo'] in ('DI','DO') for c in gr):      # digital pages: positive and negative always there, plus the commons written on the channels
@@ -476,7 +480,8 @@ def genera(M,nat,frecce=True,uscite=(),numero=str,basi=None,elenco=None):
                     if io:     # QET 0.100: no link, it would draw the cross-reference over the summary, which already has the Page column
                         z['lk'].append((e['u'],None));e['lk'].append((z['u'],idx))
                         z['info'].update(plc_address=c['ad'],plc_function=c['des'] or T_('RISERVA'),plc_t1=c['pin'],label=s)
-                    c['pag']=numero(P.pag.index(p)+1)
+                    c['pag']=numero(P.pag.index(p)+1,(s,t,c['ad']))
+                    if frecce:z['info']['plc_tabella']=riga_tabella(c)
                     prec=(z,0);y=230 if frecce else 220
                     if t in ('AI','AO'):    # analogue: the two ends go to the sensor/actuator on another page (page arrows)
                         for k,(dx,yy,seg) in enumerate(((-10,YC+120,'+'),(10,YC+160,'-')) if c['des'] else ()):   # spare: no wires

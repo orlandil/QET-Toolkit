@@ -43,6 +43,8 @@ Si usa nel browser, ma tutto resta sul tuo computer: non serve la connessione e 
 | Assegnare i codici ai componenti per la distinta | **Distinta** |
 | Tenere un archivio dei materiali, con i preferiti | **Apri il catalogo** |
 | Vedere se ogni motore ha protezione, comando e cavo, e quanto assorbe il quadro | **Motori e carichi** |
+| Togliere i numeri di filo ripetuti nella stessa pagina | **Parametri**, Numeri dei fili ripetuti |
+| Collegare le frecce di rimando tra le pagine | **Controllo**, Rimandi di pagina |
 | Trovare sigle doppie, fili senza numero, rimandi aperti, errori di ortografia | **Controllo** |
 | Sapere cosa è cambiato rispetto alla revisione precedente | **Confronto** |
 | Cambiare tabelle, regole e valori di partenza | **Dati** |
@@ -135,7 +137,7 @@ Compili una tabella di ingressi e uscite, e il programma disegna le pagine.
 
 1. Scrivi il codice o la descrizione del modulo e premi **+ Aggiungi modulo**. Sigla, indirizzi e pin si compilano da soli.
 2. Compila i canali, qui o in Excel. Quelli lasciati vuoti diventano RISERVA.
-3. Scegli la versione di QElectroTech e premi **Inserisci nello schema**. Le pagine vanno in fondo alla copia.
+3. Scegli la versione di QElectroTech e premi **Inserisci nello schema**. La prima volta le pagine vanno in fondo alla copia, poi restano dove le metti.
 
 **Crea file a parte** scrive invece `<nome>_plc.qet` con le sole pagine PLC.
 
@@ -209,16 +211,25 @@ La basetta entra nella distinta come articolo ausiliario del modulo.
 
 1. Aggiungi i moduli e premi **Esporta in Excel**: si apre una tabella con una riga per canale.
 2. Compila le colonne con il titolo **blu**. Le grigie sono in sola lettura. Puoi filtrare, ordinare e riempire a blocchi.
+   - **Indirizzo** si cambia solo sul primo canale di ogni gruppo, la casella bianca: scrivi per esempio `64.00` e all'importazione gli altri canali seguono da soli.
 3. Salva in `.xlsx` e premi **Importa da Excel**: vedi l'elenco di cosa cambia.
 4. Premi **Inserisci nello schema**.
 
-Va bene anche LibreOffice. Se poi aggiungi moduli o cambi sigle e indirizzi, esporta di nuovo.
+Va bene anche LibreOffice. Se poi aggiungi moduli o cambi sigle, esporta di nuovo.
 
 ### Rifare le pagine
 
 Cambia la tabella e premi di nuovo **Inserisci nello schema**: le pagine PLC vengono sostituite, senza doppioni.
 
-> **Attenzione ai ritocchi a mano.** Se in una pagina PLC hai aggiunto un simbolo, un disegno o un rimando, quella pagina e il suo modulo restano come sono, e il programma te lo dice. Se invece hai solo cancellato qualcosa, tirato un filo o cambiato un numero, la pagina viene rifatta e il ritocco si perde. Le modifiche che vuoi tenere scrivile nella tabella.
+Le pagine PLC hanno sempre lo stesso ordine: elenco codici, riepilogo, poi i moduli come nella tabella.
+
+**Le pagine ritoccate a mano restano tue.** Se in una pagina hai aggiunto, cancellato o spostato un simbolo, tirato un filo o riscritto un testo, il disegno non viene toccato. Seguono la tabella solo i testi: indirizzi, pin, numeri dei fili, descrizioni, sigle dei componenti e nomi delle morsettiere. Puoi quindi spostare un modulo da `0.00` a `64.00` senza rifare niente.
+
+- Una descrizione riscritta a mano nella pagina resta, finché non la cambi nella tabella.
+- Quello che cambierebbe il disegno, per esempio da morsetto a `RELAY`, lo trovi in un avviso con canale e pagina: lo sistemi tu in QElectroTech.
+- Se i numeri dei fili sono cambiati, inserisci di nuovo le morsettiere.
+
+> **Attenzione.** Non contano come ritocco un testo solo spostato, un filo a cui hai cambiato solo il percorso, il colore o la sezione: la pagina viene rifatta. Nelle pagine inserite con la versione 2.0.1 o precedenti contano solo i simboli e i disegni aggiunti.
 
 ---
 
@@ -276,6 +287,19 @@ Scegli **Cosa**, **Parametro** e **Nuovo valore**. Sotto compare l'elenco di cos
 **Solo su alcuni** restringe la modifica: pagine `3, 5-8`, sigle `KM, FU3`, numeri di filo `L1, 24*` (l'asterisco vale "tutto quello che segue"), oppure il valore attuale. Scrivendo `vuoto` in *Dove adesso è* riempi solo gli elementi non compilati.
 
 Esempi: sezione 1,5 a tutti i fili `24*`; posizione `+Q1` a tutti i `KM`; la nuova data su tutte le pagine.
+
+### Numeri dei fili ripetuti
+
+Un positivo che tocca molti simboli mostra lo stesso numero su ogni tratto. Premi **Cerca i numeri doppi**, guarda l'elenco pagina per pagina e premi **Nascondi i doppi**. Puoi limitarlo ad alcune pagine o ad alcuni numeri.
+
+Il numero resta sul filo: si nasconde solo la scritta. Rimane visibile:
+
+- accanto a ogni freccia di rimando;
+- sui due lati di un morsetto; se il numero cambia tra ingresso e uscita restano tutti;
+- nelle file di morsetti ponticellati con lo stesso numero, su ogni morsetto dal lato libero e una volta sola sul lato in comune;
+- negli altri casi una volta sola, sul filo più lungo.
+
+Per rimostrare un numero, in QElectroTech fai doppio clic sul filo e spunta *Testo visibile*. Togli prima la spunta che applica le proprietà a tutto il potenziale. Il Toolkit lo ricorda e non lo nasconde più.
 
 ### Ogni elemento per conto suo, in Excel
 
@@ -357,6 +381,7 @@ In alto ci sono le **correzioni pronte**, sotto tutte le **segnalazioni**, divis
 | Testi | Ortografia, unità, termini diversi per la stessa cosa |
 | Pagine e cartiglio | Pagine vuote, titoli, simboli sovrapposti, campi non compilati |
 
+- **Rimandi di pagina**: le frecce libere con lo stesso numero di filo vengono accoppiate dalla prima all'ultima pagina. Spunta le coppie giuste, o usa *Seleziona o deseleziona tutte*, e premi **Applica**. I collegamenti già fatti non cambiano. Se le frecce in partenza e in arrivo non sono in numero uguale, la riga te lo dice: controlla la coppia. Le frecce senza numero di filo si collegano in QElectroTech.
 - Se una parola è giusta ma viene segnalata, premi **È giusta**: non verrà più segnalata.
 - Un controllo che non ti serve si spegne in **Dati**, *Controlli attivi*. Lì si accendono anche quelli spenti in partenza: selettività, contatto ausiliario dei salvamotori, fusibile sul neutro, positivi diversi nella stessa pulsantiera.
 
@@ -440,7 +465,7 @@ Il Toolkit riapre da solo la copia di lavoro, se esiste già.
 | L'importazione da Excel non trova modifiche | Salva la tabella in Excel, in formato `.xlsx`, poi importa |
 | L'importazione da Excel si ferma | Le righe sono state ordinate senza tutte le colonne: usa "Espandi selezione", oppure esporta di nuovo |
 | "Freccia di rimando pagina non collegata" nelle pagine PLC | È l'inizio o la fine di una linea di alimentazione, oppure un canale con RIMANDO: collegala in QElectroTech, o cancellala se non serve |
-| Un modulo PLC non viene rifatto | È in una pagina ritoccata a mano. Cancella le sue pagine nella copia e inseriscilo di nuovo |
+| Un modulo PLC non viene rifatto | Una sua pagina è ritoccata a mano: cambiano solo i testi. Per averla nuova, cancellala nella copia e inserisci di nuovo |
 | Il codice del modulo non è conosciuto | Aggiungilo in Dati, Moduli PLC, con i pin presi dal manuale |
 
 Per segnalare un errore apri una *issue* su [GitHub](https://github.com/orlandil/QET-Toolkit/issues), con uno schema inventato e senza dati di clienti.

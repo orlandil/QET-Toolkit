@@ -221,6 +221,63 @@ def fogli_plc(M):
     return [("PLC", [(t, None) for t in ("Modulo", "Codice", "Tipo", "Indirizzo", "Pin")] + [(t, p) for p, t in CANALI], voci)]
 
 
+def primo_canale(chiave):
+    """Is this the row that carries the start address of its group?"""
+    return chiave.split("|")[-2:] in [[t, "0"] for t in ("DI", "DO", "AI", "AO")]
+
+
+def _partenza(v, prima):
+    """Start address typed in the table, written like the previous one: Excel may turn 64.00 into the number 64."""
+    v = "".join(v.split()).upper().replace(",", ".")
+    forma = next((f for f in (r"\d+\.\d\d$", r"%?[IQEA]\d+\.[0-7]$", r"\d+$", r"[^.]*[^.\d]\d+$") if re.match(f, prima)), r".*\d$")
+    if forma == r"\d+\.\d\d$":
+        v = re.sub(r"^(\d+)$", r"\1.00", v)
+    if not re.match(forma, v):
+        raise ValueError("indirizzo \"%s\" non riconosciuto: scrivilo come quello di prima (%s)" % (v, prima))
+    return v
+
+
+def indirizzi_plc(M, lette, base, rinumera):
+    """Addresses changed in the PLC sheet: only the first channel of each group is typed, the others follow. Updates M and base. -> preview rows
+    base: the addresses are under "ad"; rinumera(M) -> the modules with the addresses counted again, ValueError if one is used twice.
+    """
+    testa, dati = lette.get("PLC", ([], []))
+    if "Indirizzo" not in testa:
+        return []
+    voci, i, errori, righe, altri = canali_plc(M), testa.index("Indirizzo"), [], [], []
+    for n, x in dati:
+        chiave = x[0] if x else ""
+        if chiave not in voci:
+            continue
+        m, g, canale = voci[chiave]
+        b = base.setdefault("PLC", {}).setdefault(chiave, {})
+        v, ora, prima = (x[i] if i < len(x) else "").strip(), canale["ad"], b.get("ad", canale["ad"])
+        b["ad"] = v
+        if v in (prima, ora):
+            continue
+        if not primo_canale(chiave):
+            altri.append((n, chiave, v))
+            continue
+        try:
+            v = _partenza(v, ora)
+        except ValueError as e:
+            errori.append("PLC, riga %d, Indirizzo: %s" % (n, e))
+            continue
+        if v != ora:
+            g["partenza"] = v
+            righe.append(dict(dove="%s, %s" % (m["sigla"], ora), nome="PLC", testo="canale " + ora, cosa="Indirizzo: da %s a %s" % (ora, v)))
+    if righe and not errori:
+        for a, z in zip(M, rinumera(M)):
+            for g, h in zip(a["gruppi"], z["gruppi"]):
+                for x, y in zip(g["canali"], h["canali"]):
+                    x["ad"] = y["ad"]
+    # the other rows may also be filled in, if they say the same
+    errori += ["PLC, riga %d, Indirizzo: si cambia solo sul primo canale del gruppo, gli altri seguono da soli" % n for n, k, v in altri if errori or v != voci[k][2]["ad"]]
+    if errori:
+        raise ValueError("\n".join(errori[:12] + (["... e altri %d errori" % (len(errori) - 12)] if len(errori) > 12 else [])))
+    return righe
+
+
 def valori(c):
     """{sheet: {key: {parameter: value}}} of the diagram as it is now."""
     return {nome: {k: {p: v[0][i] for i, (_, p) in enumerate(col) if p} for k, v in voci.items()} for nome, col, voci in fogli(c)}
@@ -355,18 +412,24 @@ def scrivi_xlsx(c, segno):
     tab = []
     for nome, col, voci in fogli(c):
         suoi = nome == "Catalogo"       # the columns of the catalogue belong to its owner: they are not translated
-        col = [("ID", None)] + [(x if suoi else T(x), p) for x, p in col]
+        col = [("ID", None)] + col
+        ind = [t for t, _ in col].index("Indirizzo") if nome == "PLC" else -1       # typed only on the first channel of each group
+        col = [(t if suoi or not i else T(t), p) for i, (t, p) in enumerate(col)]
         larg = [max([len(t) + 4] + [len(v[0][i - 1]) + 2 for v in voci.values()] + [{"des": 45, "campo": 18, "mors": 18}.get(p, 0)]) if i else 5 for i, (t, p) in enumerate(col)]
         ferma = {"Componenti": 4, "PLC": 6}.get(nome, 3)        # the label stays in view when scrolling to the right
         o = ['<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="%s"><sheetViews><sheetView workbookViewId="0"><pane xSplit="%d" ySplit="1" topLeftCell="%s2" activePane="bottomRight" state="frozen"/></sheetView></sheetViews><cols>' % (NS[1:-1], ferma, _colonna(ferma))]
         o += ['<col min="%d" max="%d" width="%d"%s customWidth="1"/>' % (i + 1, i + 1, min(w, 45), ' style="1"' if i else "") for i, w in enumerate(larg)]
-        o.append('</cols><sheetData><row r="1">' + "".join(cella(i, 1, t, 2 if p else 3) for i, (t, p) in enumerate(col)) + "</row>")
+        o.append('</cols><sheetData><row r="1">' + "".join(cella(i, 1, t, 2 if p or i == ind else 3) for i, (t, p) in enumerate(col)) + "</row>")
         for n, (k, v) in enumerate(voci.items(), 2):
-            o.append('<row r="%d">' % n + cella(0, n, k, 4) + "".join(cella(i, n, x, 1 if col[i][1] and col[i][1] not in v[4] else 4) for i, x in enumerate(v[0], 1)) + "</row>")
+            o.append('<row r="%d">' % n + cella(0, n, k, 4) + "".join(cella(i, n, x, 1 if col[i][1] and col[i][1] not in v[4] or i == ind and primo_canale(k) else 4) for i, x in enumerate(v[0], 1)) + "</row>")
         # a protected sheet cannot be sorted: the read-only columns refuse typing through a validation rule
         scelta = "".join('<dataValidation type="list" allowBlank="1" showErrorMessage="1" sqref="%s2:%s%d"><formula1>"%s,%s"</formula1></dataValidation>' % (_colonna(i), _colonna(i), len(voci) + 1, T("sì"), T("no")) for i, (_, p) in enumerate(col) if p == "dis")
-        ferme = " ".join("%s1:%s%d" % (_colonna(i), _colonna(i), len(voci) + 1) for i, (_, p) in enumerate(col) if not p)
-        o.append('</sheetData><autoFilter ref="A1:%s%d"/><dataValidations count="%d">%s<dataValidation type="custom" errorStyle="stop" allowBlank="0" showErrorMessage="1" errorTitle="%s" error="%s" sqref="%s"><formula1>FALSE</formula1></dataValidation></dataValidations></worksheet>' % (_colonna(len(col) - 1), len(voci) + 1, 1 + bool(scelta), scelta, T("Sola lettura"), T("Questa colonna serve a ritrovare la riga: non si modifica. Scrivi nelle colonne con il titolo blu."), ferme))
+        ferme = " ".join("%s1:%s%d" % (_colonna(i), _colonna(i), len(voci) + 1) for i, (_, p) in enumerate(col) if not p and i != ind)
+        if ind > 0:         # the rule looks at the ID, so it still holds after sorting
+            scelta += '<dataValidation type="custom" errorStyle="stop" allowBlank="0" showErrorMessage="1" errorTitle="%s" error="%s" sqref="%s2:%s%d"><formula1>OR(%s)</formula1></dataValidation>' % (
+                T("Indirizzo"), T("L'indirizzo si cambia solo sul primo canale del gruppo (casella bianca): gli altri seguono da soli."), _colonna(ind), _colonna(ind), len(voci) + 1,
+                ",".join('RIGHT($A2,5)="|%s|0"' % t for t in ("DI", "DO", "AI", "AO")))
+        o.append('</sheetData><autoFilter ref="A1:%s%d"/><dataValidations count="%d">%s<dataValidation type="custom" errorStyle="stop" allowBlank="0" showErrorMessage="1" errorTitle="%s" error="%s" sqref="%s"><formula1>FALSE</formula1></dataValidation></dataValidations></worksheet>' % (_colonna(len(col) - 1), len(voci) + 1, 1 + scelta.count("<dataValidation "), scelta, T("Sola lettura"), T("Questa colonna serve a ritrovare la riga: non si modifica. Scrivi nelle colonne con il titolo blu."), ferme))
         tab.append((T(nome), "".join(o)))
     tab.append((SEGNO, '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="%s"><sheetData><row r="1">%s</row></sheetData></worksheet>' % (NS[1:-1], cella(0, 1, segno, 4))))
     tipo = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/"

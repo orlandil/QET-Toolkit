@@ -26,6 +26,7 @@ THREE RULES THAT EXPLAIN MANY CHOICES
 OTHER FILES
   blocco.py           bulk changes            tabella_excel.py    Excel files, reading and writing
   confronto.py        compare two revisions   genera_plc.py       PLC pages from an I/O table
+  pagine_plc.py       PLC pages touched by hand   numeri_fili.py    repeated wire numbers
   nuovo_progetto.py   new project and cover   catalogo.py         page of the articles catalogue
   lingua.py           translations: messages are written in Italian here, "lingue/en.csv" holds the English
 
@@ -76,6 +77,8 @@ import confronto
 import genera_plc
 import lingua
 import nuovo_progetto
+import numeri_fili
+import pagine_plc
 import stile
 import tabella_excel
 from lingua import t as T
@@ -634,13 +637,13 @@ class Controllo:
     fili_di {end: its wires}; esiti = findings; proposte = corrections offered on the page.
     The file is never written here: correggi() and the other writers return the new bytes and the caller decides where they go.
     """
-    def __init__(self, percorso, standard=False):
-        """percorso: the .qet file; standard: also check the rules of the company standard."""
+    def __init__(self, percorso, standard=False, dati=None):
+        """percorso: the .qet file; standard: also check the rules of the company standard; dati: its content, if it is not the one on disk."""
         if not REGOLE:
             carica_regole()
         self.con_standard = standard
         self.file = Path(percorso)
-        self.dati = self.file.read_bytes()
+        self.dati = self.file.read_bytes() if dati is None else dati
         self.root = ET.fromstring(self.dati)
         if self.root.tag != "project":
             raise ValueError("non sembra un progetto QElectroTech")
@@ -812,6 +815,42 @@ class Controllo:
                 self.segna(ERR, "Bobine, contatti e rimandi", s.pos, "Freccia di rimando pagina non collegata (filo %s)." % (", ".join(fili) or "nessuno"))
             elif s.tipo == "master" and s.sottotipo == "coil" and not SIMBOLO_PLC.search(s.tipo_file):      # a PLC module without channels is not a coil
                 self.segna(ATT, "Bobine, contatti e rimandi", s.pos, "Bobina %s senza nessun contatto collegato." % s.sigla)
+        for a, b, dubbio in self.coppie_rimandi():
+            n = num(self.fili_di[(a.uuid, 0)][0][1])
+            self.proponi("Rimandi di pagina", a.pos, "Freccia in partenza del filo %s." % n, "non collegata", b.pos, (a.uuid, b.uuid), nota=dubbio)
+
+    def coppie_rimandi(self):
+        """Free page arrows to link, by wire number, from the first page to the last: [(outgoing, incoming, doubt)].
+        Same order as the chained folio reports of QElectroTech 0.200, which goes by label: never two arrows of the same page, links already made are not touched.
+        """
+        per = collections.defaultdict(list)
+        for s in self.simboli.values():
+            if s.tipo in ("next_report", "previous_report") and not s.link:
+                n = {num(f[1]) for k in range(len(s.term)) for f in self.fili_di[(s.uuid, k)]}
+                if len(n) == 1 and n != {""}:
+                    per[n.pop()].append(s)
+        r = []
+        for v in per.values():
+            v.sort(key=lambda s: (s.pag.i, s.x, s.y))
+            quante = collections.Counter(s.tipo for s in v)
+            dubbio = "" if quante["next_report"] == quante["previous_report"] else "Frecce libere con questo numero: %d in partenza e %d in arrivo. Controlla che la coppia sia giusta." % (quante["next_report"], quante["previous_report"])
+            partono, arrivano = [], []
+            for s in v:
+                if s.tipo == "next_report":
+                    partono.append(s)
+                    continue
+                a = next((x for x in partono if x.pag is not s.pag), None)
+                if a:
+                    partono.remove(a)
+                    r.append((a, s, dubbio))
+                else:
+                    arrivano.append(s)
+            for a in partono:       # what is left goes back to a previous page
+                b = next((x for x in arrivano if x.pag is not a.pag), None)
+                if b:
+                    arrivano.remove(b)
+                    r.append((a, b, "La freccia torna a una pagina precedente: controlla che sia giusto."))
+        return sorted(r, key=lambda x: (x[0].pag.i, x[0].y, x[0].x))
 
     def scollegati(self):
         """Symbol terminals without a wire, and symbols that touch each other without a wire in between.
@@ -2263,58 +2302,129 @@ class Controllo:
         return nuovo, len(fatte)
 
     # ---------------- PLC pages inside the diagram ----------------
-    def pagine_plc(self, rele=()):
-        """(PLC pages made by the program and never touched, labels and PLC addresses drawn on the other pages).
-        rele: labels of the relay coils that will be drawn again: they keep their contacts.
+    def pagine_plc(self, moduli=(), rele=None, firme=True):
+        """PLC pages made by the program: (lists of part numbers, summaries, {page: module of a page of channels}, touched pages).
 
-        A page changed by hand, or linked to symbols of other pages, cannot be made again without losing work:
-        it stays as it is, and with it the other pages of the same modules.
+        Touched: drawing changed by hand (symbols, wires, texts, labels), shapes added, or linked to symbols of other pages.
+        firme: False when the texts have just been changed by the program, so the fingerprints do not count. rele: labels of the relay coils that will be drawn again:
+        they keep their contacts, so they do not count. None: the links are not looked at.
         """
         di = collections.defaultdict(list)
         for s in self.simboli.values():
             di[s.pag.i].append(s)
-        sigle = {i: {s.sigla for s in v if s.sigla and SIMBOLO_PLC.search(s.tipo_file)} for i, v in di.items()}
-        elenco = {i for i, v in di.items() if any("/elenco_codici_" in s.tipo_file for s in v)}      # the list of part numbers has no labels
-        nostre = {p.i for p in self.pagine if (sigle.get(p.i) or p.i in elenco) and all(PAGINA_PLC.search(s.tipo_file) for s in di[p.i])
-                  and not any(len(p.xml.findall(k)) for k in ("shapes/*", "images/*", "tables/*"))}
-        bobine = collections.Counter(s.sigla for i in nostre for s in di[i] if s.tipo_file.endswith(BOBINE_PLC))
-        rifatta = lambda s: s.tipo_file.endswith(BOBINE_PLC) and s.sigla in rele and bobine[s.sigla] == 1
-        while True:
-            fisse = set().union(*(sigle.get(p.i, set()) for p in self.pagine if p.i not in nostre))
-            via = {i for i in nostre if sigle[i] & fisse or any(
-                u in self.simboli and self.simboli[u].pag.i not in nostre and s.tipo not in RIMANDI and not rifatta(s) for s in di[i] for u in s.link)}
-            if not via:
-                break
-            nostre -= via
-        altri = [s for s in self.simboli.values() if s.pag.i not in nostre]
-        return nostre, altri
+        elenchi, riepiloghi, canali, toccate = set(), set(), {}, set()
+        for p in self.pagine:
+            nostri = [s for s in di[p.i] if PAGINA_PLC.search(s.tipo_file)]
+            pulita = len(nostri) == len(di[p.i])
+            titolo = pulita or re.match(r"(RIEPILOGO PLC|PLC SUMMARY|ELENCO CODICI PLC|PLC PART NUMBERS)\b", p.titolo)
+            can = [s for s in nostri if pagine_plc.CANALE.search(s.tipo_file) and s.sigla]
+            if can:
+                canali[p.i] = can[0].sigla
+            elif titolo and any("/elenco_codici_" in s.tipo_file for s in nostri):
+                elenchi.add(p.i)
+            elif titolo and any(pagine_plc.MODULO.search(s.tipo_file) for s in nostri):
+                riepiloghi.add(p.i)
+            elif pulita and any("/alimentazione." in s.tipo_file for s in nostri):        # only supply terminals: the module is in the title
+                m = next((m for m in moduli if p.titolo.startswith(m + " ")), None)
+                if m:
+                    canali[p.i] = m
+            else:
+                continue
+            if not pulita or any(len(p.xml.findall(k)) for k in ("shapes/*", "images/*", "tables/*")):
+                toccate.add(p.i)
+            elif firme and p.i in canali:
+                v = {s.info.get(pagine_plc.DISEGNO) for s in pagine_plc.portatori(self, p.i)} - {None, ""}       # pages of earlier versions have none
+                if v and v != {pagine_plc.firma(self, p.i, num, testo_html)}:
+                    toccate.add(p.i)
+        tutte = elenchi | riepiloghi | set(canali)
+        bobine = collections.Counter(s.sigla for i in canali for s in di[i] if s.tipo_file.endswith(BOBINE_PLC))
+        for i in canali if rele is not None else ():
+            if any(u in self.simboli and self.simboli[u].pag.i not in tutte and s.tipo not in RIMANDI
+                   and not (s.tipo_file.endswith(BOBINE_PLC) and s.sigla in rele and bobine[s.sigla] == 1) for s in di[i] for u in s.link):
+                toccate.add(i)
+        return elenchi, riepiloghi, canali, toccate
 
-    def inserisci_plc(self, moduli, crea):
-        """Appends the pages of the PLC modules to the diagram. moduli: {label: groups} from genera_plc.prepara;
-        crea: function that makes the project out of the chosen modules. Returns (bytes, summary).
+    def inserisci_plc(self, moduli, crea, prima=None):
+        """Draws the pages of the PLC modules, always in the same order: part numbers, summaries, modules as in the table. Returns (bytes, summary).
+        moduli: {label: groups} from genera_plc.prepara; crea: function that makes the project out of the chosen modules;
+        prima: rows of the table saved before (see pagine_plc.aggiorna).
 
-        Steps: remove the previous PLC pages and their unused symbols, generate the new ones, take title block and numbering from the diagram,
-        link the supply arrows to those already drawn, then read everything back and compare it with the original.
+        First the texts and the wire numbers of the pages already there follow the table, then the pages are made again.
+        A page touched by hand is not made again: it keeps its drawing and only takes its place in the order.
         """
-        nostre, altri = self.pagine_plc({genera_plc.sigla_rele(c) for g in moduli.values() for t, b in g.items() if t == "DO" for c in b["can"] if c["dis"] != "no" and genera_plc.e_rele(c["mors"])})
+        if re.match(rb"\s*<\?xml[^>]*encoding=[\"'](?!utf-?8)", self.dati, re.I):
+            raise ValueError("il file non è in UTF-8")
+        _, _, canali, toccate = self.pagine_plc(moduli)
+        toccate &= set(canali)
+        nostri = set(canali.values())
         gia, usate = collections.OrderedDict(), collections.OrderedDict()
-        plc = [s for s in altri if s.e_plc or s.indirizzi]
+        nostra = lambda s: SIMBOLO_PLC.search(s.tipo_file) and s.sigla in moduli
+        altri = [s for s in self.simboli.values() if not nostra(s)]
         for nome, g in moduli.items():
+            if nome in nostri:
+                continue
             ind = {c["ad"].lstrip("%") for b in g.values() for c in b["can"]}
-            v = [s for s in plc if s.sigla.lstrip("-") == nome.lstrip("-") or ind & set(s.indirizzi)]
+            stesso = lambda s: s.sigla.lstrip("-") == nome.lstrip("-")
+            v = [s for s in altri if s.pag.i not in canali and (s.e_plc or s.indirizzi) and (stesso(s) or ind & set(s.indirizzi))]
             if v:
                 gia[nome] = sorted({s.pag.i for s in v})
             else:
-                v = [s for s in altri if s.sigla and s.sigla.lstrip("-") == nome.lstrip("-")]
+                v = [s for s in altri if s.pag.i not in canali and s.sigla and stesso(s)]
                 if v:
                     usate[nome] = sorted({s.pag.i for s in v})
         scelti = collections.OrderedDict((k, v) for k, v in moduli.items() if k not in gia)
         pag = lambda v: ", ".join(self.pagine[i].folio for i in v[:6]) + (" e altre" if len(v) > 6 else "")
         fermi = ["%s (pag. %s)" % (k, pag(v)) for k, v in gia.items()]
         if not scelti:
-            raise ValueError("Questi moduli sono già disegnati in pagine fatte a mano, modificate o collegate al resto dello schema: %s.\nNon li tocco e non c'è altro da inserire." % "; ".join(fermi))
-        if re.match(rb"\s*<\?xml[^>]*encoding=[\"'](?!utf-?8)", self.dati, re.I):
-            raise ValueError("il file non è in UTF-8")
+            raise ValueError("Questi moduli sono già disegnati in pagine fatte a mano: %s.\nNon li tocco e non c'è altro da inserire." % "; ".join(fermi))
+        rele = {genera_plc.sigla_rele(c) for g in scelti.values() for t, b in g.items() if t == "DO" for c in b["can"] if c["dis"] != "no" and genera_plc.e_rele(c["mors"])}
+        mod, chi, testi, resta, vecchi = pagine_plc.aggiorna(self, scelti, num, prima)
+        c = Controllo(self.file, self.con_standard, self._scrivi(mod)) if mod else self
+        dati, n = c._rifai_plc(scelti, crea, rele, toccate, chi, testi, resta, vecchi)
+        return dati, dict(n, fermi=fermi, moduli=len(scelti), rinumerati=any(k[1:] == ("attr", "num") for k in mod),
+                          usate=["%s (pag. %s)" % (k, pag(v)) for k, v in usate.items()])
+
+    def _rifai_plc(self, moduli, crea, rele, ritoccate, chi, testi, resta, vecchi):
+        """Second half of inserisci_plc, when the texts already follow the table. ritoccate: pages whose drawing was changed by hand; chi: {channel symbol: its channel}; testi: {channel symbol: description to replace};
+        resta: {channel symbol: [what is left to do by hand]}; vecchi: {channel symbol: address it had}."""
+        elenchi, riepiloghi, canali, toccate = self.pagine_plc(moduli, rele, False)
+        # the links to coils drawn again are judged here, everything else before the texts were changed
+        toccate |= ritoccate
+        di = collections.defaultdict(list)
+        for s in self.simboli.values():
+            di[s.pag.i].append(s)
+        chiave = lambda s: (s.sigla, chi[s.uuid]["tipo"], chi[s.uuid]["ad"])
+        disegnati = {i: {chiave(s): s for s in di[i] if s.uuid in chi} for i in canali}
+        ferme = {i for i in canali if i in toccate}
+
+        # which of the new pages are not needed, because their channels are on a touched page
+        fogli = crea(moduli, set(), lambda k, c=None: "").pag
+        while True:
+            coperti = {k for i in ferme for k in disegnati[i]}
+            v = {i for f in fogli for i in canali if i not in ferme and set(f.get("canali", ())) & coperti and (set(f["canali"]) - coperti) & set(disegnati[i])}
+            if not v:
+                break
+            ferme |= v
+        posto, messe, manca = [], set(), []           # the pages in their order: ("nuova", k) or ("ferma", i)
+        for k, f in enumerate(fogli):
+            su = set(f.get("canali", ()))
+            if "modulo" in f and not su:                # a page with the supply terminals only
+                v = [i for i in sorted(ferme) if canali[i] == f["modulo"] and not disegnati[i] and i not in messe][:1]
+            else:
+                v = [i for i in sorted(ferme) if su & set(disegnati[i])]
+            if v:
+                posto += [("ferma", i) for i in v if i not in messe]
+                messe.update(v)
+                manca += sorted(su - coperti)
+            else:
+                posto.append(("nuova", k))
+        for i in sorted(ferme - messe):                 # modules or channels that are no longer in the table: after the pages of the same module
+            k = [n for n, (t, x) in enumerate(posto) if (canali[x] if t == "ferma" else fogli[x].get("modulo")) == canali[i]]
+            posto.insert(k[-1] + 1 if k else len(posto), ("ferma", i))
+
+        nostre = elenchi | riepiloghi | set(canali)
+        altri = [s for s in self.simboli.values() if s.pag.i not in nostre]
+        filo = lambda s: next((num(f[1]) for f in self.fili_di.get((s.uuid, 0), []) if num(f[1])), "")
         conta = [-1]
 
         def vecchia(v, a):
@@ -2324,7 +2434,8 @@ class Controllo:
             return False
         dati = togli_elementi(self.dati, vecchia)
         # symbol definitions left without pages are removed; those still in use stay, and the new ones take another name
-        libera = lambda n: b"embed://import/" + n.encode("utf-8") + b"/" not in dati
+        tenute = b"".join(ET.tostring(self.pagine[i].xml) for i in ferme | (toccate & (elenchi | riepiloghi)))
+        libera = lambda n: b"embed://import/" + n.encode("utf-8") + b"/" not in dati + tenute
         cat = ["project", "collection", "category", "category"]
         dentro = [x.get("name", "") for x in ET.fromstring(dati).findall("collection/category[@name='import']/category")]
         orfane = {n for n in dentro if CATEGORIA_PLC.match(n) and libera(n)}
@@ -2335,9 +2446,28 @@ class Controllo:
             return v == cat and liv[3] == "import" and a.get("name") in orfane
         dati = togli_elementi(dati, orfana)
         nome = next(n for n in ["plc"] + ["plc_%d" % k for k in range(2, len(dentro) + 3)] if n not in set(dentro) - orfane)
+
+        # where the pages go: in the place of the ones already there; after all the others if the pages have numbers written by hand
+        resta_ = ET.fromstring(dati)
+        vere = [p for p in self.pagine if p.i not in nostre] or self.pagine
+        modello = vere[-1].xml
+        quante = len(resta_.findall("diagram"))
+        numeri = [int(m.group()) for m in (re.match(r"\d+", d.get("folio") or "") for d in resta_.findall("diagram")) if m]
+        folio = max(numeri or [quante])
+        inizio = sum(p.i not in nostre and p.i < min(nostre) for p in self.pagine) if nostre and not numeri else quante
+
+        def etichetta(k):
+            """Page number to write in the title block of the k-th page of the group."""
+            f = modello.get("folio") or ""
+            return f if "%" in f or not numeri else str(folio + k)
+
+        def numero(k, c=None):
+            """The same number as it is read, for the Page column of the summary. k: new page; c: channel, which may be on a touched page."""
+            n = next((n for n, (t, x) in enumerate(posto, 1) if (t == "ferma" and c in disegnati[x]) or (t == "nuova" and x == k - 1)), None)
+            return Pagina(inizio + n - 1, ET.Element("diagram", dict(modello.attrib, folio=etichetta(n)))).folio if n else ""
+
         # page arrows: first those of the diagram already linked to the pages being replaced, then the free ones with the same wire
-        filo = lambda s: next((num(f[1]) for f in self.fili_di.get((s.uuid, 0), []) if num(f[1])), "")
-        vecchie = {s.uuid: s for s in self.simboli.values() if s.pag.i in nostre and s.tipo in RIMANDI}
+        vecchie = {s.uuid: s for s in self.simboli.values() if s.pag.i in nostre - ferme and s.tipo in RIMANDI}
         fuori = [s for s in altri if s.tipo in RIMANDI]
         unite, libere = {}, collections.defaultdict(list)       # (wire, type of the arrow in the diagram) -> arrow
         for s in fuori:
@@ -2349,43 +2479,142 @@ class Controllo:
         for k, v in libere.items():
             if len(v) == 1:
                 unite.setdefault(k, v[0])
-        resta = ET.fromstring(dati)
-        vere = [p for p in self.pagine if p.i not in nostre] or self.pagine
-        modello = vere[-1].xml
-        prima_ = len(resta.findall("diagram"))
-        numeri = [int(m.group()) for m in (re.match(r"\d+", d.get("folio") or "") for d in resta.findall("diagram")) if m]
-        folio = max(numeri or [prima_])
-
-        def etichetta(k):
-            """Page number to write in the title block of the k-th new page."""
-            f = modello.get("folio") or ""
-            return f if "%" in f or not numeri else str(folio + k)
-
-        def numero(k):
-            """The same number as it is read, for the Page column of the summary."""
-            return Pagina(prima_ + k - 1, ET.Element("diagram", dict(modello.attrib, folio=etichetta(k)))).folio
-        testo = crea(scelti, {f for f, t in unite if t == "previous_report"}, numero).xml()
+        testo = crea(moduli, {f for f, t in unite if t == "previous_report"}, numero).xml()
         nuovo = ET.fromstring(testo.replace("embed://import/plc/", "embed://import/%s/" % nome))
         categoria = nuovo.find("collection/category/category")
         categoria.set("name", nome)
-        base = 1 + max([int(x.get("id")) for x in resta.iter("terminal") if (x.get("id") or "").isdigit()] or [0])
-        ordine = max([int(d.get("order")) for d in resta.findall("diagram") if (d.get("order") or "").isdigit()] + [len(resta.findall("diagram"))])
-        fatte = []
-        for k, d in enumerate(nuovo.findall("diagram"), 1):
+        base = 1 + max([int(x.get("id")) for x in self.root.iter("terminal") if (x.get("id") or "").isdigit()] or [0])
+        nuovi = nuovo.findall("diagram")
+        for d in nuovi:
             for a, v in modello.attrib.items():
                 if a not in FORMATO_PAGINA:
                     d.set(a, v)
-            d.set("order", str(ordine + k))
-            d.set("folio", etichetta(k))
             if modello.find("properties") is not None:
                 d.insert(0, modello.find("properties"))
             for x in d.findall("elements/element/terminals/terminal"):
                 x.set("id", str(base + int(x.get("id"))))
-        # a relay coil drawn again is still the same symbol: it keeps its identifier, so the contacts on the other pages stay linked
-        bobine = {s.sigla: s for s in self.simboli.values() if s.pag.i in nostre and s.sigla and s.tipo_file.endswith(BOBINE_PLC) and any(u in self.simboli for u in s.link)}
-        for d in nuovo.findall("diagram"):
+        gruppo = [nuovi[x] if t == "nuova" else copy.deepcopy(self.pagine[x].xml) for t, x in posto]
+        rifatte = [d for d, (t, _) in zip(gruppo, posto) if t == "nuova"]
+        for k, (d, (t, _)) in enumerate(zip(gruppo, posto), 1):
+            if t == "nuova" or numeri:
+                d.set("folio", etichetta(k))
+        info = lambda e, k: next((x.text or "" for x in e.iter("elementInformation") if x.get("name") == k), "")
+
+        # what was added by hand to the lists goes on the new ones
+        for i in sorted(toccate & (elenchi | riepiloghi)):
+            sigle = {s.sigla for s in di[i] if pagine_plc.MODULO.search(s.tipo_file)}
+            adatte = [d for d in rifatte if any(("/elenco_codici_" if i in elenchi else "/modulo_") in e.get("type") for e in d.iter("element"))]
+            d = next((d for d in adatte if any(info(e, "label") in sigle for e in d.iter("element"))), adatte[0] if adatte else rifatte[0] if rifatte else gruppo[0])
+            miei = {s.uuid for s in di[i] if not PAGINA_PLC.search(s.tipo_file)}
+            for ramo in ("elements", "conductors", "shapes", "images", "tables"):
+                for e in self.pagine[i].xml.findall(ramo + "/*"):
+                    if ramo == "elements" and e.get("uuid") not in miei or ramo == "conductors" and not {e.get("element1"), e.get("element2")} <= miei:
+                        continue
+                    if d.find(ramo) is None:
+                        ET.SubElement(d, ramo)
+                    d.find(ramo).append(copy.deepcopy(e))
+
+        # the summary and the channels of the touched pages: same links as if the page had been made again
+        vecchio = {k: s for i in ferme for k, s in disegnati[i].items()}
+        cambia, togli = {}, set()
+        for k, d in enumerate(nuovi):
+            if ("nuova", k) not in posto:
+                for e in d.iter("element"):
+                    if pagine_plc.CANALE.search(e.get("type")):
+                        s = vecchio.get((info(e, "label"), pagine_plc.CANALE.search(e.get("type")).group(1).upper(), info(e, "plc_address") or (e.findtext("dynamic_texts/dynamic_elmt_text/text") or "")))
+                        if s and s.sottotipo == "plc":
+                            cambia[e.get("uuid")] = s.uuid
+                    togli.add(e.get("uuid"))
+        master = {s.sigla: s for i in riepiloghi for s in di[i] if pagine_plc.MODULO.search(s.tipo_file)}
+        legati = {}
+        ci_sono = {s.uuid for s in altri} | {s.uuid for i in ferme for s in di[i]}
+        for d in rifatte:
+            for e in d.iter("element"):
+                m = master.get(info(e, "label")) if pagine_plc.MODULO.search(e.get("type")) else None
+                lk = e.find("links_uuids")
+                if m:
+                    cambia[e.get("uuid")] = m.uuid
+                for x in list(lk) if lk is not None else ():
+                    if x.get("uuid") in togli and x.get("uuid") not in cambia:
+                        lk.remove(x)
+                if m:                                       # contacts drawn elsewhere by hand and linked to the module
+                    for u in m.link:
+                        if u in {s.uuid for s in altri}:
+                            ET.SubElement(lk, "link_uuid", uuid=u)
+        for d in rifatte:
+            for e in d.iter():
+                for a in ("uuid", "element1", "element2"):
+                    if e.get(a) in cambia and e.tag in ("element", "link_uuid", "conductor"):
+                        e.set(a, cambia[e.get(a)])
+            for e in d.iter("element"):
+                if pagine_plc.MODULO.search(e.get("type")):
+                    legati.update((x.get("uuid"), e.get("uuid")) for x in e.iter("link_uuid"))
+        ci_sono |= {e.get("uuid") for d in rifatte for e in d.iter("element")}
+        campi = lambda x, y, pt, t: ET.Element("input", dict(x=str(x), y=str(y), z="5", text=t, font=genera_plc.F % pt, rotation="0", color="#000000"))
+        for d, (t, i) in zip(gruppo, posto):
+            if t == "nuova":
+                continue
+            simboli = {s.uuid: s for s in di[i]}
             for e in d.findall("elements/element"):
-                s = bobine.pop(next((x.text or "" for x in e.iter("elementInformation") if x.get("name") == "label"), ""), None) if e.get("type").endswith(BOBINE_PLC) else None
+                s = simboli.get(e.get("uuid"))
+                if s is None or s.tipo in RIMANDI:
+                    continue
+                lk = e.find("links_uuids")
+                for x in list(lk) if lk is not None else ():
+                    if x.get("uuid") not in ci_sono:
+                        lk.remove(x)
+                if s.uuid in legati and not (lk is not None and any(x.get("uuid") == legati[s.uuid] for x in lk)):
+                    if lk is None:
+                        lk = ET.SubElement(e, "links_uuids")
+                    ET.SubElement(lk, "link_uuid", uuid=legati[s.uuid])
+                if s.uuid in testi and not pagine_plc.descrizione(d, s.x, s.y, testi[s.uuid], chi[s.uuid]["des"] or T("RISERVA"), testo_html, campi):
+                    resta[s.uuid].append(T("descrizione") + " " + (chi[s.uuid]["des"] or T("RISERVA")))
+            # title of the page and heading: new addresses, new part number
+            ind = {vecchi[s.uuid]: chi[s.uuid]["ad"] for s in di[i] if s.uuid in chi and vecchi[s.uuid]}
+            if any(a != b for a, b in ind.items()):
+                d.set("title", re.sub(r"(?<![\w.])(%s)(?![\w.])" % "|".join(map(re.escape, sorted(ind, key=len, reverse=True))), lambda m: ind[m.group()], d.get("title") or ""))
+            if canali[i] in moduli:
+                b = next(iter(moduli[canali[i]].values()))
+                for x in d.findall("inputs/input"):
+                    v = testo_html(x.get("text")).split()
+                    if float(x.get("y") or 0) < 50 and v[:1] == [canali[i]] and len(v) > 1 and b["c"]["Codice"] not in v:
+                        x.set("text", next((z.get("text") for k, f in enumerate(fogli) if f.get("modulo") == canali[i] for z in nuovi[k].findall("inputs/input") if float(z.get("y")) == 30), x.get("text")))
+
+        # supply lines: one chain through all the pages, in their order
+        def frecce(d):
+            """[(arrow, wire, True if it comes in)] of the horizontal page arrows of the program."""
+            fili = {c.get("element" + k): num(c.get("num")) for c in d.iter("conductor") for k in "12"}
+            return [(e, fili.get(e.get("uuid"), ""), e.get("type").endswith("/%s.elmt" % genera_plc.ARRIVA)) for e in d.findall("elements/element")
+                    if PAGINA_PLC.search(e.get("type")) and e.get("type").rsplit("/", 1)[-1][:-5] in genera_plc.FRECCE and int(float(e.get("orientation") or 0)) % 4 == 0]
+
+        def collega(e, uuid):
+            lk = e.find("links_uuids")
+            if lk is None:
+                lk = ET.Element("links_uuids")
+                e.insert(list(e).index(e.find("terminals")) + 1 if e.find("terminals") is not None else 0, lk)
+            for x in list(lk):
+                lk.remove(x)
+            if uuid:
+                ET.SubElement(lk, "link_uuid", uuid=uuid)
+        fuori_ = {s.uuid for s in altri}
+        aperte = {}
+        for d in gruppo:
+            v = [x for x in frecce(d) if x[1] and not any(z.get("uuid") in fuori_ for z in x[0].iter("link_uuid"))]
+            for e, w, entra in v:
+                collega(e, None)
+            for e, w, entra in v:
+                if entra and w in aperte:
+                    collega(e, aperte[w].get("uuid"))
+                    collega(aperte.pop(w), e.get("uuid"))
+            for e, w, entra in v:
+                if not entra:
+                    aperte[w] = e
+
+        # a relay coil drawn again is still the same symbol: it keeps its identifier, so the contacts on the other pages stay linked
+        bobine = {s.sigla: s for i in set(canali) - ferme for s in di[i] if s.sigla and s.tipo_file.endswith(BOBINE_PLC) and any(u in self.simboli for u in s.link)}
+        for d in rifatte:
+            for e in d.findall("elements/element"):
+                s = bobine.pop(info(e, "label"), None) if e.get("type").endswith(BOBINE_PLC) else None
                 if s:
                     for w in d.iter("conductor"):
                         for k in ("element1", "element2"):
@@ -2397,36 +2626,41 @@ class Controllo:
                             ET.SubElement(e.find("links_uuids"), "link_uuid", uuid=u)
         if bobine:
             raise ValueError("Queste bobine hanno contatti collegati e non verrebbero ridisegnate: %s. Non ho inserito nulla." % ", ".join(sorted(bobine)))
-        # link the arrows of the new pages to those of the diagram and write the references with the real page numbers
-        dove = {e.get("uuid"): (n, float(e.get("x")), float(e.get("y"))) for n, d in enumerate(resta.findall("diagram") + nuovo.findall("diagram"), 1) for e in d.iter("element") if e.get("uuid")}
+
+        # link the arrows of the pages to those of the diagram and write the references with the real page numbers
+        finali = resta_.findall("diagram")
+        finali[inizio:inizio] = gruppo
+        dove = {e.get("uuid"): (n, float(e.get("x")), float(e.get("y"))) for n, d in enumerate(finali, 1) for e in d.iter("element") if e.get("uuid")}
         legami, usati = {}, set()
-        for d in nuovo.findall("diagram"):
+        for d, (t, _) in zip(gruppo, posto):
             fili = {c.get("element" + k): num(c.get("num")) for c in d.iter("conductor") for k in "12"}
+            linea = {id(x[0]) for x in frecce(d)}
             for e in d.findall("elements/element"):
                 n = e.get("type").rsplit("/", 1)[-1][:-5]
-                if n not in genera_plc.FRECCE:
+                if n not in genera_plc.FRECCE or not PAGINA_PLC.search(e.get("type")):
                     continue
                 lk = e.find("links_uuids")
                 k = (fili.get(e.get("uuid"), ""), "next_report" if n == genera_plc.ARRIVA else "previous_report")
-                if not len(lk) and k in unite and k not in usati:
+                if (lk is None or not len(lk)) and k in unite and k not in usati and (t == "nuova" or id(e) in linea):
                     usati.add(k)
-                    ET.SubElement(lk, "link_uuid", uuid=unite[k].uuid)
+                    collega(e, unite[k].uuid)
+                    lk = e.find("links_uuids")
                     legami[unite[k].uuid] = e.get("uuid")
-                t = genera_plc.riferimento(*dove[lk[0].get("uuid")]) if len(lk) else ""
+                scritta = genera_plc.riferimento(*dove[lk[0].get("uuid")]) if lk is not None and len(lk) and lk[0].get("uuid") in dove else ""
                 z = e.find("dynamic_texts/dynamic_elmt_text")
-                z.set("x", str(genera_plc.x_scritta(n, t)))
-                z.find("text").text = t
+                if z is not None and z.find("text") is not None:
+                    z.set("x", str(genera_plc.x_scritta(n, scritta)))
+                    z.find("text").text = scritta
         persi = sorted({s.pos for s in fuori if s.uuid not in legami and any(u in vecchie for u in s.link)})
-        toccate = {s.uuid for s in fuori if s.uuid in legami or any(u in vecchie for u in s.link)}
-        for d in nuovo.findall("diagram"):
-            fatte.append(ET.tostring(d, encoding="utf-8"))
+        toccate_ = {s.uuid for s in fuori if s.uuid in legami or any(u in vecchie for u in s.link)}
+        fatte = [ET.tostring(d, encoding="utf-8") for d in gruppo]
         ora = [None]
 
         def vecchio_legame(v, a):
             if v[-1] == "element" and a.get("uuid"):
                 ora[0] = a.get("uuid")
-            return v[-1] == "link_uuid" and ora[0] in toccate and a.get("uuid") in vecchie
-        if toccate:
+            return v[-1] == "link_uuid" and ora[0] in toccate_ and a.get("uuid") in vecchie
+        if toccate_:
             dati = togli_elementi(dati, vecchio_legame)
         for s, n in legami.items():
             def suo(v, a, s=s):
@@ -2436,54 +2670,92 @@ class Controllo:
             pezzo = ('<link_uuid uuid="%s"/>' % n).encode()
             dati = (aggiungi_dentro(dati, suo, pezzo)
                     or aggiungi_dentro(dati, lambda v, a, s=s: v[-1] == "element" and a.get("uuid") == s, b"<links_uuids>" + pezzo + b"</links_uuids>"))
-            if self.simboli[s].tipo_file.endswith("/%s.elmt" % genera_plc.ARRIVA):       # QET does not realign to the right a text that was empty
-                scritta = genera_plc.riferimento(*dove[n])
-
-                def sua(v, a, s=s):
-                    if v[-1] == "element" and a.get("uuid"):
-                        ora[0] = a.get("uuid")
-                    return v[-1] == "dynamic_elmt_text" and ora[0] == s and a.get("text_from") == "ElementInfo"
-                for i, j, _ in posizioni(dati, sua)[:1]:
-                    z = re.sub(rb'(<dynamic_elmt_text\b[^>]*?\sx=")[^"]*', lambda m: m.group(1) + str(genera_plc.x_scritta(genera_plc.ARRIVA, scritta)).encode(), dati[i:j], count=1)
-                    z = re.sub(rb"<text ?/>|<text>[^<]*</text>", b"<text>" + scritta.encode() + b"</text>", z, count=1)
-                    dati = dati[:i] + z + dati[j:]
+            if self.simboli[s].tipo_file.endswith("/%s.elmt" % genera_plc.ARRIVA):
+                dati = self._scritta_arrivo(dati, s, genera_plc.riferimento(*dove[n]))
         pagine = b"\n    " + b"\n    ".join(fatte)
-        k = [j for _, j, _ in posizioni(dati, lambda v, a: v == ["project", "diagram"])]
-        k = k or [i for i, _, _ in posizioni(dati, lambda v, a: v == cat[:2])]      # there were only PLC pages: insert before the symbols
-        dati = dati[:k[-1]] + pagine + dati[k[-1]:] if k else aggiungi_dentro(dati, lambda v, a: v == cat[:1], pagine)
+        k = posizioni(dati, lambda v, a: v == ["project", "diagram"])
+        # there were only PLC pages: insert before the symbols
+        taglio = k[inizio - 1][1] if inizio else k[0][0] if k else next((i for i, _, _ in posizioni(dati, lambda v, a: v == cat[:2])), None)
+        if inizio == 0:
+            pagine += b"\n    "
+        dati = dati[:taglio] + pagine + dati[taglio:] if taglio is not None else aggiungi_dentro(dati, lambda v, a: v == cat[:1], pagine)
+        for n, (i, _, _) in reversed(list(enumerate(posizioni(dati, lambda v, a: v == ["project", "diagram"]), 1))):       # "order" follows the position
+            m = TAG_XML.match(dati, i)
+            dati = dati[:i] + re.sub(rb'(\sorder\s*=\s*)("[^"]*"|\'[^\']*\')', lambda z: z.group(1) + b'"%d"' % n, m.group(), count=1) + dati[m.end():]
         c = ET.tostring(categoria, encoding="utf-8")
         imp = b'<category name="import"><names><name lang="it">Importati</name></names>' + c + b"</category>"
         dati = (aggiungi_dentro(dati, lambda v, a: v == cat[:3] and a.get("name") == "import", c)
                 or aggiungi_dentro(dati, lambda v, a: v == cat[:2], imp)
                 or aggiungi_dentro(dati, lambda v, a: v == cat[:1], b"<collection>" + imp + b"</collection>"))
-        # check again: right number of pages, the others identical, every new symbol with its definition
+
+        # check again: right pages in the right order, the others identical, the drawing of the touched ones unchanged, every new symbol with its definition
         fine = ET.fromstring(dati)
+
         def senza_legami(d):
             """Page without the links and texts that are allowed to change, to compare before and after."""
             d = copy.deepcopy(d)
+            d.attrib.pop("order", None)
             for e in d.iter("element"):
-                for k in ("links_uuids", "dynamic_texts") if e.get("uuid") in toccate else ():
+                for k in ("links_uuids", "dynamic_texts") if e.get("uuid") in toccate_ else ():
                     if e.find(k) is not None:
                         e.remove(e.find(k))
-            return ET.tostring(d)
-        prima = [senza_legami(p.xml) for p in self.pagine if p.i not in nostre]
+            return ET.tostring(d).strip()
+
+        def disegno(d):
+            """The drawing alone: symbols and wires."""
+            return (sorted((e.get("uuid") or "", e.get("type"), e.get("x"), e.get("y"), e.get("orientation") or "") for e in d.findall("elements/element")),
+                    sorted(tuple(c.get(a) or "" for a in ("element1", "terminal1", "element2", "terminal2", "num")) + (ET.tostring(c, method="xml"),) for c in d.findall("conductors/conductor")))
         dopo = fine.findall("diagram")
+        dentro_ = dopo[inizio:inizio + len(gruppo)]
         def_ = {"embed://import/%s/%s" % (x.get("name"), e.get("name")) for x in fine.findall("collection/category[@name='import']/category") for e in x.findall("element")}
-        if (len(dopo) != len(prima) + len(fatte) or [senza_legami(d).strip() for d in dopo[:len(prima)]] != [x.strip() for x in prima]
-                or any(e.get("type") not in def_ for d in dopo[len(prima):] for e in d.findall("elements/element"))):
+        if (len(dopo) != quante + len(gruppo) or [senza_legami(d) for d in dopo[:inizio] + dopo[inizio + len(gruppo):]] != [senza_legami(p.xml) for p in self.pagine if p.i not in nostre]
+                or any(disegno(d) != disegno(self.pagine[i].xml) for d, (t, i) in zip(dentro_, posto) if t == "ferma")
+                or any(PAGINA_PLC.search(e.get("type")) and e.get("type") not in def_ for d in dentro_ for e in d.findall("elements/element"))
+                or len(self.uuid_doppi(dopo)) > len(self.uuid_doppi(self.root.findall("diagram")))):
             raise ValueError("verifica delle pagine PLC fallita, copia non scritta")
         for s, n in legami.items():
             if not any(e.get("uuid") == s and [x.get("uuid") for x in e.iter("link_uuid")] == [n] for d in dopo for e in d.iter("element")):
                 raise ValueError("verifica dei rimandi delle pagine PLC fallita, copia non scritta")
-        return dati, dict(nuove=len(fatte), collegate=len(legami), persi=persi, moduli=len(scelti), sostituite=len(nostre), fermi=fermi,
-                          usate=["%s (pag. %s)" % (k, pag(v)) for k, v in usate.items()])
+
+        # the new pages carry the fingerprint of their drawing, to recognise later what is changed by hand
+        c = Controllo(self.file, self.con_standard, dati)
+        mod = {}
+        for n, (t, _) in enumerate(posto, inizio):
+            if t == "nuova":
+                v = pagine_plc.portatori(c, n)
+                w = pagine_plc.firma(c, n, num, testo_html) if v else ""
+                mod.update(((s.xml, "info", pagine_plc.DISEGNO), w) for s in v)
+        dati = c._scrivi(mod)
+
+        # what the table asks for and only a hand can draw
+        ora_ = {i: Pagina(inizio + n, d, len(dopo)).folio for n, (d, (t, i)) in enumerate(zip(gruppo, posto)) if t == "ferma"}
+        fare = []
+        for i in sorted(ora_, key=lambda i: posto.index(("ferma", i))):
+            for s in sorted(di[i], key=lambda s: (s.y, s.x)):
+                v = list(resta.get(s.uuid, ()))
+                if s.uuid in chi and chi[s.uuid]["dis"] == "no":
+                    v.append(T("da togliere"))
+                if v:
+                    fare.append("%s pag. %s: %s" % (chi[s.uuid]["ad"] if s.uuid in chi else s.sigla, ora_[i], ", ".join(v)))
+        fare += ["%s %s: %s" % (k[0], k[2], T("da disegnare")) for k in manca]
+        return dati, dict(nuove=len(rifatte), collegate=len(legami), persi=persi, sostituite=len(nostre - ferme), da_fare=fare,
+                          ritoccate=["%s (pag. %s)" % (canali[i], ora_[i]) for t, i in posto if t == "ferma"])
+
+    @staticmethod
+    def uuid_doppi(pagine):
+        """Identifiers used by more than one symbol."""
+        return [u for u, n in collections.Counter(e.get("uuid") for d in pagine for e in d.findall("elements/element") if e.get("uuid")).items() if n > 1]
 
     # ---------------- writing the corrections ----------------
     def correggi(self, scelte, spostati=None, campi=None):
         """Bytes of the corrected file. scelte: {id of the proposal: new text}; spostati: {terminal uuid: new strip}; campi: {uuid: {field: value}}."""
-        mod, parole = {}, collections.defaultdict(list)
+        mod, parole, coppie = {}, collections.defaultdict(list), {}
         for p in self.proposte:
             if p["id"] not in scelte:
+                continue
+            if isinstance(p["modifiche"], tuple):       # two page arrows to link
+                a, b = p["modifiche"]
+                coppie.update({a: b, b: a})
                 continue
             nuovo = scelte[p["id"]]
             if callable(p["modifiche"]):
@@ -2519,7 +2791,61 @@ class Controllo:
                     mod[(esistenti[k], "testo", None)] = t.strip()
                 elif t.strip():
                     mod[(e, "info", k)] = t.strip()
-        return self._scrivi(mod)
+        return self._collega(self._scrivi(mod), coppie)
+
+    def _collega(self, dati, coppie):
+        """Links page arrows without a link. coppie: {uuid: partner}, in both directions. Nothing else in the file changes."""
+        if not coppie:
+            return dati
+        dove = {s: (self.simboli[s].pag.i + 1, self.simboli[s].x, self.simboli[s].y) for s in coppie}
+        tagli, ora, par = [], [None, False, False], xml.parsers.expat.ParserCreate()      # ora: arrow, link written, reference text of an incoming arrow
+
+        def apre(n, a):
+            k = par.CurrentByteIndex
+            if n == "element" and a.get("uuid") in coppie:
+                ora[:] = a["uuid"], False
+            elif ora[0] and n == "links_uuids" and not ora[1]:
+                m = TAG_XML.match(dati, k)
+                pezzo = b'<link_uuid uuid="%s"/>' % coppie[ora[0]].encode()
+                tagli.append((m.start(), m.end(), b"<links_uuids>" + pezzo + b"</links_uuids>") if m.group(1) else (m.end(), m.end(), pezzo))
+                ora[1] = True
+
+        def chiude(n):
+            if n == "element" and ora[0]:
+                if not ora[1]:
+                    k = par.CurrentByteIndex
+                    tagli.append((k, k, b'<links_uuids><link_uuid uuid="%s"/></links_uuids>' % coppie[ora[0]].encode()))
+                ora[0] = None
+        par.StartElementHandler, par.EndElementHandler = apre, chiude
+        par.Parse(dati, True)
+        pezzi, k = [], 0
+        for i, j, v in tagli:
+            pezzi += [dati[k:i], v]
+            k = j
+        nuovi = b"".join(pezzi) + dati[k:]
+        for s, n in coppie.items():
+            if self.simboli[s].tipo_file.endswith("/%s.elmt" % genera_plc.ARRIVA):
+                nuovi = self._scritta_arrivo(nuovi, s, genera_plc.riferimento(*dove[n]))
+        # read again: each arrow has its partner only, all the rest is as before
+        prima, dopo = ({e.get("uuid"): [x.get("uuid") for x in e.iter("link_uuid")] for e in ET.fromstring(d).iter("element") if e.get("uuid")} for d in (dati, nuovi))
+        if dopo != dict(prima, **{s: [n] for s, n in coppie.items()}):
+            raise ValueError("i rimandi non tornano dopo la scrittura: non ho cambiato nulla")
+        return nuovi
+
+    @staticmethod
+    def _scritta_arrivo(dati, s, scritta):
+        """Writes the reference on the incoming arrow s: QET does not realign to the right a text that was empty."""
+        ora = [None]
+
+        def sua(v, a):
+            if v[-1] == "element" and a.get("uuid"):
+                ora[0] = a.get("uuid")
+            return v[-1] == "dynamic_elmt_text" and ora[0] == s and a.get("text_from") == "ElementInfo"
+        for i, j, _ in posizioni(dati, sua)[:1]:
+            z = re.sub(rb'(<dynamic_elmt_text\b[^>]*?\sx=")[^"]*', lambda m: m.group(1) + str(genera_plc.x_scritta(genera_plc.ARRIVA, scritta)).encode(), dati[i:j], count=1)
+            z = re.sub(rb"<text ?/>|<text>[^<]*</text>", b"<text>" + scritta.encode() + b"</text>", z, count=1)
+            dati = dati[:i] + z + dati[j:]
+        return dati
 
     def _scrivi(self, mod):
         """mod: {(element, "attr" | "testo" | "sigla" | "info", name): value} -> bytes of the file with only those points changed.
@@ -2884,6 +3210,11 @@ HTML_BLOCCO = """<div id=vb hidden>
 <div class=att><button class="p i i-ok" id=b_ok disabled>Applica</button><button id=b_piu>+ Altra modifica</button></div><p id=b_m role=status></p>
 <div id=bt></div><ul id=b_e class=attenzione></ul>
 <div class=largo><table id=b_t></table></div>
+<h2 class=tit>Numeri dei fili ripetuti</h2>
+<p>Dove molti fili della stessa pagina hanno lo stesso numero, lo lascia visibile solo dove serve: vicino alle frecce di rimando e ai morsetti. Il numero resta sul filo, è nascosta solo la scritta.</p>
+<div class=att><label>Pagine <input type=text id=n_p placeholder="tutte, es. 3, 5-8"></label><label>Numeri dei fili <input type=text id=n_n placeholder="tutti, es. L1, 24*"></label><button id=n_v>Cerca i numeri doppi</button><button class="p i i-ok" id=n_ok hidden>Nascondi i doppi</button></div><p id=n_m role=status></p><ul id=n_e class=attenzione></ul>
+<div class=largo><table id=n_t></table></div>
+<details><summary>Quali numeri restano visibili</summary><p>Accanto a ogni freccia di rimando. Sui due lati di un morsetto; se il numero cambia tra ingresso e uscita restano tutti. Nelle file di morsetti ponticellati con lo stesso numero: su ogni morsetto dal lato libero, e una volta sola sul lato in comune. Negli altri casi uno solo, sul filo più lungo. Per rimostrarne uno: in QElectroTech doppio clic sul filo e spunta "Testo visibile". Il programma lo ricorda e non lo nasconde più.</p></details>
 <details><summary>Cosa non si può cambiare da qui</summary><p>I numeri di pagina e linea che QET scrive da solo sotto contatti e bobine: hanno una grandezza fissa dentro QET. Le scritte che fanno parte del disegno del simbolo (es. 1/L1 su certi contatti): si cambiano nell'editor dei simboli. Il programma non controlla se i testi ingranditi si toccano tra loro: guarda la copia in QET.</p></details></div>"""
 
 JS_BLOCCO = r"""
@@ -2923,6 +3254,13 @@ el('x_esp').onclick=async()=>{el('x_ok').hidden=true;xt();let r=await xc('excel_
 el('x_leg').onclick=async()=>{el('x_ok').hidden=true;xd('Leggo...');const r=await xc('excel_leggi',{});if(!r.ok){xt();return xd('Niente da applicare finché non correggi questi punti nella tabella:',r.errore.split('\n'))}
  letto=r.letto;xt(r.righe);el('x_ok').hidden=!r.quanti;xd((r.quanti?`Modifiche: ${r.quanti}.`+(r.quanti>r.righe.length?` Qui sotto le prime ${r.righe.length}.`:''):'Nessuna modifica trovata: hai salvato la tabella?')+` (${r.file}, salvata alle ${r.ora})`,r.avvisi)};
 el('x_ok').onclick=async()=>{el('x_ok').hidden=true;xd('Aggiorno la copia...');const r=await xc('excel_scrivi',{letto});if(r.ok)rifatto({messaggio:r.messaggio});else xd('Non ho scritto nulla.',r.errore.split('\n'))};
+// repeated wire numbers: search, then hide
+const nd=(t,e)=>{el('n_m').textContent=t||'';el('n_e').innerHTML=(e||[]).map(x=>'<li>'+esc(x)).join('')},nx=()=>({pagine:el('n_p').value,numeri:el('n_n').value}),nv=()=>{el('n_ok').hidden=true;el('n_t').innerHTML='';nd('')};
+el('n_p').oninput=el('n_n').oninput=nv;
+el('n_v').onclick=async()=>{nv();const r=await xc('numeri_prova',nx());if(!r.ok)return nd('',[r.errore]);el('n_ok').hidden=!r.quanti;
+ nd(r.quanti?`Numeri da nascondere: ${r.quanti}.`+(r.gruppi>r.righe.length?` Qui sotto le prime ${r.righe.length}.`:''):'Nessun numero doppio da nascondere.',r.avvisi.concat(r.tenuti?[`Lasciati visibili perché li hai rimostrati tu: ${r.tenuti}.`]:[]));
+ if(r.quanti)el('n_t').innerHTML='<tr><th>Pagina<th>Filo<th>Scritte adesso<th>Dopo<th>Restano su</tr>'+r.righe.map(x=>`<tr><td>${esc(x.pagina)}<td>${esc(x.numero)}<td>${x.prima}<td>${x.dopo}<td>${esc(x.dove)}</tr>`).join('')};
+el('n_ok').onclick=async()=>{el('n_ok').hidden=true;nd('Aggiorno la copia...');const r=await xc('numeri_scrivi',nx());if(r.ok)rifatto({messaggio:r.messaggio,avvisi:r.avvisi});else nd('Non ho scritto nulla.',[r.errore])};
 el('b_ok').onclick=async()=>{clearTimeout(tc);giro++;const b=el('b_ok');b.disabled=true;dico('Aggiorno la copia...');const r=await chiedi('blocco_scrivi');if(r.ok)rifatto(r);else{dico('Non ho scritto nulla.',[r.errore]);b.disabled=false}};
 B.insertAdjacentHTML('afterend','<datalist id=b_col>'+D.testi.colori.map(x=>`<option value=${x}>`).join('')+'</datalist>');riga()})();
 """
@@ -3189,14 +3527,16 @@ def rapporto(c, nome, gettone=None, mors=None, copia=("", "", "")):
             o.append("<div class=riq><h2>%s</h2>" % h(g))
             if g == "Fusibili e termiche":
                 o.append("<p>Qui la taglia la scrivi tu. Cambia solo la scritta sullo schema: se il fusibile montato è sbagliato, va sostituito anche nel quadro.</p>")
+            if g == "Rimandi di pagina":
+                o.append("<p>Frecce libere con lo stesso numero di filo, accoppiate dalla prima all'ultima pagina: \"Dove\" è la freccia in partenza, \"Diventa\" quella in arrivo. I collegamenti già fatti non cambiano.</p>")
             if sum(1 for p in v if p["dopo"]) > 1:
                 o.append("<p><button class='m tutte' data-g='%s'>Seleziona o deseleziona tutte</button></p>" % h(g, True))
             o.append("<div class=largo><table><tr><th><th>Dove<th>Cosa<th>Adesso<th>Diventa</tr>")
             for p in v:
-                o.append("<tr data-id=%d data-g='%s' data-w='%s'><td class=s><input class=k type=checkbox aria-label='Applica'%s><td class=d>%s<td>%s%s%s<td>%s<td><input class=t type=text aria-label='Nuovo testo' value=\"%s\"></tr>" % (
+                o.append("<tr data-id=%d data-g='%s' data-w='%s'><td class=s><input class=k type=checkbox aria-label='Applica'%s><td class=d>%s<td>%s%s%s<td>%s<td><input class=t type=text aria-label='Nuovo testo' value=\"%s\"%s></tr>" % (
                     p["id"], h(g, True), h(p["prima"], True), " checked" if p["scelta"] else "", h(p["dove"]), h(p["cosa"]),
                     "<small>%s</small>" % h(p["nota"][:1].upper() + p["nota"][1:]) if p["nota"] else "",
-                    " <button class='m diz'>È giusta</button>" if g == "Ortografia" else "", h(p["prima"].strip()) or "vuoto", h(p["dopo"], True)))
+                    " <button class='m diz'>È giusta</button>" if g == "Ortografia" else "", h(p["prima"].strip()) or "vuoto", h(p["dopo"], True), " readonly" if isinstance(p["modifiche"], tuple) else ""))
             o.append("</table></div></div>")
         o.append("</section>")
     # findings: grouped like the corrections, the most serious first
@@ -3263,6 +3603,15 @@ def scrivi_file(p, dati):
     q = p.with_name(p.name + ".tmp")
     q.write_bytes(dati)
     os.replace(q, p)
+
+
+def righe_salvate(f):
+    """{(module, type, address): row} of the PLC table saved before; {} if there is none or it cannot be read."""
+    try:
+        v = genera_plc.prepara(genera_plc.righe(plc_leggi(file_tabella_io(f).read_bytes())), tabella("moduli_plc"), REGOLE)
+    except (OSError, ValueError, KeyError, genera_plc.Errore):
+        return {}
+    return {(s, t, k["ad"]): genera_plc.riga_tabella(k) for s, g in v.items() for t, b in g.items() for k in b["can"]}
 
 
 def scrivi_copia(c, f, dati):
@@ -3376,13 +3725,23 @@ def plc_excel(cosa, x, M, f):
     def leggi():
         dati, fogli, mem = leggi_excel(coppia_)
         mia = x.get("base") or {}
-        return fogli, mem, mia["base"] if mia.get("segno") == mem["segno"] else mem["base"]
+        base = json.loads(json.dumps(mia["base"] if mia.get("segno") == mem["segno"] else mem["base"]))
+        for k, v in mem.get("grigie", {}).get("PLC", {}).items():       # the addresses at export time
+            if "Indirizzo" in v:
+                base.setdefault("PLC", {}).setdefault(k, {}).setdefault("ad", v.pop("Indirizzo"))
+        return fogli, mem, base
+
+    def rinumera(M):
+        try:
+            return genera_plc.moduli(genera_plc.righe(M), tabella("moduli_plc"), REGOLE)
+        except genera_plc.Errore as e:
+            raise ValueError(str(e))
     if cosa == "plc_excel":
         tabella_excel.non_aperta(fx)
         if fx.exists() and not x.get("forza"):
             try:
                 fogli, mem, base = leggi()
-                n = len(tabella_excel.modifiche(tab, fogli, base)[1])
+                n = len(tabella_excel.modifiche(tab, fogli, base)[1]) + len(tabella_excel.indirizzi_plc(json.loads(json.dumps(M)), fogli, base, rinumera))
             except ValueError:
                 n = -1
             if n:
@@ -3397,6 +3756,7 @@ def plc_excel(cosa, x, M, f):
     avvisi = []
     tabella_excel.controlla_ordine(tab, fogli, base, mem.get("grigie", {}), avvisi)
     mod, righe, altri = tabella_excel.modifiche(tab, fogli, base)
+    righe = tabella_excel.indirizzi_plc(M, fogli, base, rinumera) + righe
     letta = tabella_excel.come_letta(tab, fogli, base)
     canali = tabella_excel.canali_plc(M)
     for (chiave, _, p), v in mod.items():
@@ -3431,7 +3791,7 @@ def plc(cosa, x, f, c=None):
     f = coppia(f)[0]
     if cosa == "plc_inserisci":     # the diagram first: if it cannot be done, nothing is written
         pronti = genera_plc.prepara(genera_plc.righe(M), mod, REGOLE)
-        dati, n = c.inserisci_plc(pronti, lambda v, uscite, numero: genera_plc.genera(v, not x.get("stabile"), uscite=uscite, numero=numero, basi=basi_plc(), elenco=pronti))
+        dati, n = c.inserisci_plc(pronti, prima=righe_salvate(f), crea=lambda v, uscite, numero: genera_plc.genera(v, not x.get("stabile"), uscite=uscite, numero=numero, basi=basi_plc(), elenco=pronti))
         out = scrivi_copia(c, f, dati)
     t = salva_tabella_io(f, M)
     if x.get("base"):       # the changes read from Excel are now saved: the next reading starts from here
@@ -3445,17 +3805,23 @@ def plc(cosa, x, f, c=None):
         d = Controllo(out, c.con_standard)
         d.esegui()
         a, b = (collections.Counter(e[0] for e in z.esiti) for z in (c, d))
-        r = ["Aggiornata la copia %s: %d pagine PLC in fondo allo schema (%d moduli)." % (out.name, n["nuove"], n["moduli"])]
+        r = ["Aggiornata la copia %s: %d pagine PLC (%d moduli)." % (out.name, n["nuove"], n["moduli"])]
         if n["sostituite"]:
             r.append("Sostituite %d pagine PLC create in precedenza." % n["sostituite"])
+        if n["ritoccate"]:
+            r.append("Pagine ritoccate a mano, tenute e aggiornate solo nei testi: %s." % ", ".join(n["ritoccate"]))
         r.append("Segnalazioni: errori da %d a %d, da verificare da %d a %d." % (a[ERR], b[ERR], a[ATT], b[ATT]))
         if n["collegate"]:
             r.append("Frecce di alimentazione collegate a quelle dello schema: %d." % n["collegate"])
         avvisi = []
+        if n["da_fare"]:
+            avvisi.append("Da sistemare a mano nelle pagine ritoccate: %s." % "; ".join(n["da_fare"]))
+        if n["rinumerati"] and any(GENERATA.match(z.titolo) for z in d.pagine):
+            avvisi.append("Sono cambiati i numeri di alcuni fili: inserisci di nuovo le morsettiere.")
         if n["persi"]:
             avvisi.append("Frecce di rimando da ricollegare, il loro filo non c'è più nelle pagine PLC: %s." % ", ".join(n["persi"]))
         if n["fermi"]:
-            avvisi.append("Non inseriti, perché già disegnati in pagine fatte a mano, modificate o collegate al resto: %s. Le modifiche alla tabella per questi moduli vanno riportate a mano." % "; ".join(n["fermi"]))
+            avvisi.append("Non inseriti, perché già disegnati in pagine fatte a mano: %s. Le modifiche alla tabella per questi moduli vanno riportate a mano." % "; ".join(n["fermi"]))
         if n["usate"]:
             avvisi.append("Sigla già usata da un altro simbolo: %s." % "; ".join(n["usate"]))
         return {"messaggio": " ".join(r), "avvisi": avvisi}
@@ -3480,6 +3846,36 @@ def modifica_parametri(c, f, regole, scrivi):
         raise ValueError("niente da cambiare con queste scelte")
     out = scrivi_copia(c, f, c._scrivi(mod))
     return dict(r, messaggio="Aggiornata la copia %s: %d modifiche." % (out.name, len(righe)))
+
+
+def numeri_doppi(c, f, x, scrivi):
+    """Repeated wire numbers (Parameters tab): preview, or the superfluous ones hidden in the working copy.
+    <name>_numeri.json remembers which were hidden: those the user shows again in QElectroTech are left visible.
+    """
+    fj = coppia(f)[0].with_name(coppia(f)[0].stem + "_numeri.json")
+    try:
+        memoria = [[str(k) for k in v] for v in json.loads(fj.read_text(encoding="utf-8"))["nascosti"]]
+    except (OSError, ValueError, KeyError, TypeError):
+        memoria = []
+    pag = blocco.pagine(x.get("pagine") or "", {p.folio for p in c.pagine})
+    soli = [n for n in re.split(r"[,;\s]+", (x.get("numeri") or "").upper()) if n]
+    tenuti = numeri_fili.rimostrati(c, memoria)
+    v = numeri_fili.doppi(c, num, lambda p: TITOLI_ESCLUSI.search(p.titolo), pag, lambda n: blocco._filo_scelto(n, soli), tenuti)
+    via = [w for _, _, _, z in v for w in z]
+    dove = lambda w: " - ".join(s.sigla or s.pos for s in (c.simboli[e[0]] for e in w[2:4]))
+    r = dict(quanti=len(via), righe=[dict(pagina=p.folio, numero=n, prima=len(a) + len(z), dopo=len(a), dove=", ".join(map(dove, a[:6])) + (", ..." if len(a) > 6 else "")) for p, n, a, z in v[:300]], gruppi=len(v), tenuti=len(tenuti),
+             avvisi=["In questo schema è attiva l'opzione di QElectroTech \"un solo testo per potenziale\": spegnila, altrimenti decide QElectroTech quali numeri mostrare."]
+             if any(e.get("onetextperfolio") == "1" for t in ("defaultconductor", "newdiagrams/conductors") for e in c.root.findall(t) + c.root.findall("diagram/" + t)) else [])
+    if not scrivi:
+        return r
+    if not via:
+        raise ValueError("non ci sono numeri doppi da nascondere con queste scelte")
+    out = scrivi_copia(c, f, c._scrivi({(w[4], "attr", "displaytext"): "0" for w in via}))
+    per = collections.defaultdict(list)
+    for w in via:
+        per[w[0].i].append(numeri_fili.chiave(w[4]))
+    scrivi_file(fj, json.dumps(dict(nascosti=memoria + list(per.values()))).encode("utf-8"))
+    return dict(r, messaggio="Aggiornata la copia %s: %d numeri doppi nascosti." % (out.name, len(via)))
 
 
 def file_excel(f):
@@ -3844,7 +4240,7 @@ def servi(c, f, mostra=webbrowser.open):
             corpo = self.rfile.read(int(self.headers.get("Content-Length") or 0))
             try:
                 # these actions depend on the diagram shown: refuse them if the file changed in the meantime
-                if cosa in ("applica", "blocco_prova", "blocco_scrivi", "plc_inserisci", "excel_esporta", "excel_leggi", "excel_scrivi") and self.headers.get("X-Versione") != versione(stato["c"]):
+                if cosa in ("applica", "blocco_prova", "blocco_scrivi", "numeri_prova", "numeri_scrivi", "plc_inserisci", "excel_esporta", "excel_leggi", "excel_scrivi") and self.headers.get("X-Versione") != versione(stato["c"]):
                     raise ValueError("questa pagina non è aggiornata: ricaricala e riprova")
                 if cosa == "vivo":
                     r = {}
@@ -3899,6 +4295,8 @@ def servi(c, f, mostra=webbrowser.open):
                     r = dict(plc(cosa, json.loads(corpo), f, stato["c"]), ok=True)
                 elif cosa in ("blocco_prova", "blocco_scrivi"):
                     r = dict(modifica_parametri(stato["c"], f, json.loads(corpo)["r"], cosa == "blocco_scrivi"), ok=True)
+                elif cosa in ("numeri_prova", "numeri_scrivi"):
+                    r = dict(numeri_doppi(stato["c"], f, json.loads(corpo), cosa == "numeri_scrivi"), ok=True)
                 elif cosa in ("excel_esporta", "excel_leggi", "excel_scrivi"):
                     r = dict(excel(cosa, json.loads(corpo), stato["c"], f), ok=True)
                 elif cosa == "disegno":
@@ -3995,7 +4393,7 @@ def installa():
     print(T("Fatto: cerca \"QET Toolkit\" tra le applicazioni. Se sposti la cartella, ripeti questo comando."))
 
 
-VERSIONE = "2.0.1"      # also the name of the release on GitHub
+VERSIONE = "2.1.0"      # also the name of the release on GitHub
 AIUTO_IT = """Controllo e correzione di uno schema QElectroTech (.qet). Linux e Windows.
 
 Uso:   python3 controlla_qet.py schema.qet

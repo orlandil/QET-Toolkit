@@ -43,6 +43,8 @@ You use it in the browser, but everything stays on your computer: no connection 
 | Assign part numbers to the components for the bill of materials | **Bill of materials** |
 | Keep an archive of your materials, with favourites | **Open the catalogue** |
 | See whether every motor has protection, control and cable, and how much current the panel draws | **Motors and loads** |
+| Remove the wire numbers repeated on the same page | **Parameters**, Repeated wire numbers |
+| Link the reference arrows between pages | **Check**, Page references |
 | Find duplicate labels, wires without a number, open references, spelling mistakes | **Check** |
 | Know what changed since the previous revision | **Compare** |
 | Change tables, rules and initial values | **Data** |
@@ -135,7 +137,7 @@ You fill in a table of inputs and outputs, and the program draws the pages.
 
 1. Type the part number or the description of the module and press **+ Add module**. Label, addresses and pins are filled in automatically.
 2. Fill in the channels, here or in Excel. The ones left empty become SPARE.
-3. Choose the QElectroTech version and press **Insert in the diagram**. The pages go at the end of the copy.
+3. Choose the QElectroTech version and press **Insert in the diagram**. The first time the pages go at the end of the copy, then they stay where you put them.
 
 **Create a separate file** writes `<name>_plc.qet` instead, with the PLC pages only.
 
@@ -209,16 +211,25 @@ The BaseUnit goes into the bill of materials as an auxiliary article of the modu
 
 1. Add the modules and press **Export to Excel**: a table opens with one row per channel.
 2. Fill in the columns with a **blue** title. The grey ones are read-only. You can filter, sort and fill in blocks of cells.
+   - **Address** is changed only on the first channel of each group, the white cell: write for example `64.00`, and on import the other channels follow on their own.
 3. Save as `.xlsx` and press **Import from Excel**: you see the list of what changes.
 4. Press **Insert in the diagram**.
 
-LibreOffice works too. If you later add modules or change labels and addresses, export again.
+LibreOffice works too. If you later add modules or change labels, export again.
 
 ### Redoing the pages
 
 Change the table and press **Insert in the diagram** again: the PLC pages are replaced, without duplicates.
 
-> **Take care with manual edits.** If you added a symbol, a drawing or a reference to a PLC page, that page and its module stay as they are, and the program tells you so. If you only deleted something, drew a wire or changed a number, the page is redone and the edit is lost. Write the changes you want to keep in the table.
+The PLC pages are always in the same order: part numbers, summary, then the modules as in the table.
+
+**Pages edited by hand stay yours.** If you added, deleted or moved a symbol on a page, drew a wire or rewrote a text, its drawing is not touched. Only the texts follow the table: addresses, pins, wire numbers, descriptions, component labels and terminal strip names. So you can move a module from `0.00` to `64.00` without drawing anything again.
+
+- A description rewritten by hand on the page stays, until you change it in the table.
+- What would change the drawing, for example from a terminal to `RELAY`, is listed in a message with channel and page: fix it yourself in QElectroTech.
+- If wire numbers have changed, insert the terminal strips again.
+
+> **Take care.** These do not count as edits: a text that was only moved, a wire with only its path, colour or section changed. The page is redone. On pages inserted with version 2.0.1 or earlier, only added symbols and drawings count.
 
 ---
 
@@ -276,6 +287,19 @@ Choose **What**, **Parameter** and **New value**. The list of what changes appea
 **Only on some** limits the change to certain pages `3, 5-8`, labels `KM, FU3`, wire numbers `L1, 24*` (the asterisk means "anything that follows"), or to the current value. If you write `empty` in *Where it is now*, only the elements not yet filled in are changed.
 
 Examples: cross-section 1.5 for all the `24*` wires; location `+Q1` for all the `KM`; the new date on every page.
+
+### Repeated wire numbers
+
+A positive that reaches many symbols shows the same number on every stretch. Press **Find repeated numbers**, look at the list page by page and press **Hide the repeated ones**. You can limit it to some pages or some numbers.
+
+The number stays on the wire: only the text is hidden. It stays visible:
+
+- next to every page arrow;
+- on both sides of a terminal; if the number changes between input and output they all stay;
+- in rows of bridged terminals with the same number, on the free side of every terminal and only once on the common side;
+- in the other cases only once, on the longest wire.
+
+To show a number again, in QElectroTech double-click the wire and tick *Visible text*. First untick the box that applies the properties to the whole potential. The Toolkit remembers it and does not hide it any more.
 
 ### Each element on its own, in Excel
 
@@ -357,6 +381,7 @@ At the top are the **corrections** ready to apply, and below them all the **find
 | Texts | Spelling (Italian and English words), units, different terms for the same thing |
 | Pages and title block | Empty pages, titles, overlapping symbols, fields not filled in |
 
+- **Page references**: free arrows with the same wire number are paired from the first page to the last. Tick the right pairs, or use *Select or deselect all*, and press **Apply**. Links already made do not change. If outgoing and incoming arrows are not equal in number, the row says so: check the pair. Arrows without a wire number are linked in QElectroTech.
 - If a word is right but is reported, press **It is correct**: it will not be reported again.
 - You can turn off a check you do not need in **Data**, *Active checks*. There you can also turn on the ones that start switched off: selectivity, auxiliary contact of motor circuit breakers, fuse on the neutral, different positives on the same push-button panel.
 
@@ -440,7 +465,7 @@ The Toolkit opens the working copy again by itself, if there already is one.
 | The import from Excel finds no changes | Save the table in Excel, in `.xlsx` format, then import it |
 | The import from Excel stops | The rows were sorted without all their columns: use "Expand the selection", or export again |
 | "Page reference arrow not linked" on the PLC pages | It is the start or the end of a supply line, or a channel with REFERENCE: link it in QElectroTech, or delete it if you do not need it |
-| A PLC module is not redone | It is on a page edited by hand. Delete its pages in the copy and insert it again |
+| A PLC module is not redone | One of its pages was edited by hand: only the texts change. To get a new one, delete it in the copy and insert again |
 | The part number of the module is unknown | Add it in Data, PLC modules, with the pins taken from the manual |
 
 To report a bug, open an issue on [GitHub](https://github.com/orlandil/QET-Toolkit/issues), with a made-up diagram and no customer data.

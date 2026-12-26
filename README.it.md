@@ -51,6 +51,19 @@ Lo schema originale non viene mai modificato: le modifiche finiscono in una sola
 
 Prendi lo zip dall'[ultima versione](https://github.com/orlandil/QET-Toolkit/releases/latest) ed estrailo dove vuoi. Per aggiornare, estrai la versione nuova e copiaci dentro la tua vecchia cartella `personale/`.
 
+## Funzioni aggiunte, versione per versione
+
+| Versione | Funzioni nuove |
+|---|---|
+| **2.1.0** | Rimandi di pagina accoppiati per numero di filo · Numeri di filo ripetuti nascosti, tranne vicino a frecce e morsetti · Indirizzi PLC modificabili anche da Excel · Testi e indirizzi aggiornati anche nelle pagine PLC ritoccate a mano, senza toccare il disegno |
+| **2.0.0** | Guida con schermate, in italiano e in inglese · Terminazione di ogni canale PLC: morsetto, rimando o bobina di relè · Linee del positivo e del negativo su ogni pagina con canali digitali · Pagina con i codici PLC da ordinare · Basette ET 200SP · Scelta dei canali da disegnare · Preferiti · Tabella degli indirizzi PLC |
+| **1.2.1** | Modulo contatore Siemens TM Count e segnali encoder |
+| **1.2.0** | Pagine PLC per CPU, bus adapter e alimentatori · 82 codici Siemens e Omron in più |
+| **1.1.0** | Tema chiaro e scuro · Risultato riassunto in cima a ogni scheda |
+| **1.0.0** | Prima versione numerata · Interfaccia in inglese · Scheda Confronto · Pulsante "Chiudi e apri in QET" |
+
+Correzioni e modifiche sono nelle [note di ogni versione](https://github.com/orlandil/QET-Toolkit/releases).
+
 ## Uso
 
 C'è un solo programma da avviare: tutto il resto è nelle sue schede e nella pagina di avvio.

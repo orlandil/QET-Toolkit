@@ -723,6 +723,9 @@ Righe saltate: {1}. Il loro ID non corrisponde a niente nella scheda PLC: righe 
 {1n} valori dello schema sono cambiati dopo l'esportazione e tu non li hai toccati: restano come sono nello schema. Per vederli nella tabella, esporta di nuovo.;{1} values of the diagram have changed since the export and you did not touch them: they stay as they are in the diagram. To see them in the table, export again.
 {1n} valori della scheda PLC sono cambiati dopo l'esportazione e tu non li hai toccati: restano come sono nella scheda PLC. Per vederli nella tabella, esporta di nuovo.;{1} values of the PLC tab have changed since the export and you did not touch them: they stay as they are in the PLC tab. To see them in the table, export again.
 Sola lettura;Read-only
+L'indirizzo si cambia solo sul primo canale del gruppo (casella bianca): gli altri seguono da soli.;The address is changed only on the first channel of the group (white cell): the others follow on their own.
+"si cambia solo sul primo canale del gruppo, gli altri seguono da soli";"it is changed only on the first channel of the group, the others follow on their own"
+"indirizzo ""{1}"" non riconosciuto: scrivilo come quello di prima ({2})";"address ""{1}"" not recognised: write it like the previous one ({2})"
 Questa colonna serve a ritrovare la riga: non si modifica. Scrivi nelle colonne con il titolo blu.;This column is used to find the row again: do not change it. Write in the columns with a blue title.
 la tabella risulta aperta: chiudila in Excel o LibreOffice e riprova. Se è già chiusa (per esempio dopo un blocco del computer), aprila e richiudila una volta;the table appears to be open: close it in Excel or LibreOffice and try again. If it is already closed (for example after a computer crash), open it and close it once
 il file Excel è troppo grande;the Excel file is too large
@@ -798,17 +801,27 @@ Modulo;Module
 "Creata la tabella {1}, accanto allo schema. Compila le colonne con il titolo blu, salvala e poi premi ""Importa da Excel"".";"Created the table {1}, next to the diagram. Fill in the columns with a blue title, save it and then press ""Import from Excel""."
 Salvata in {1}.;Saved in {1}.
 canale {1};channel {1}
-{1n} pagine PLC in fondo allo schema ({2n} moduli);{1} PLC pages at the end of the diagram ({2} modules)
-Aggiornata la copia {1}: {2} pagine PLC in fondo allo schema ({3} moduli).;Updated the copy {1}: {2} PLC pages at the end of the diagram ({3} modules).
+{1n} pagine PLC ({2n} moduli);{1} PLC pages ({2} modules)
+Aggiornata la copia {1}: {2} pagine PLC ({3} moduli).;Updated the copy {1}: {2} PLC pages ({3} modules).
+Pagine ritoccate a mano, tenute e aggiornate solo nei testi: {1}.;Pages edited by hand, kept and updated only in their texts: {1l}.
+Da sistemare a mano nelle pagine ritoccate: {1}.;To be fixed by hand on the edited pages: {1}.
+Sono cambiati i numeri di alcuni fili: inserisci di nuovo le morsettiere.;Some wire numbers have changed: insert the terminal strips again.
+canale non più in tabella;channel no longer in the table
+da collegare;to be wired
+da togliere;to be removed
+da disegnare;to be drawn
+terminazione;termination
+comune;common
+vuota;empty
 Sostituite {1} pagine PLC create in precedenza.;Replaced {1} PLC pages created earlier.
 Segnalazioni: errori da {1} a {2}, da verificare da {3} a {4}.;Findings: errors from {1} to {2}, to verify from {3} to {4}.
 Frecce di alimentazione collegate a quelle dello schema: {1}.;Supply arrows linked to those of the diagram: {1}.
 Frecce di rimando da ricollegare, il loro filo non c'è più nelle pagine PLC: {1}.;Reference arrows to be linked again, their wire is no longer in the PLC pages: {1}.
-Non inseriti, perché già disegnati in pagine fatte a mano, modificate o collegate al resto: {1}. Le modifiche alla tabella per questi moduli vanno riportate a mano.;Not inserted, because already drawn on pages made by hand, modified or linked to the rest: {1l}. Table changes for these modules must be copied by hand.
+Non inseriti, perché già disegnati in pagine fatte a mano: {1}. Le modifiche alla tabella per questi moduli vanno riportate a mano.;Not inserted, because already drawn on pages made by hand: {1l}. Table changes for these modules must be copied by hand.
 Sigla già usata da un altro simbolo: {1}.;Label already used by another symbol: {1l}.
-Questi moduli sono già disegnati in pagine fatte a mano, modificate o collegate al resto dello schema: {1}. Non li tocco e non c'è altro da inserire.;These modules are already drawn on pages made by hand, modified or linked to the rest of the diagram: {1l}. They are left alone and there is nothing else to insert.
+Questi moduli sono già disegnati in pagine fatte a mano: {1}. Non li tocco e non c'è altro da inserire.;These modules are already drawn on pages made by hand: {1l}. They are left alone and there is nothing else to insert.
 Non li tocco e non c'è altro da inserire.;They are left alone and there is nothing else to insert.
-Questi moduli sono già disegnati in pagine fatte a mano, modificate o collegate al resto dello schema: {1}.;These modules are already drawn on pages made by hand, modified or linked to the rest of the diagram: {1l}.
+Questi moduli sono già disegnati in pagine fatte a mano: {1}.;These modules are already drawn on pages made by hand: {1l}.
 {1} (pag. {2});{1} (p. {2t})
 Creato {1}: {2} moduli, {3} pagine. Tabella salvata in {4}.;Created {1}: {2} modules, {3} pages. Table saved in {4}.
 Creato {1}: {2} moduli, {3} pagine. Tabella salvata in {4}. Pin da verificare sul manuale: {5}.;Created {1}: {2} modules, {3} pages. Table saved in {4}. Pins to verify in the manual: {5}.
@@ -879,6 +892,13 @@ Canale PLC senza il suo modulo ({1}).;PLC channel without its module ({1}).
 Lampada non collegata ({1}): se fa parte di un pulsante luminoso collegala al pulsante, altrimenti va bene così.;"Lamp not linked ({1}): if it is part of an illuminated push-button link it to the push-button, otherwise it is fine as it is."
 Contatto non collegato a nessuna bobina ({1}).;Contact not linked to any coil ({1}).
 Freccia di rimando pagina non collegata (filo {1}).;Page reference arrow not linked (wire {1t}).
+Rimandi di pagina;Page references
+Freccia in partenza del filo {1}.;Outgoing arrow of wire {1}.
+non collegata;not linked
+Frecce libere con questo numero: {1} in partenza e {2} in arrivo. Controlla che la coppia sia giusta.;Free arrows with this number: {1} outgoing and {2} incoming. Check that the pair is right.
+La freccia torna a una pagina precedente: controlla che sia giusto.;The arrow goes back to a previous page: check that this is right.
+"Frecce libere con lo stesso numero di filo, accoppiate dalla prima all'ultima pagina: ""Dove"" è la freccia in partenza, ""Diventa"" quella in arrivo. I collegamenti già fatti non cambiano.";"Free arrows with the same wire number, paired from the first page to the last: ""Where"" is the outgoing arrow, ""Becomes"" the incoming one. Links already made do not change."
+i rimandi non tornano dopo la scrittura: non ho cambiato nulla;the page references do not match after writing: nothing was changed
 nessuno;none
 Bobina {1} senza nessun contatto collegato.;Coil {1} without any linked contact.
 Simboli a contatto ma senza filo tra loro: {1}.;Symbols touching but without a wire between them: {1t}.
@@ -1359,3 +1379,19 @@ canale;canale
 continuo;continuo
 parola;parola
 riga {1}: primo indirizzo non valido: {2};row {1}: first address not valid: {2}
+Numeri dei fili ripetuti;Repeated wire numbers
+"Dove molti fili della stessa pagina hanno lo stesso numero, lo lascia visibile solo dove serve: vicino alle frecce di rimando e ai morsetti. Il numero resta sul filo, è nascosta solo la scritta.";"Where many wires of the same page have the same number, it is left visible only where it is needed: near the page arrows and the terminals. The number stays on the wire, only the text is hidden."
+Cerca i numeri doppi;Find repeated numbers
+Nascondi i doppi;Hide the repeated ones
+Quali numeri restano visibili;Which numbers stay visible
+"Accanto a ogni freccia di rimando. Sui due lati di un morsetto; se il numero cambia tra ingresso e uscita restano tutti. Nelle file di morsetti ponticellati con lo stesso numero: su ogni morsetto dal lato libero, e una volta sola sul lato in comune. Negli altri casi uno solo, sul filo più lungo. Per rimostrarne uno: in QElectroTech doppio clic sul filo e spunta ""Testo visibile"". Il programma lo ricorda e non lo nasconde più.";"Next to every page arrow. On both sides of a terminal; if the number changes between input and output they all stay. In rows of bridged terminals with the same number: on the free side of every terminal, and only once on the common side. In the other cases just one, on the longest wire. To show one again: in QElectroTech double-click the wire and tick ""Visible text"". The program remembers it and does not hide it any more."
+non ci sono numeri doppi da nascondere con queste scelte;there are no repeated numbers to hide with these choices
+Numeri da nascondere: {1}.;Numbers to hide: {1}.
+Numeri da nascondere: {1}. Qui sotto le prime {2}.;Numbers to hide: {1}. The first {2} are below.
+Nessun numero doppio da nascondere.;No repeated numbers to hide.
+Lasciati visibili perché li hai rimostrati tu: {1}.;Left visible because you showed them again: {1}.
+Aggiornata la copia {1}: {2} numeri doppi nascosti.;Updated the copy {1}: {2} repeated numbers hidden.
+"In questo schema è attiva l'opzione di QElectroTech ""un solo testo per potenziale"": spegnila, altrimenti decide QElectroTech quali numeri mostrare.";"The QElectroTech option ""one text per potential"" is on in this diagram: turn it off, otherwise QElectroTech decides which numbers to show."
+Scritte adesso;Texts now
+Dopo;After
+Restano su;Stay on

@@ -114,7 +114,7 @@ class Prove(unittest.TestCase):
             casi += [x[:1].upper() + x[1:] for x in casi]
             if " " in s.strip() and len(re.findall(r"[^\W\d_]{3,}", s)) > 1 and all(lingua.t(x) == x for x in casi):
                 manca.append("%s: %s" % (dove, s[:100]))
-        for f in ("controlla_qet.py", "blocco.py", "tabella_excel.py", "nuovo_progetto.py", "catalogo.py", "confronto.py", "stile.py"):
+        for f in ("controlla_qet.py", "blocco.py", "tabella_excel.py", "nuovo_progetto.py", "catalogo.py", "confronto.py", "stile.py", "numeri_fili.py"):
             for n in ast.walk(ast.parse((BASE / f).read_text(encoding="utf-8"))):
                 if not isinstance(n, ast.Call):
                     continue
@@ -661,11 +661,19 @@ class Prove(unittest.TestCase):
             bob, = [s for s in x.simboli.values() if s.sigla == "KA30"]
             self.assertEqual((bob.link, x.simboli[con.uuid].link, len(x.fili_di[(bob.uuid, 0)])), ([con.uuid], [bob.uuid], 1))
             self.assertIn(("NUOVA %s" % stabile).encode(), b.read_bytes())
-            # the relay is no longer in the table: the module with the linked coil stays as it is
+            # new label in the table: the coil takes it and the contacts stay linked
             N = json.loads(json.dumps(M))
             N[0]["gruppi"][0]["canali"][2]["campo"] = "KA31"
-            with self.assertRaisesRegex(ValueError, "collegate al resto"):
-                q.plc("plc_inserisci", dict(m=N, stabile=stabile), b, x)
+            b, r = self._inserisci(b, N, stabile)
+            x = q.Controllo(b)
+            bob, = [s for s in x.simboli.values() if s.sigla == "KA31"]
+            self.assertEqual((bob.link, x.simboli[con.uuid].link), ([con.uuid], [bob.uuid]))
+            # the relay is no longer in the table: its page stays as it is and the program says what to do
+            N[0]["gruppi"][0]["canali"][2].update(campo="", mors="X")
+            b, r = self._inserisci(b, N, stabile)
+            self.assertIn("Q30.2 pag. ", r["avvisi"][0])
+            self.assertIn("terminazione X", r["avvisi"][0])
+            self.assertIn("KA31", {s.sigla for s in q.Controllo(b).simboli.values()})
         N[0] = g.nuovo([], "A1", "6ES7131-6BH01-0BA0", mod, q.REGOLE)
         N[0]["gruppi"][0]["canali"][0]["mors"] = "RELAY"
         self.assertIn("solo per le uscite", g.verifica(N, mod, q.REGOLE)[0])
@@ -826,13 +834,284 @@ class Prove(unittest.TestCase):
         ET.SubElement(ET.SubElement(d, "shapes"), "shape", type="Line")
         t.write(a, encoding="utf-8")
         n, r = self._inserisci(a, M, False)
-        self.assertIn("A5 (pag.", r["avvisi"][0])
+        self.assertIn("A5 (pag.", r["messaggio"])
         # della pagina ritoccata cambiano solo i collegamenti delle frecce, che ora vanno alle pagine rifatte
         nudo = lambda x: re.sub(rb"<link_uuid [^>]*/>|<links_uuids ?/>|</?links_uuids>|<dynamic_elmt_text [^>]*8ec41ce2-36d6.*?</dynamic_elmt_text>", b"", x)
-        self.assertIn(nudo(ET.tostring(d).strip()), [nudo(x) for x in fuori(n)])
+        self.assertIn(re.sub(rb' order="\d+"', b"", nudo(ET.tostring(d).strip())), [re.sub(rb' order="\d+"', b"", nudo(x)) for x in fuori(n)])
+        self.assertEqual([d.get("title") for d in ET.parse(n).getroot().findall("diagram")][5:], titoli)      # stesso ordine
         c = q.Controllo(n)
         c.esegui()
         self.assertFalse([e for e in c.esiti if "non esiste più" in e[3]])
+
+    def test_pagine_ritoccate(self):
+        """A page touched by hand keeps its drawing and its place; texts, addresses and wire numbers follow the table."""
+        mod, f = g.dati("moduli_plc"), Path(self.tmp.name) / "ritocchi.qet"
+        titoli = lambda x: [d.get("title") for d in ET.parse(x).getroot().findall("diagram")]
+        for stabile in (True, False):
+            q.ripristina(f, "riparti")
+            f.write_bytes((BASE / "esempi/nastro_di_prova.qet").read_bytes())
+            q.file_tabella_io(f).unlink(missing_ok=True)
+            M = []
+            for k in ("CP2E-N40DT1-D", "CP1W-8ED", "CJ1W-ID211", "CJ1W-OD212", "CJ1W-AD041-V1"):
+                M.append(g.nuovo(M, "A%d" % (len(M) + 31), k, mod, q.REGOLE))
+            can = lambda i, t: next(x for x in M[i]["gruppi"] if x["tipo"] == t)
+            def indirizzi(i, t, primo):
+                can(i, t)["partenza"] = primo
+                M[:] = g.moduli(g.righe(M), mod, q.REGOLE)
+            for i, t, primo in ((0, "DI", "20.00"), (0, "DO", "120.00"), (1, "DI", "30.00"), (2, "DI", "40.00"), (3, "DO", "50.00")):
+                indirizzi(i, t, primo)
+            can(2, "DI")["canali"][0].update(des="PULSANTE START", campo="SB41", mors="XA")
+            can(2, "DI")["canali"][1].update(des="CONSENSO ROBOT", mors="RIMANDO")
+            can(3, "DO")["canali"][0].update(des="POMPA", mors="RELAY")
+            can(4, "AI")["canali"][0]["des"] = "SONDA"
+            self.assertEqual(g.verifica(M, mod, q.REGOLE), [])
+            a, _ = self._inserisci(f, M, stabile)
+            ordine = titoli(a)
+            # by hand: a symbol of the user with its wire on the first pages of A33 and A34, a text rewritten, and the page of A33 moved to the end
+            t = ET.parse(a)
+            root = t.getroot()
+            pagine = {d.get("title").split()[0] + str(n): d for n, d in enumerate(root.findall("diagram")) if re.match("A3[34] DIG", d.get("title"))}
+            mie = [next(d for k, d in pagine.items() if k.startswith(s)) for s in ("A33", "A34")]
+            modello = next(e for e in root.iter("element") if "import/plc" not in (e.get("type") or "") and e.get("type") and len(e.findall("terminals/terminal")) == 2 and not e.findall("links_uuids/link_uuid"))
+            mio = []
+            for n, d in enumerate(mie):
+                e = ET.fromstring(ET.tostring(modello))
+                e.set("uuid", "{00000000-0000-4000-8000-00000000000%d}" % n)
+                for k, x in enumerate(e.findall("terminals/terminal")):
+                    x.set("id", str(90000 + n * 10 + k))
+                d.find("elements").append(e)
+                mio.append(e.get("uuid"))
+            testo = next(i for i in mie[0].findall("inputs/input") if i.get("text") == "RISERVA")
+            testo.set("text", "SCRITTO A MANO")
+            root.remove(mie[0])
+            root.insert(len(root.findall("diagram")) + list(root).index(root.find("diagram")), mie[0])
+            for e in root.iter("elementInformation"):       # as QElectroTech saves it
+                e.text = (e.text or "").strip()
+            t.write(a, encoding="utf-8")
+            forma = lambda c, u: sorted((s.tipo_file.split("/")[-1], s.x, s.y) for s in c.simboli.values() if s.pag is c.simboli[u].pag)
+            prima = [forma(q.Controllo(a), u) for u in mio]
+            # nothing changed in the table: only the order comes back
+            a, r = self._inserisci(f, M, stabile)
+            self.assertEqual(titoli(a), ordine)
+            self.assertIn("A33 (pag. ", r["messaggio"])
+            self.assertFalse([v for v in r["avvisi"] if "a mano nelle" in v])
+            self.assertIn("SCRITTO A MANO", a.read_text(encoding="utf-8"))
+            # new addresses, descriptions, terminal strip, component; the termination of 64.01 from arrow to terminal can only be drawn by hand
+            indirizzi(2, "DI", "64.00")
+            indirizzi(3, "DO", "164.00")
+            can(2, "DI")["canali"][0].update(des="PULSANTE MARCIA NASTRO", campo="SB64", mors="XB")
+            can(2, "DI")["canali"][1]["mors"] = "XB"
+            can(2, "DI")["canali"][5].update(des="LIVELLO MINIMO")
+            can(2, "DI")["canali"][6]["mors"] = "XC"
+            a, r = self._inserisci(f, M, stabile)
+            self.assertEqual([re.sub(r"A3[34] DIG.*", "", x) for x in titoli(a)], [re.sub(r"A3[34] DIG.*", "", x) for x in ordine])
+            self.assertIn("A33 DIGITAL INPUT 64.00 - 64.07", titoli(a))
+            c = q.Controllo(a)
+            c.esegui()
+            self.assertEqual([forma(c, u) for u in mio], prima)
+            pag = c.simboli[mio[0]].pag
+            fili = {q.num(x[1]) for x in c.fili if x[0] is pag}
+            self.assertFalse([x for x in fili if x.startswith("40.")])
+            self.assertTrue({"64.00", "64.01", "64.07"} <= fili)
+            sigle = [s.sigla for s in c.simboli.values() if s.pag is pag]
+            self.assertEqual((sigle.count("SB64"), sigle.count("SB41"), sigle.count("XB"), sigle.count("XA"), sigle.count("XC")), (1, 0, 2, 0, 1))
+            testi = " ".join(q.testo_html(i.get("text")) for i in pag.xml.findall("inputs/input"))
+            for x in ("PULSANTE MARCIA NASTRO", "LIVELLO MINIMO", "SCRITTO A MANO"):
+                self.assertTrue(set(x.split()) <= set(testi.split()), (x, testi))
+            self.assertNotIn("START", testi)
+            self.assertIn("KA164.00", {s.sigla for s in c.simboli.values() if s.pag is c.simboli[mio[1]].pag})
+            avviso = next(v for v in r["avvisi"] if "a mano nelle" in v)
+            self.assertRegex(avviso, r"nelle pagine ritoccate: 64\.01 pag\. \d+: terminazione XB\.$")
+            # every channel once, in the summary with its real page; the supply lines are one chain, links always in both directions
+            ind = [s.info.get("plc_address") or s.testi[0] for s in c.simboli.values() if q.pagine_plc.CANALE.search(s.tipo_file) and s.sigla in ("A31", "A32", "A33", "A34", "A35")]
+            self.assertEqual(len(ind), len(set(ind)))
+            self.assertEqual(sorted(ind), sorted(k["ad"] for m in M for b in m["gruppi"] for k in b["canali"]))
+            for s in c.simboli.values():
+                for u in s.link:
+                    self.assertIn(s.uuid, c.simboli[u].link, (s.descr, s.pos))
+            if stabile:
+                rie = next(p for p in c.pagine if p.titolo.startswith("RIEPILOGO") and "A33" in p.titolo)
+                riga = [i for i in rie.xml.findall("inputs/input") if i.get("text") == "64.03"]
+                y = riga[0].get("y")
+                self.assertIn(pag.folio, [i.get("text") for i in rie.xml.findall("inputs/input") if i.get("y") == y])
+            else:
+                m = next(s for s in c.simboli.values() if q.pagine_plc.MODULO.search(s.tipo_file) and s.sigla == "A33")
+                self.assertEqual(len([u for u in m.link if c.simboli[u].pag.i in (pag.i, pag.i + 1)]), 16)
+            pos = q.REGOLE["plc_positivo"]
+            catena = [(s.pag.i, bool(s.link)) for s in c.simboli.values() if s.tipo == "next_report" and s.giri == 0 and any(q.num(x[1]) == pos for x in c.fili_di[(s.uuid, 0)])]
+            self.assertGreaterEqual(sum(x[1] for x in catena), 7)
+            self.assertLessEqual(sum(not x[1] for x in catena), 1)
+            # done by hand once, or done again: nothing changes any more
+            b, r = self._inserisci(f, M, stabile)
+            self.assertEqual(titoli(b), [p.xml.get("title") for p in c.pagine])
+
+    def test_ritocchi_senza_simboli_nuovi(self):
+        """A wire drawn, a symbol deleted or moved, a label, a number or a text rewritten: the page is kept as well."""
+        mod, f = g.dati("moduli_plc"), Path(self.tmp.name) / "impronta.qet"
+        f.write_bytes((BASE / "esempi/nastro_di_prova.qet").read_bytes())
+        M = []
+        for k, primo in zip(("CP1W-8ED", "CJ1W-OD212", "CP1W-8ED", "CP1W-8ED", "CP1W-8ED", "CP1W-8ED", "CP1W-8ED"), (30, 50, 31, 32, 33, 34, 35)):
+            M.append(g.nuovo(M, "A%d" % (len(M) + 31), k, mod, q.REGOLE))
+            M[-1]["gruppi"][0]["partenza"] = "%d.00" % primo
+            M = g.moduli(g.righe(M), mod, q.REGOLE)
+            M[-1]["gruppi"][0]["canali"][0].update(des="PROVA", campo="SB%d" % primo, mors="X")
+        M[1]["gruppi"][0]["canali"][1]["mors"] = "RELAY"
+        self.assertEqual(g.verifica(M, mod, q.REGOLE), [])
+        for stabile in (True, False):
+            q.ripristina(f, "riparti")
+            a, _ = self._inserisci(f, M, stabile)
+            c = q.Controllo(a)
+            self.assertEqual(c.pagine_plc()[3], set())
+            self.assertTrue(all(any(s.info.get("plc_disegno") for s in q.pagine_plc.portatori(c, i)) for i in c.pagine_plc()[2]))
+            # as QElectroTech saves it: not a touch
+            t = ET.parse(a)
+            pag = {}
+            for d in t.getroot().findall("diagram"):
+                pag.setdefault(d.get("title").split()[0], d)
+            for e in t.getroot().iter("elementInformation"):
+                e.text = (e.text or "").strip()
+            t.write(a, encoding="utf-8")
+            self.assertEqual(q.Controllo(a).pagine_plc()[3], set())
+            scelto = lambda d: next(e for e in d.iter("element") if any(i.get("name") == "label" and (i.text or "").startswith("SB") for i in e.iter("elementInformation")))
+            fili = lambda d: d.find("conductors")
+            # A31 a wire more, A33 a symbol deleted with its wires, A34 a symbol moved, A35 a label, A36 a wire number, A37 a free text
+            w = ET.fromstring(ET.tostring(fili(pag["A31"])[0]))
+            altro = next(x for x in fili(pag["A31"]) if x.get("num") != w.get("num"))
+            for k in ("element2", "terminal2", "terminalname2"):
+                if altro.get(k) is not None:
+                    w.set(k, altro.get(k))
+            fili(pag["A31"]).append(w)
+            e = scelto(pag["A33"])
+            pag["A33"].find("elements").remove(e)
+            for x in [x for x in fili(pag["A33"]) if e.get("uuid") in (x.get("element1"), x.get("element2"))]:
+                fili(pag["A33"]).remove(x)
+            e = scelto(pag["A34"])
+            e.set("x", str(int(float(e.get("x"))) + 10))
+            next(i for i in scelto(pag["A35"]).iter("elementInformation") if i.get("name") == "label").text = "SB99"
+            fili(pag["A36"])[0].set("num", "777")
+            next(i for i in pag["A37"].findall("inputs/input") if i.get("text") == "RISERVA").set("text", "MIO")
+            t.write(a, encoding="utf-8")
+            c = q.Controllo(a)
+            c.esegui()
+            toccate = {c.pagine[i].titolo.split()[0] for i in c.pagine_plc()[3]}
+            self.assertEqual(toccate, {"A31", "A33", "A34", "A35", "A36", "A37"})
+            conta = lambda c: {p.titolo.split()[0]: (sum(s.pag is p for s in c.simboli.values()), sum(x[0] is p for x in c.fili)) for p in c.pagine if re.match("A3[1-7] ", p.titolo)}
+            prima = conta(c)
+            a, r = self._inserisci(f, M, stabile)
+            riga = next(x for x in r["messaggio"].split("Pagine ritoccate")[1:])
+            self.assertEqual({x for x in re.findall(r"A3\d", riga)}, toccate)
+            c = q.Controllo(a)
+            c.esegui()
+            self.assertEqual(conta(c), prima)
+            self.assertIn("MIO", a.read_text(encoding="utf-8"))
+            # still kept at the next insertion
+            b, r = self._inserisci(f, M, stabile)
+            c = q.Controllo(b)
+            c.esegui()
+            self.assertEqual(conta(c), prima)
+
+    def test_numeri_ripetuti(self):
+        """Repeated wire numbers are hidden, except at arrows and terminals; those shown again by the user stay."""
+        P = g.Prog(False)
+        P.freccia(g.ARRIVA), P.freccia(g.PARTE)
+        P.defi("scatola", "Scatola", "simple", [], (-10, -10, 20, 20), [(0, 0, "e", "1")], "", [])
+        P.defi("mors", "Morsetto", "terminal", [], (-10, -10, 20, 20), [(0, -10, "n", "1"), (0, 10, "s", "2")], "", [])
+        for campo in (["+1"] * 4, ["11", "12", "13", "14"]):        # arrow and a row of four bridged terminals: same number, or another one towards the field
+            p = P.pagina("MORSETTI")
+            prima, k = P.metti(p, g.ARRIVA, 50, 100), 0
+            for i, n in enumerate(campo):
+                m = P.metti(p, "mors", 150 + 40 * i, 110)
+                P.filo(p, prima, k, m, 0, "+1")
+                P.filo(p, m, 1, P.metti(p, "scatola", 150 + 40 * i, 200), 0, n)
+                prima, k = m, 0
+        p = P.pagina("COMPONENTI")
+        s = [P.metti(p, "scatola", x, 100) for x in (100, 150, 350, 400, 450)]
+        for a, b in zip(s, s[1:]):
+            P.filo(p, a, 0, b, 0, "0V")
+        P.filo(p, P.metti(p, "scatola", 100, 300), 0, P.metti(p, "scatola", 200, 300), 0, "0V")     # on its own: not touched
+        f = Path(self.tmp.name) / "numeri.qet"
+        f.write_text(P.xml(), encoding="utf-8")
+
+        def visti(file):
+            c = q.Controllo(file)
+            v = collections.defaultdict(list)
+            for w in c.fili:
+                if w[4].get("displaytext") != "0":
+                    v[w[0].i].append((q.num(w[1]), "/".join(sorted(c.simboli[e[0]].tipo[:5] for e in w[2:4])), min(c.simboli[e[0]].x for e in w[2:4])))
+            return {k: sorted(x) for k, x in v.items()}
+        fai = lambda scrivi, **x: q.numeri_doppi(q.Controllo(q.attivo(f)), f, x, scrivi)
+        self.assertEqual([len(x) for x in visti(f).values()], [8, 8, 5])
+        r = fai(False)
+        self.assertEqual([(x["pagina"], x["numero"], x["prima"], x["dopo"]) for x in r["righe"]], [("1", "+1", 8, 5), ("3", "0V", 4, 1)])
+        self.assertEqual(fai(False, pagine="3")["quanti"], 3)
+        self.assertEqual(fai(False, numeri="+*", pagine="1")["quanti"], 3)
+        fai(True)
+        a = q.attivo(f)
+        v = visti(a)
+        # page 1: the arrow (which also serves the common side) and the four free sides
+        self.assertEqual([x[1] for x in v[0]].count("simpl/termi"), 4)
+        self.assertEqual([x[1] for x in v[0]].count("previ/termi"), 1)
+        # page 2: the number changes at the terminals, so all of them stay
+        self.assertEqual(len(v[1]), 8)
+        c = q.Controllo(a)
+        for s in c.simboli.values():
+            if s.tipo == "terminal" and s.pag.i == 1:
+                for k in (0, 1):
+                    self.assertTrue([w for w in c.fili_di[(s.uuid, k)] if w[4].get("displaytext") != "0"], (s.pos, k))
+        self.assertEqual(v[2], [("0V", "simpl/simpl", 100.0), ("0V", "simpl/simpl", 150.0)])
+        self.assertEqual(sorted(w[1] for w in c.fili), sorted(w[1] for w in q.Controllo(f).fili))
+        self.assertEqual(fai(False)["quanti"], 0)
+        # one shown again in QElectroTech stays visible; after "Undo" they can all be hidden again
+        t = ET.parse(a)
+        w = next(w for w in t.getroot().findall("diagram")[2].iter("conductor") if w.get("displaytext") == "0")
+        w.set("displaytext", "1")
+        t.write(a, encoding="utf-8")
+        r = fai(False)
+        self.assertEqual((r["quanti"], r["tenuti"]), (0, 1))
+        q.ripristina(f, "riparti")
+        self.assertEqual((fai(False)["quanti"], fai(False)["tenuti"]), (6, 0))
+        with self.assertRaisesRegex(ValueError, "la pagina 9"):
+            fai(False, pagine="9")
+
+    def test_collega_rimandi(self):
+        """Free page arrows with the same wire number are paired from the first page to the last; links already made stay."""
+        P = g.Prog(False)
+        P.freccia(g.ARRIVA), P.freccia(g.PARTE)
+        P.defi("scatola", "Scatola", "simple", [], (-10, -10, 20, 20), [(0, 0, "e", "1")], "", [])
+        # page: incoming wires, outgoing wires
+        schema = ((["7"], ["24", "PE", "5"]), (["24"], ["24"]), (["24", "PE"], ["24"]), (["24", "24"], ["7", "8"]), ([], ["", "9"]))
+        for k, (entra, esce) in enumerate(schema):
+            p = P.pagina("PAGINA %d" % (k + 1))
+            for y, (freccia, x, n) in enumerate([(g.ARRIVA, 50, n) for n in entra] + [(g.PARTE, 500, n) for n in esce]):
+                y = 100 + 40 * y
+                P.filo(p, P.metti(p, "scatola", 250, y), 0, P.metti(p, freccia, x, y), 0, n)
+        f = Path(self.tmp.name) / "rimandi.qet"
+        f.write_text(P.xml(), encoding="utf-8")
+        c = q.Controllo(f)
+        c.esegui()
+        num = lambda c, s: q.num(c.fili_di[(s.uuid, 0)][0][1])
+        v = [p for p in c.proposte if p["gruppo"] == "Rimandi di pagina"]
+        coppie = [(num(c, a), a.pag.i + 1, b.pag.i + 1, bool(d)) for a, b, d in c.coppie_rimandi()]
+        self.assertEqual(sorted(coppie), [("24", 1, 2, True), ("24", 2, 3, True), ("24", 3, 4, True), ("7", 4, 1, True), ("PE", 1, 3, False)])
+        self.assertEqual(len(v), 5)
+        self.assertIn("readonly", q.rapporto(c, "x", "g"))
+        # one pair at a time or all together: only the links change
+        messaggio = q.applica(c, f, {"scelte": {str(v[0]["id"]): v[0]["dopo"]}})
+        self.assertIn("1 correzione", messaggio)
+        a = q.attivo(f)
+        d = q.Controllo(a)
+        d.esegui()
+        x, y = v[0]["modifiche"]
+        self.assertEqual((d.simboli[x].link, d.simboli[y].link), ([y], [x]))
+        self.assertEqual(len(d.coppie_rimandi()), 4)
+        q.applica(d, f, {"scelte": {str(p["id"]): p["dopo"] for p in d.proposte if p["gruppo"] == "Rimandi di pagina"}})
+        z = q.Controllo(a)
+        z.esegui()
+        self.assertEqual(z.simboli[x].link, [y])
+        self.assertEqual(z.coppie_rimandi(), [])
+        self.assertEqual(sorted(num(z, s) for s in z.simboli.values() if s.tipo.endswith("_report") and not s.link), ["", "24", "5", "8", "9"])
+        senza = lambda f: re.sub(r"<links_uuids ?/>|<links_uuids>.*?</links_uuids>|<text>[^<]*</text>|<text ?/>| x=\"[^\"]*\"|\s+", "", f.read_text(encoding="utf-8"))
+        self.assertEqual(senza(a), senza(f))
 
     def test_frecce_alimentazione(self):
         """Alimentazioni con le frecce di QET, in catena tra le pagine e collegate a quelle dello schema."""
@@ -919,6 +1198,62 @@ class Prove(unittest.TestCase):
         ritocca(**{an: ("Terminazione", "X1")})
         with self.assertRaisesRegex(ValueError, "Terminazione: su questa riga"):
             fai("plc_excel_leggi", N)
+
+    def test_excel_indirizzi_plc(self):
+        """The start address of a group changed in Excel: the other channels follow; wrong addresses change nothing."""
+        mod, f = g.dati("moduli_plc"), Path(self.tmp.name) / "indirizzi.qet"
+        f.write_bytes((BASE / "esempi/nastro_di_prova.qet").read_bytes())
+        M = []
+        for k, primo in (("CP1W-8ED", "40.00"), ("CP1W-8ED", "41.00"), ("6ES7131-6BH01-0BA0", "I0.0"), ("CJ1W-AD041-V1", None)):
+            M.append(g.nuovo(M, "A%d" % (len(M) + 1), k, mod, q.REGOLE))
+            if primo:
+                M[-1]["gruppi"][0]["partenza"] = primo
+            M = g.moduli(g.righe(M), mod, q.REGOLE)
+        M[0]["gruppi"][0]["canali"][1]["des"] = "PROVA"
+        fai = lambda cosa, M, **x: q.plc(cosa, dict(x, m=json.loads(json.dumps(M)), apri=False), f)
+        ad = lambda M, i: [c["ad"] for c in M[i]["gruppi"][0]["canali"]]
+        fx, fj = q.file_excel_plc(f)
+
+        def scrivi(**cambi):
+            """cambi: old address = new one"""
+            segno, fogli = tabella_excel.leggi_xlsx(fx.read_bytes())
+            testa, righe = fogli["PLC"]
+            i, vero = testa.index("Indirizzo"), tabella_excel.fogli_plc(M)[0]
+            voci = {r[0]: (([cambi.get(v, v) if k == i else v for k, v in enumerate(r)] + [""] * (len(testa) - len(r)))[1:], "", "", None, ()) for _, r in reversed(righe)}
+            fx.write_bytes(tabella_excel.scrivi_xlsx([("PLC", vero[1], voci)], segno))
+        fai("plc_excel", M)
+        pag = zipfile.ZipFile(fx).read("xl/worksheets/sheet1.xml").decode("utf-8")
+        ET.fromstring(pag)
+        self.assertEqual(int(re.search(r'dataValidations count="(\d+)"', pag).group(1)), pag.count("<dataValidation "))
+        self.assertRegex(pag, r'<c r="E2" s="1"')
+        self.assertRegex(pag, r'<c r="E3" s="4"')
+        # rows in reverse order; the number 64 as Excel leaves it, and a row further down already filled in
+        scrivi(**{"40.00": "64", "40.01": "64.01", "I0.0": "i10,0"})
+        self.assertIn("chiedi", fai("plc_excel", M))
+        r = fai("plc_excel_leggi", M)
+        self.assertEqual(sorted(x["cosa"] for x in r["righe"]), ["Indirizzo: da 40.00 a 64.00", "Indirizzo: da I0.0 a I10.0"])
+        N = r["moduli"]
+        self.assertEqual((ad(N, 0), ad(N, 1)[0], ad(N, 2)[8]), (["64.%02d" % k for k in range(8)], "41.00", "I11.0"))
+        self.assertEqual((N[0]["gruppi"][0]["partenza"], N[0]["gruppi"][0]["canali"][1]["des"]), ("64.00", "PROVA"))
+        self.assertEqual(q.plc("plc_controlla", {"m": N}, f)["moduli"], N)
+        # read again: nothing more; an address changed on screen afterwards wins, also after saving
+        self.assertEqual(fai("plc_excel_leggi", N, base=r["base"])["quanti"], 0)
+        N[0]["gruppi"][0]["partenza"] = "70.00"
+        N = q.plc("plc_controlla", {"m": N}, f)["moduli"]
+        fai("plc_salva", N, base=r["base"])
+        r = fai("plc_excel_leggi", N)
+        self.assertEqual((r["quanti"], ad(r["moduli"], 0)[0]), (0, "70.00"))
+        for cambi, errore in (({"40.00": "41.00"}, "già usato"), ({"40.03": "64.03"}, "solo sul primo canale"), ({"40.00": "64.5"}, "come quello di prima"), ({"40.00": ""}, "come quello di prima"),
+                              ({"I0.0": "64.0"}, "come quello di prima"), ({"I0.0": "I64"}, "come quello di prima")):
+            fai("plc_excel", M, forza=True)
+            scrivi(**cambi)
+            with self.assertRaisesRegex(ValueError, errore):
+                fai("plc_excel_leggi", M)
+        # two modules that swap their addresses
+        fai("plc_excel", M, forza=True)
+        scrivi(**{"40.00": "41.00", "41.00": "40.00"})
+        r = fai("plc_excel_leggi", M)
+        self.assertEqual((ad(r["moduli"], 0)[7], ad(r["moduli"], 1)[7]), ("41.07", "40.07"))
 
     def test_riepilogo_plc(self):
         """QET 0.100: nessun rimando sopra il riepilogo, la colonna Pagina dice la pagina vera, il controllo lega i canali al modulo."""
