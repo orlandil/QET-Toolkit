@@ -1,6 +1,6 @@
 """Bulk changes to the parameters of a QET diagram: texts, wires, component data, title block. Used by the "Parametri" tab.
 
-It writes no files: it returns the changes {(element, "attr", name): value}, which controlla_qet.py applies to a copy.
+It writes no files: it returns the changes {(element, "attr", name): value}, which controlla_qet.py applies to the diagram.
 Symbols, terminals and wires are never moved. The code was written with Claude (Anthropic).
 """
 import collections
@@ -9,6 +9,7 @@ import html
 import math
 import re
 
+import lingua
 from genera_plc import largo
 from lingua import originale, t
 
@@ -62,9 +63,16 @@ def scrivi(v):
     return "%g" % (0 if v == 0 else v)
 
 
+def scelti(testo):
+    """What is written in a filter; the word "tutte" or "tutti" ("all" in English) is the same as leaving it empty."""
+    t = (testo or "").strip()
+    return "" if t.lower() in ("tutte", "tutti") + (("all",) if lingua.lingua() == "en" else ()) else t
+
+
 def pagine(testo, folio):
     """'3, 5-8' -> set of the page numbers chosen; empty = all of them (None)."""
-    if not testo.strip():
+    testo = scelti(testo)
+    if not testo:
         return None
     out = set()
     for pezzo in re.split(r"[,;\s]+", re.sub(r"\s*-\s*", "-", testo.strip())):
@@ -314,8 +322,8 @@ def modifiche(c, regole):
                 nuovo, tipo, ora = _valore(par, val), r["tipo"], str(r.get("ora") or "").strip().lower()
                 ora = "" if vuoto(ora) else ora or None
                 pag = pagine(r.get("pagine") or "", folio)
-                sigle = [x.upper() for x in re.split(r"[,;\s]+", r.get("sigle") or "") if x]
-                nome, fatti = (r.get("simbolo") or "").strip().lower(), 0
+                sigle = [x.upper() for x in re.split(r"[,;\s]+", scelti(r.get("sigle"))) if x]
+                nome, fatti = scelti(r.get("simbolo")).lower(), 0
                 if tipo == "pagine" and (sigle or nome) or tipo == "fili" and nome:
                     raise ValueError("qui il filtro per sigla o simbolo non vale: lascialo vuoto")
                 for s, p, dove, testo, e, chiave, prima in _oggetti(c, tipo, par):
@@ -335,8 +343,8 @@ def modifiche(c, regole):
             if not tipi <= set(TIPI):
                 raise ValueError("scegli quali testi")
             pag = pagine(r.get("pagine") or "", folio)
-            sigle = [x.upper() for x in re.split(r"[,;\s]+", r.get("sigle") or "") if x]
-            nome = (r.get("simbolo") or "").strip().lower()
+            sigle = [x.upper() for x in re.split(r"[,;\s]+", scelti(r.get("sigle"))) if x]
+            nome = scelti(r.get("simbolo")).lower()
             ora = str(r.get("ora") or "").strip().replace(",", ".")
             if ora and not re.fullmatch(r"\d+(\.\d+)?", ora):
                 raise ValueError("\"Ora\" deve essere un numero, per esempio 9")

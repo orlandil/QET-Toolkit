@@ -809,6 +809,8 @@ terminazione;termination
 comune;common
 vuota;empty
 Sostituite {1} pagine PLC create in precedenza.;Replaced {1} PLC pages created earlier.
+Corretta anche la tabella I/O della scheda PLC (descrizioni: {1}).;The I/O table of the PLC tab has been corrected too (descriptions: {1}).
+Non sono riuscito a correggere anche la tabella I/O della scheda PLC: correggi lì le descrizioni, o torneranno come prima.;"I could not correct the I/O table of the PLC tab too: correct the descriptions there, or they will go back to how they were."
 Segnalazioni: errori da {1} a {2}, da verificare da {3} a {4}.;Findings: errors from {1} to {2}, to verify from {3} to {4}.
 Frecce di alimentazione collegate a quelle dello schema: {1}.;Supply arrows linked to those of the diagram: {1}.
 Frecce di rimando da ricollegare, il loro filo non c'è più nelle pagine PLC: {1}.;Reference arrows to be linked again, their wire is no longer in the PLC pages: {1}.
@@ -1373,8 +1375,6 @@ canale;canale
 continuo;continuo
 parola;parola
 riga {1}: primo indirizzo non valido: {2};row {1}: first address not valid: {2}
-Numeri dei fili ripetuti;Repeated wire numbers
-Dove molti fili della stessa pagina hanno lo stesso numero, lo lascia visibile solo dove serve: vicino alle frecce di rimando e ai morsetti. Il numero resta sul filo, è nascosta solo la scritta.;Where many wires of the same page have the same number, it is left visible only where it is needed: near the page arrows and the terminals. The number stays on the wire, only the text is hidden.
 Cerca i numeri doppi;Find repeated numbers
 Nascondi i doppi;Hide the repeated ones
 Quali numeri restano visibili;Which numbers stay visible
@@ -1428,3 +1428,16 @@ File in ordine: lo schema è {1}, gli altri sono in TOOLKIT_DATA. File spostati:
 Ci sono modifiche non salvate in questa pagina: continuando si perdono. Continuo?;There are unsaved changes in this page: they will be lost if you go on. Continue?
 Schema;Diagram
 ALIM;PSU
+Numeri dei fili: doppi e fuori posto;Wire numbers: repeated and out of place
+Doppi: dove molti fili della stessa pagina hanno lo stesso numero, lo lascia visibile solo dove serve, vicino alle frecce di rimando e ai morsetti. Il numero resta sul filo, è nascosta solo la scritta.;Repeated: where many wires of the same page have the same number, it stays visible only where it is needed, near page reference arrows and terminals. The number stays on the wire, only its text is hidden.
+Fuori posto: i numeri lontani dal loro filo, o scritti uno sopra l'altro, tornano accanto al loro filo. Prima nascondi i doppi, poi rimetti a posto gli altri.;Out of place: the numbers far from their wire, or written on top of one another, go back next to their wire. First hide the repeated ones, then put the others in place.
+Cerca i numeri fuori posto;Find the numbers out of place
+Rimetti a posto;Put them in place
+Dove vengono scritti i numeri fuori posto;Where the numbers out of place are written
+Accanto al filo, vicino al morsetto o alla freccia, sempre alla stessa distanza. Chi è già al suo posto non si muove. Fili, simboli e numeri non cambiano. Le pagine PLC create dal programma sono già in ordine e vengono saltate. Se un numero ti piaceva dov'era, spostalo a mano in QElectroTech: finché è accanto al suo filo il programma lo lascia lì.;Beside the wire, near the terminal or the arrow, always at the same distance. A number already in its place does not move. Wires, symbols and numbers do not change. The PLC pages made by the program are already tidy and are skipped. If you preferred a number where it was, move it by hand in QElectroTech: as long as it is beside its wire the program leaves it there.
+Numeri da rimettere a posto: {1}.;Numbers to put in place: {1}.
+Tutti i numeri sono accanto al loro filo.;All the numbers are beside their wire.
+Scritte da spostare;Texts to move
+Vanno vicino a;They go near
+non ci sono numeri fuori posto con queste scelte;there are no numbers out of place with these choices
+Aggiornato {1}: {2} numeri rimessi accanto al loro filo.;Updated {1}: {2} numbers put back beside their wire.

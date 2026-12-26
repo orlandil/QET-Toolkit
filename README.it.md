@@ -55,6 +55,7 @@ Prendi lo zip dall'[ultima versione](https://github.com/orlandil/QET-Toolkit/rel
 
 | Versione | Funzioni nuove |
 |---|---|
+| **2.3.0** | Numeri di filo lontani dal loro filo, o uno sopra l'altro, rimessi accanto, vicino a frecce e morsetti · Un testo corretto nello schema viene corretto anche nella tabella I/O · `tutte` accettato nei filtri |
 | **2.2.0** | Cartella `TOOLKIT_DATA` per originale, backup, tabelle e rapporti: accanto resta solo lo schema aggiornato · Pulsante "Rinomina" per lo schema e tutti i suoi file · "Metti in ordine" per i lavori iniziati con le versioni precedenti · Tipo di modulo (CPU, DI, DQ, AI, AQ) nella scheda PLC |
 | **2.1.0** | Rimandi di pagina accoppiati per numero di filo · Numeri di filo ripetuti nascosti, tranne vicino a frecce e morsetti · Indirizzi PLC modificabili anche da Excel · Testi e indirizzi aggiornati anche nelle pagine PLC ritoccate a mano, senza toccare il disegno |
 | **2.0.0** | Guida con schermate, in italiano e in inglese · Terminazione di ogni canale PLC: morsetto, rimando o bobina di relè · Linee del positivo e del negativo su ogni pagina con canali digitali · Pagina con i codici PLC da ordinare · Basette ET 200SP · Scelta dei canali da disegnare · Preferiti · Tabella degli indirizzi PLC |

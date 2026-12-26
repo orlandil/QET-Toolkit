@@ -55,6 +55,7 @@ Take the zip from the [latest release](https://github.com/orlandil/QET-Toolkit/r
 
 | Version | New features |
 |---|---|
+| **2.3.0** | Wire numbers far from their wire, or on top of one another, put back beside it, near arrows and terminals · A text corrected in the project is corrected in the I/O table too · `all` accepted in the filters |
 | **2.2.0** | `TOOLKIT_DATA` folder for the original, backups, tables and reports, so next to you there is only the updated project · "Rename" button for the project and all its files · "Tidy up" for jobs started with earlier versions · Kind of module (CPU, DI, DQ, AI, AQ) shown in the PLC tab |
 | **2.1.0** | Page references paired by wire number · Repeated wire numbers hidden, except near arrows and terminals · PLC addresses can also be changed from Excel · Texts and addresses updated on PLC pages edited by hand too, without touching the drawing |
 | **2.0.0** | Guide with screenshots, in English and Italian · Termination of every PLC channel: terminal, page reference or relay coil · Positive and negative lines on every page with digital channels · Page with the PLC part numbers to order · ET 200SP BaseUnits · Choice of the channels to draw · Favourites · PLC addresses table |

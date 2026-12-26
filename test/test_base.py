@@ -1573,12 +1573,135 @@ class Prove(unittest.TestCase):
         with self.assertRaises(ValueError):
             tabella_excel.leggi_xlsx(b"non excel")
 
+    def test_numeri_fuori_posto(self):
+        """Numbers written on top of one another go beside their own wire, near the terminal or the arrow; the others do not move; wires and numbers do not change."""
+        P = g.Prog(False)
+        P.freccia(g.ARRIVA)
+        P.defi("scatola", "Scatola", "simple", [], (-10, -10, 20, 20), [(0, 0, "e", "1")], "", [])
+        P.defi("mors", "Morsetto", "terminal", [], (-10, -10, 20, 20), [(0, -10, "n", "1"), (0, 10, "s", "2")], "", [])
+        p = P.pagina("USCITE")
+        for x in (200, 400):
+            a, m, b = P.metti(p, "scatola", x, 180), P.metti(p, "mors", x, 300), P.metti(p, "scatola", x, 420)
+            P.filo(p, a, 0, m, 0, "Q%d" % x)
+            P.filo(p, m, 1, b, 0, "Q%d" % x)
+        P.filo(p, P.metti(p, "scatola", 600, 100), 0, P.metti(p, "scatola", 700, 100), 0, "SOLO")
+        P.filo(p, P.metti(p, g.ARRIVA, 50, 500), 0, P.metti(p, "scatola", 300, 500), 0, "-")
+        f = Path(self.tmp.name) / "posto.qet"
+        t = P.xml()
+        for n, xy in (("Q200", 'userx="200" usery="250" rotation="270"'), ("SOLO", 'userx="640" usery="100" rotation="0"'), ("-", 'userx="700" usery="300" rotation="270"')):
+            self.assertIn('num="%s"' % n, t)
+            t = t.replace('num="%s"' % n, 'num="%s" %s' % (n, xy))
+        f.write_text(t, encoding="utf-8")
+        c = q.Controllo(f)
+        r = q.numeri_posto(c, f, {}, False)
+        self.assertEqual([(x["numero"], x["quanti"]) for x in r["righe"]], [("-", 1), ("Q200", 1)] if r["righe"][0]["numero"] == "-" else [("Q200", 1), ("-", 1)])
+        self.assertEqual(q.numeri_posto(c, f, {"numeri": "Q*"}, False)["quanti"], 1)
+        prima = [dict(e.attrib) for e in c.root.iter("conductor")]
+        q.numeri_posto(c, f, {}, True)
+        d = q.Controllo(f)
+        dopo = [dict(e.attrib) for e in d.root.iter("conductor")]
+        diversi = [(b["num"], float(b["userx"]), float(b["usery"]), b["rotation"]) for a, b in zip(prima, dopo) if a != b]
+        self.assertEqual([x[0] for x in diversi], ["Q200", "-"])
+        _, x, y, giro = diversi[0]       # the wire below the terminal: vertical text, between the terminal and the symbol
+        self.assertEqual(giro, "270")
+        self.assertTrue(180 < x <= 200, x)               # touching the wire, on the side chosen by its alignment
+        self.assertTrue(310 < y - 20 and y < 420, y)
+        _, x, y, giro = diversi[1]       # a "-" is never turned, and goes near the arrow
+        self.assertEqual(giro, "0")
+        self.assertTrue(50 <= x < 90 and 470 < y < 510, (x, y))
+        for a, b in zip(prima, dopo):
+            self.assertEqual({k: v for k, v in a.items() if k not in ("userx", "usery", "rotation")}, {k: v for k, v in b.items() if k not in ("userx", "usery", "rotation")})
+        self.assertEqual(q.numeri_posto(d, f, {}, False)["quanti"], 0)
+        with self.assertRaises(ValueError):
+            q.numeri_posto(d, f, {}, True)
+
+    def test_numeri_vicino_alle_frecce(self):
+        """An arrow gets its number before a terminal whose other side shows the same one, not before a terminal where the number changes."""
+        for sopra, freccia in (("-", True), ("77", False)):
+            P = g.Prog(False)
+            P.freccia(g.ARRIVA)
+            P.defi("scatola", "Scatola", "simple", [], (-10, -10, 20, 20), [(0, 0, "e", "1")], "", [])
+            P.defi("mors", "Morsetto", "terminal", [], (-10, -10, 20, 20), [(0, -10, "n", "1"), (0, 10, "s", "2")], "", [])
+            p = P.pagina("USCITE")
+            a = P.metti(p, g.ARRIVA, 50, 500)
+            for x in (300, 500):
+                m = P.metti(p, "mors", x, 300)
+                P.filo(p, P.metti(p, "scatola", x, 240), 0, m, 0, sopra)
+                P.filo(p, a, 0, m, 1, "-")
+            f = Path(self.tmp.name) / ("frecce%d.qet" % freccia)
+            f.write_text(P.xml(), encoding="utf-8")
+            q.numeri_posto(q.Controllo(f), f, {}, True)
+            d = q.Controllo(f)
+            vicini = [x for x in d.fili if x[1] == "-" and x[4].get("userx") and float(x[4].get("userx")) < 130 and 460 < float(x[4].get("usery")) < 520]
+            self.assertEqual(len(vicini), int(freccia), sopra)
+            self.assertEqual(q.numeri_posto(d, f, {}, False)["quanti"], 0)
+
+    def test_numero_su_freccia_corta(self):
+        """A number standing on the short wire of an arrow lies down along it."""
+        P = g.Prog(False)
+        P.freccia(g.ARRIVA)
+        P.defi("scatola", "Scatola", "simple", [], (-10, -10, 20, 20), [(0, 0, "n", "1")], "", [])
+        P.defi("sotto", "Sotto", "simple", [], (-10, -10, 20, 20), [(0, 0, "s", "1")], "", [])
+        p = P.pagina("USCITE")
+        a, s = P.metti(p, g.ARRIVA, 260, 300), P.metti(p, "sotto", 300, 100)
+        P.filo(p, a, 0, s, 0, "24170")
+        P.filo(p, s, 0, P.metti(p, "scatola", 300, 420), 0, "24170")
+        f = Path(self.tmp.name) / "corta.qet"
+        f.write_text(P.xml().replace('num="24170"', 'num="24170" userx="281" usery="296" rotation="270"', 1), encoding="utf-8")
+        q.numeri_posto(q.Controllo(f), f, {}, True)
+        d = q.Controllo(f)
+        self.assertEqual(d.fili[0][4].get("rotation"), "0")
+        self.assertTrue(275 < float(d.fili[0][4].get("usery")) < 300)
+        self.assertEqual(q.numeri_posto(d, f, {}, False)["quanti"], 0)
+
+    def test_filtro_tutti(self):
+        """"TUTTE" or "tutti" written in a filter is the same as leaving it empty; "all" only with the page in English."""
+        f = Path(self.tmp.name) / "schema.qet"
+        f.write_bytes((BASE / "esempi/nastro_di_prova.qet").read_bytes())
+        c, prima = q.Controllo(f), lingua._attuale
+        self.addCleanup(setattr, lingua, "_attuale", prima)
+        lingua._attuale = "it"
+        vuoto = q.numeri_doppi(c, f, {}, False)
+        self.assertTrue(vuoto["quanti"])
+        self.assertEqual(q.numeri_doppi(c, f, {"pagine": "TUTTE", "numeri": " Tutti "}, False), vuoto)
+        conta = lambda **x: q.modifica_parametri(c, f, [dict(tipo="componenti", par="location", val="QX", **x)], False)["quanti"]
+        self.assertEqual(conta(pagine="tutte", sigle="TUTTE", simbolo="tutti"), conta())
+        with self.assertRaisesRegex(ValueError, "la pagina all non c'è"):
+            q.numeri_doppi(c, f, {"pagine": "all"}, False)
+        lingua._attuale = "en"
+        self.assertEqual(q.numeri_doppi(c, f, {"pagine": "ALL", "numeri": "all"}, False)["quanti"], vuoto["quanti"])
+
     def test_tipo_breve_plc(self):
         """Kind of module shown between its label and its part number."""
         v = {x["c"]: x["s"] for x in q.plc_pagina(Path(self.tmp.name) / "x.qet")["codici"]}
         attesi = {"6ES7510-1DJ01-0AB0": "CPU", "6ES7214-1AG40-0XB0": "CPU", "6ES7138-6AA00-0BA0": "TM COUNT", "6ES7131-6BH01-0BA0": "DI", "6ES7132-6BH01-0BA0": "DQ", "CJ1W-AD041-V1": "AI",
                   "CJ1W-DA041": "AQ", "CJ1W-MAD42": "AI/AQ", "CP1W-20EDT1": "DI/DQ", "6ES7193-6AR00-0AA0": "BUS ADAPTER", "NJ-PA3001": "ALIM", "NX-SL3300": "CPU", "CJ1W-IC101": ""}
         self.assertEqual({k: v[k] for k in attesi}, attesi)
+
+    def test_correzione_anche_in_tabella_io(self):
+        """A word corrected in the diagram stays corrected after the PLC pages are made again from the table."""
+        f = Path(self.tmp.name) / "accenti.qet"
+        f.write_bytes((BASE / "esempi/nastro_di_prova.qet").read_bytes())
+        M = [q.plc("plc_nuovo", {"m": [], "sigla": "A77", "codice": "6ES7131-6BH01-0BA0"}, f)["modulo"]]
+        M[0]["gruppi"][0]["partenza"] = "I64.0"
+        M[0]["gruppi"][0]["canali"][0]["des"] = "MODALITA' DI PROVA"
+        c = q.Controllo(f)
+        c.esegui()
+        q.plc("plc_inserisci", {"m": M}, f, c)
+
+        def proposte():
+            c = q.Controllo(f)
+            c.esegui()
+            return c, [p for p in c.proposte if p["prima"] == "MODALITA'"]
+        c, v = proposte()
+        self.assertEqual(len(v), 1)
+        self.assertIn("tabella I/O della scheda PLC (descrizioni: 1)", q.applica(c, f, {"scelte": {str(v[0]["id"]): v[0]["dopo"]}}))
+        c, v = proposte()
+        self.assertEqual(v, [])
+        M = q.plc_leggi(q.file_tabella_io(f).read_bytes())
+        self.assertEqual(M[0]["gruppi"][0]["canali"][0]["des"], "MODALITÀ DI PROVA")
+        self.assertNotIn("ritoccate", q.plc("plc_inserisci", {"m": M}, f, c)["messaggio"])      # the correction does not make it a page changed by hand
+        self.assertEqual(proposte()[1], [])
 
     def test_schema_e_originale(self):
         """The changes go into the diagram itself; the original is put away first and never written again."""
