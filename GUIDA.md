@@ -343,10 +343,19 @@ L'archivio dei materiali che usi. Si apre dalla pagina di avvio o dalla scheda D
 ![Catalogo](immagini/guida/catalogo.png)
 
 - **Cerca** in tutti i campi: con più parole trova gli articoli che le contengono tutte.
-- **Modifica** direttamente nelle celle; **+ Nuovo articolo**, **Copia** e **Togli** per le righe.
+- **Modifica** direttamente nelle celle; **+ Nuovo articolo**, **Duplica** ed **Elimina** per le righe.
+- **Più articoli insieme**: spunta le caselle a sinistra (con Maiusc prendi una fila, la casella in alto prende tutti quelli trovati). In basso scegli cosa fare: eliminarli, metterli o toglierli dai preferiti, scrivere lo stesso valore in una colonna. La selezione resta anche se cambi ricerca.
 - **★** mette un articolo nei **preferiti**: vengono sempre per primi. La lista è una sola e vale anche nelle schede Distinta e PLC.
 - **Marche...** unisce le marche scritte in modi diversi.
 - **Esporta in Excel / Importa da Excel** per i lavori lunghi. Nelle righe nuove lascia vuoto l'ID.
+- **Numero d'ordine**: il numero del costruttore. Il codice può avere davanti un prefisso, come nel catalogo della comunità di QElectroTech (`SIE.3RV2011-1AA10`): qui si scrive senza (`3RV2011-1AA10`). Il programma riconosce l'articolo in tutti e due i modi. Cerca e scrivi pure i codici senza prefisso: nello schema finisce quello completo del catalogo, così la distinta ha un codice solo.
+- **Tensione nominale, Corrente nominale, Tensione bobina, Potenza**: con gli stessi nomi del catalogo della comunità.
+- **Montaggio**: carpenteria, piastra/guida DIN, porta, campo o accessorio.
+- **Larghezza, Altezza, Profondità**: in mm. Puoi scriverle tutte e tre in una casella, es. `600,2000,400`: si dividono da sole.
+- **Asse DIN**: mm dal bordo alto dell'apparecchio al centro della guida. Vuoto = a metà altezza.
+- **Articolo principale**: si scrive sull'accessorio. Un codice, oppure una famiglia con l'asterisco (`3RV2*`); più di uno si separano con la virgola. In basso vedi subito a quali articoli corrisponde. Se invece selezioni un articolo principale, in basso vedi i suoi accessori e puoi aggiungerne.
+- **Obbligatorio**: l'accessorio serve sempre, come lo zoccolo di un relè.
+- Il file `personale/catalogo.csv` ha il formato dell'elenco materiali di QElectroTech: sceglilo nelle impostazioni di QElectroTech e trovi gli stessi articoli mentre disegni. Non modificarlo nei due programmi insieme.
 - I codici doppi sono in rosso. Prima di ogni salvataggio viene tenuta la versione precedente.
 
 ### La distinta

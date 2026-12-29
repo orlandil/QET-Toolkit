@@ -55,6 +55,7 @@ Prendi lo zip dall'[ultima versione](https://github.com/orlandil/QET-Toolkit/rel
 
 | Versione | Funzioni nuove |
 |---|---|
+| **2.6.0** | Archivio materiali nel formato dell'elenco materiali di QElectroTech: lo stesso file vale nei due programmi · Più articoli insieme: elimina, preferiti, stesso valore in una colonna · Misure, montaggio, asse DIN, dati elettrici, numero d'ordine · Accessori legati al loro articolo principale |
 | **2.5.0** | Un comando solo per i numeri di filo: nasconde i doppi, rimette visibili quelli che mancano, scrive ognuno accanto al suo filo · Il lato parte da quello impostato nel progetto di QElectroTech |
 | **2.4.0** | Lato dei numeri di filo: a sinistra o a destra dei fili verticali, sopra o sotto quelli orizzontali, su tutto lo schema o su alcune pagine |
 | **2.3.0** | Numeri di filo lontani dal loro filo, o uno sopra l'altro, rimessi accanto, vicino a frecce e morsetti · Un testo corretto nello schema viene corretto anche nella tabella I/O · `tutte` accettato nei filtri |

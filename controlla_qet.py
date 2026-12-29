@@ -367,16 +367,10 @@ def catalogo(esempio=False):
         CATALOGO.update(quando=None, voci=[])
         return []
     if quando != CATALOGO["quando"]:
-        dati = f.read_bytes()
-        try:
-            t = dati.decode("utf-8-sig")
-        except UnicodeDecodeError:
-            t = dati.decode("cp1252", "replace")
-        prima = t.split("\n", 1)[0]
-        righe = csv.reader(t.splitlines(), delimiter=max(";,\t", key=prima.count))
+        testa, righe = archivio.decodifica(f.read_bytes())
         nomi = {"designation": "codice|articolo|code", "description": "descriz|description", "manufacturer": "produttore|marca|costruttore",
-                "supplier": "fornitore|supplier", "simbolo": "simbolo|tipo|famiglia"}
-        testa = [x.strip().lower() for x in next(righe, [])]
+                "supplier": "fornitore|supplier", "simbolo": "simbolo|tipo|famiglia", "manufacturer_reference": "numero d'ordine|order number"}
+        testa = [x.lower() for x in testa]
         dove = {k: next((i for i, x in enumerate(testa) if re.search(v, x)), None) for k, v in nomi.items()}
         voci = []
         if dove["designation"] is not None:
@@ -388,6 +382,11 @@ def catalogo(esempio=False):
     return CATALOGO["voci"]
 
 
+def numero_ordine(v):
+    """Number of the manufacturer: the code of an article may have a prefix in front (SIE.3RV2011-1AA10)."""
+    return v.get("manufacturer_reference") or v["designation"]
+
+
 def cerca_catalogo(t, quanti=40):
     """(first entries containing all the words of t, favourites on top; how many there are in total)."""
     parole, pref = t.lower().split(), archivio.preferiti()
@@ -395,7 +394,7 @@ def cerca_catalogo(t, quanti=40):
     for v in catalogo(True):
         testo = " ".join(v.values()).lower()
         if all(p in testo for p in parole):
-            r.append(dict(v, pref=v["designation"] in pref))
+            r.append(dict(v, pref=numero_ordine(v) in pref))
     r.sort(key=lambda v: not v["pref"])
     return r[:quanti], len(r)
 
@@ -408,14 +407,9 @@ def aggiungi_catalogo(righe):
             "supplier": "fornitore|supplier", "simbolo": "simbolo|tipo|famiglia"}
     testa, tab = ["Codice", "Descrizione", "Produttore", "Fornitore", "Simbolo"], []
     if f.exists():
-        dati = f.read_bytes()
-        try:
-            t = dati.decode("utf-8-sig")
-        except UnicodeDecodeError:
-            t = dati.decode("cp1252", "replace")
-        r = list(csv.reader(t.splitlines(), delimiter=max(";,\t", key=t.split("\n", 1)[0].count)))
-        if r:
-            testa, tab = [x.strip() for x in r[0]], [x + [""] * (len(r[0]) - len(x)) for x in r[1:] if any(c.strip() for c in x)]
+        r = archivio.decodifica(f.read_bytes())
+        if r[0]:
+            testa, tab = r
     basso = [x.lower() for x in testa]
     dove = {k: next((i for i, x in enumerate(basso) if re.search(v, x)), None) for k, v in nomi.items()}
     if dove["designation"] is None:
@@ -426,6 +420,9 @@ def aggiungi_catalogo(righe):
         tab = [x + [""] for x in tab]
     val = lambda x, k: x[dove[k]].strip() if dove[k] is not None and dove[k] < len(x) else ""
     gia = {(val(x, "designation").lower(), val(x, "manufacturer").lower()): x for x in tab}
+    if "Numero d'ordine" in testa:      # the same article, written in the diagram without the prefix
+        i = testa.index("Numero d'ordine")
+        gia.update({(x[i].strip().lower(), val(x, "manufacturer").lower()): x for x in tab if x[i].strip()})
     n, nuove = 0, set()
     for v in righe:
         v = {k: str(v.get(k, "")).strip() for k in campi}
@@ -445,10 +442,7 @@ def aggiungi_catalogo(righe):
         PERSONALE.mkdir(exist_ok=True)
         if f.exists():
             f.with_suffix(".bak").write_bytes(f.read_bytes())
-        with open(f, "w", encoding="utf-8-sig", newline="") as d:
-            w = csv.writer(d, delimiter=";", lineterminator="\r\n")
-            w.writerow(testa)
-            w.writerows(tab)
+        f.write_bytes(archivio.codifica(testa, tab))
     return n
 
 
@@ -542,7 +536,7 @@ class Simbolo:
         """Is it a PLC module or channel?"""
         return (self.sottotipo == "plc" or "/plc/" in self.tipo_file.lower() or "plc_address" in self.info
                 or bool(re.search(r"\bPLC\b", self.nome, re.I))
-                or any(re.match(r"^(CJ[12][WMG]|CP[12][A-Z]|NX)-?[A-Z0-9]", x) for x in self.testi + [self.info.get("designation", "")]))
+                or any(re.match(r"^(CJ[12][WMG]|CP[12][A-Z]|NX)-?[A-Z0-9]", x) for x in self.testi + [re.sub(r"^OM[A-Z]*\.", "", self.info.get("designation", ""))]))
 
     def e_indirizzo(self, t):
         """Is the text t a PLC address? Omron ones look like ordinary numbers, so they count only on PLC symbols."""
@@ -2024,7 +2018,7 @@ class Controllo:
         d, passo = min((abs(x[a] - v), x[2]) for x in testi), (testi[-1][a] - testi[0][a]) / (len(testi) - 1)
         return d[1] if d[0] < passo / 2 else ""
 
-    CAMPI_DISTINTA = ("designation", "description", "manufacturer", "supplier", "quantity")
+    CAMPI_DISTINTA = ("designation", "manufacturer_reference", "description", "manufacturer", "supplier", "quantity")
 
     def componenti(self):
         """Components of the bill of materials: one per label, with the fields read by the QET nomenclature."""
@@ -2057,7 +2051,8 @@ class Controllo:
             self.segna(INFO, g, "-", "%d componenti su %d non hanno il numero dell'articolo: nella tabella di QET risultano vuoti. Si compilano nella scheda Distinta." % (len(senza), len(v)))
         voci = collections.defaultdict(list)
         for x in catalogo():
-            voci[x["designation"].lower()].append(x)
+            for k in {x["designation"].lower(), numero_ordine(x).lower()}:
+                voci[k].append(x)
         ignoti = []
         for c in v if voci else ():
             k = c["campi"]["designation"]
@@ -2782,8 +2777,12 @@ class Controllo:
         for u, nome in (spostati or {}).items():
             for e, tipo, z, v in self._cambia_sigla(self.simboli[u])(nome):
                 mod[(e, tipo, z)] = v
+        articoli = {numero_ordine(x).lower(): x for x in catalogo() if numero_ordine(x) != x["designation"]} if campi else {}
         for u, v in (campi or {}).items():
             e = self.simboli[u].xml
+            x = articoli.get(v.get("designation", "").strip().lower())
+            if x:       # typed without the prefix: the diagram takes the code of the catalogue
+                v = dict(v, designation=x["designation"], manufacturer_reference=numero_ordine(x))
             esistenti = {i.get("name"): i for i in e.iter("elementInformation")}
             for k, t in v.items():
                 if k not in self.CAMPI_DISTINTA:
@@ -3400,13 +3399,13 @@ let VO=[],vs=null,vt=null;const adatto=(v,c)=>{const p=(v.simbolo||'').toLowerCa
 // search in the catalogue; an answer to an older search is ignored
 async function cerca(){const t=el('cq').value,r=await invia('cerca',{t});if(t!==el('cq').value)return;VO=r.voci||[];vs=null;
  el('cn').textContent=r.totale?(r.trovate>VO.length?`Prime ${VO.length} voci su ${r.trovate}: restringi la ricerca.`:`${r.trovate} ${r.trovate===1?'voce':'voci'}.`)+' Trascina una voce sul componente, oppure cliccala e poi premi "Metti qui".'+(r.esempio?' Questo è il catalogo di esempio: il tuo nasce quando aggiungi i codici o salvi dalla pagina del catalogo.':''):'Il catalogo è vuoto. Compila i codici e aggiungili con il pulsante qui sotto, oppure metti un file catalogo.csv nella cartella personale.';mostraV()}
-function mostraV(){el('cv').innerHTML=VO.map((v,i)=>`<div class=vr><button class=m data-pv=${i} aria-pressed=${!!v.pref} title="${v.pref?'Togli dai preferiti':'Aggiungi ai preferiti'}" aria-label="${v.pref?'Togli dai preferiti':'Aggiungi ai preferiti'}">${v.pref?'★':'☆'}</button><button class=voce translate=no draggable=true data-v=${i} aria-pressed=${vs===i}><b>${esc(v.designation)}</b> ${esc(v.manufacturer)}<small>${esc(v.description)}${v.simbolo?' ['+esc(v.simbolo)+']':''}</small></button></div>`).join('')}
+function mostraV(){el('cv').innerHTML=VO.map((v,i)=>`<div class=vr><button class=m data-pv=${i} aria-pressed=${!!v.pref} title="${v.pref?'Togli dai preferiti':'Aggiungi ai preferiti'}" aria-label="${v.pref?'Togli dai preferiti':'Aggiungi ai preferiti'}">${v.pref?'★':'☆'}</button><button class=voce translate=no draggable=true data-v=${i} aria-pressed=${vs===i}><b>${esc(v.manufacturer_reference||v.designation)}</b> ${esc(v.manufacturer)}<small>${esc(v.description)}${v.simbolo?' ['+esc(v.simbolo)+']':''}</small></button></div>`).join('')}
 // copies an article to a component and warns if it looks like the wrong kind
-function assegna(v,c){for(const k of ['designation','description','manufacturer','supplier'])if(v[k])setta(c,k,v[k]);
+function assegna(v,c){for(const k of ['designation','description','manufacturer','supplier'])if(v[k])setta(c,k,v[k]);setta(c,'manufacturer_reference',v.manufacturer_reference||'');
  el('msg').textContent=adatto(v,c)?`${v.designation} messo su ${c.sigla||c.nome}.`:`Attenzione: ${v.designation} nel catalogo è "${v.simbolo}", ma ${c.sigla||c.nome} è "${c.nome}".`;vs=null;mostraV();tabella();salva()}
 el('c3').onclick=()=>open('catalogo');addEventListener('focus',()=>{if(!el('vd').hidden&&vs===null)cerca()});
 el('cq').oninput=()=>{clearTimeout(vt);vt=setTimeout(cerca,200)};
-el('cv').onclick=async e=>{const s=e.target.closest('[data-pv]');if(s){const v=VO[s.dataset.pv],r=await invia('preferito',{codice:v.designation,si:!v.pref});if(!r.ok)return el('msg').textContent=r.errore;const si=!v.pref;VO.forEach(x=>{if(x.designation===v.designation)x.pref=si});return mostraV()}
+el('cv').onclick=async e=>{const s=e.target.closest('[data-pv]');if(s){const v=VO[s.dataset.pv],r=await invia('preferito',{codice:v.manufacturer_reference||v.designation,si:!v.pref});if(!r.ok)return el('msg').textContent=r.errore;const si=!v.pref;VO.forEach(x=>{if(x.designation===v.designation)x.pref=si});return mostraV()}
  const b=e.target.closest('.voce');if(b){vs=vs===+b.dataset.v?null:+b.dataset.v;mostraV();tabella()}};
 let vd_=null;el('cv').addEventListener('dragstart',e=>{const b=e.target.closest('.voce');if(b){vd_=+b.dataset.v;e.dataTransfer.setData('text/plain','x')}});
 el('tdi').addEventListener('dragover',e=>{const z=vd_===null?null:e.target.closest('tr[data-i]');via();if(z){e.preventDefault();z.classList.add('sopra')}});
@@ -3415,7 +3414,9 @@ document.addEventListener('dragend',()=>{vd_=null});
 // adds to the catalogue the articles already written in the diagram
 el('ca').onclick=async()=>{const R=DI.filter(c=>val(c,'designation')).map(c=>({designation:val(c,'designation'),description:val(c,'description'),manufacturer:val(c,'manufacturer'),supplier:val(c,'supplier'),simbolo:c.nome.replace(/,/g,' ')}));
  const r=await invia('cataloga',{righe:R});el('msg').textContent=r.ok?`Aggiunte ${r.aggiunte} voci al catalogo.`:r.errore;cerca()};
-const CD=[['designation',"Numero dell'articolo"],['description','Descrizione testuale'],['manufacturer','Costruttore'],['supplier','Fornitore'],['quantity','Q.tà']],DI=D.dist,CM=D.campi||{};
+const CD=[['designation',"Numero dell'articolo"],['manufacturer_reference',"Numero d'ordine"],['description','Descrizione testuale'],['manufacturer','Costruttore'],['supplier','Fornitore'],['quantity','Q.tà']],DI=D.dist,CM=D.campi||{};
+// the order number follows the article: it goes in the lists, not in the table on the page
+const CT=CD.filter(x=>x[0]!=='manufacturer_reference');
 // CM = fields changed and not yet applied {component: {field: value}}; val() gives the value to show
 const val=(c,k)=>CM[c.u]&&k in CM[c.u]?CM[c.u][k]:c.campi[k];
 const cambiati=()=>Object.values(CM).reduce((a,v)=>a+Object.keys(v).length,0);
@@ -3425,17 +3426,17 @@ const uguali=c=>DI.filter(x=>x!==c&&x.nome===c.nome&&x.testo===c.testo);
 let td;function salva(){conta();clearTimeout(td);td=setTimeout(()=>invia('stato',{m:M,campi:CM}).catch(()=>{}),400)}
 function riepilogo(){const n=DI.filter(c=>!val(c,'designation')).length,k=cambiati();esito('es_td',!DI.length?'':n?'a':'v',!DI.length?'Nessun componente trovato':DI.length===1?'1 componente':`${DI.length} componenti`,(!DI.length?'':n?`${n} senza numero dell'articolo.`:"Tutti hanno il numero dell'articolo.")+(k?` Campi modificati: ${k}.`:''))}
 function tabella(){const t=el('ce').value.toLowerCase(),so=el('sm').checked;
- el('tdi').innerHTML='<tr><th>Etichetta<th>Componente'+CD.map(x=>'<th>'+x[1]).join('')+'<th></tr>'+DI.map((c,i)=>({c,i})).filter(({c})=>(!so||!val(c,'designation'))&&(!t||(c.sigla+c.nome+c.testo+CD.map(x=>val(c,x[0])).join(' ')).toLowerCase().includes(t))).map(({c,i})=>`<tr data-i=${i}><td><b>${esc(c.sigla||'senza sigla')}</b><small>${esc(c.pos)}</small><td translate=no>${esc(c.nome)}<small>${esc(c.testo)}</small>${CD.map(([k,n])=>`<td><input type=text data-k=${k} aria-label="${n} di ${esc(c.sigla||c.nome)}" value="${esc(val(c,k))}" ${k==='quantity'?'placeholder=1 style="min-width:3rem;width:3.5rem"':''}>`).join('')}<td>${vs!==null?'<button class="m me">Metti qui</button> ':''}${/[A-Z]{2,}.*\d|\d.*[A-Z]{2,}/.test(c.testo)&&!/^[\d,.]+ ?KW$/i.test(c.testo)?'<button class="m us" title="Mette il testo del simbolo nel codice">Usa testo</button> ':''}${uguali(c).length?`<button class="m cp">Copia su ${uguali(c).length} simili</button>`:''}</tr>`).join('');riepilogo()}
-el('tdi').oninput=e=>{const r=e.target.closest('tr');setta(DI[r.dataset.i],e.target.dataset.k,e.target.value);riepilogo();salva()};
+ el('tdi').innerHTML='<tr><th>Etichetta<th>Componente'+CT.map(x=>'<th>'+x[1]).join('')+'<th></tr>'+DI.map((c,i)=>({c,i})).filter(({c})=>(!so||!val(c,'designation'))&&(!t||(c.sigla+c.nome+c.testo+CD.map(x=>val(c,x[0])).join(' ')).toLowerCase().includes(t))).map(({c,i})=>`<tr data-i=${i}><td><b>${esc(c.sigla||'senza sigla')}</b><small>${esc(c.pos)}</small><td translate=no>${esc(c.nome)}<small>${esc(c.testo)}</small>${CT.map(([k,n])=>`<td><input type=text data-k=${k} aria-label="${n} di ${esc(c.sigla||c.nome)}" value="${esc(val(c,k))}" ${k==='quantity'?'placeholder=1 style="min-width:3rem;width:3.5rem"':''}>`).join('')}<td>${vs!==null?'<button class="m me">Metti qui</button> ':''}${/[A-Z]{2,}.*\d|\d.*[A-Z]{2,}/.test(c.testo)&&!/^[\d,.]+ ?KW$/i.test(c.testo)?'<button class="m us" title="Mette il testo del simbolo nel codice">Usa testo</button> ':''}${uguali(c).length?`<button class="m cp">Copia su ${uguali(c).length} simili</button>`:''}</tr>`).join('');riepilogo()}
+el('tdi').oninput=e=>{const r=e.target.closest('tr');setta(DI[r.dataset.i],e.target.dataset.k,e.target.value);if(e.target.dataset.k==='designation')setta(DI[r.dataset.i],'manufacturer_reference','');riepilogo();salva()};
 el('tdi').onclick=e=>{const b=e.target.closest('button');if(!b)return;const c=DI[b.closest('tr').dataset.i];
- if(b.classList.contains('me'))return assegna(VO[vs],c);if(b.classList.contains('us'))setta(c,'designation',c.testo.split(' · ')[0]);else for(const x of uguali(c))for(const [k] of CD)if(val(c,k))setta(x,k,val(c,k));tabella();salva()};
+ if(b.classList.contains('me'))return assegna(VO[vs],c);if(b.classList.contains('us')){setta(c,'designation',c.testo.split(' · ')[0]);setta(c,'manufacturer_reference','')}else for(const x of uguali(c))for(const [k] of CD)if(val(c,k))setta(x,k,val(c,k));tabella();salva()};
 el('sm').onchange=tabella;el('ce').oninput=tabella;
 const csv=R=>'\ufeff'+R.map(r=>r.map(x=>{x=String(x);if(/^[=@]/.test(x))x="'"+x;return'"'+x.replace(/"/g,'""')+'"'}).join(';')).join('\r\n');
 el('c1').onclick=()=>scarica(csv([['Etichetta','Dove','Componente','Testo sul simbolo',...CD.map(x=>x[1])].map(_t),...DI.map(c=>[c.sigla,c.pos,c.nome,c.testo,...CD.map(x=>val(c,x[0])||(x[0]==='quantity'?'1':''))])]),_t('Elenco componenti.csv'),'text/csv');
 // grouped list: the accessories (auxiliary articles 1-4 of QET) are pieces to order too
 el('c2').onclick=()=>{const G=new Map();for(const c of DI.flatMap(c=>[c,...(c.acc||[]).map(a=>({u:'',nome:'',testo:'',sigla:c.sigla,campi:{...a,quantity:a.quantity||val(c,'quantity')}}))])){const k=val(c,'designation')||c.nome+'|'+c.testo,g=G.get(k)||{c,q:0,s:[]};g.q+=parseFloat((val(c,'quantity')||'1').replace(',','.'))||1;if(c.sigla)g.s.push(c.sigla);G.set(k,g)}
- const R=[["Numero dell'articolo",'Descrizione testuale','Costruttore','Fornitore','Quantità','Etichette'].map(_t)];for(const {c,q:n,s} of G.values())R.push([val(c,'designation'),val(c,'description')||c.nome+(c.testo?' - '+c.testo:''),val(c,'manufacturer'),val(c,'supplier'),n,s.sort(cmp).join(', ')]);
- for(const [t,f] of [['Morsetto singolo',b=>b.length<2],['Morsetto doppio',b=>b.length>1&&!b[1].d],['Morsetto doppio con diodo',b=>b.length>1&&b[1].d]]){const x=M.filter(m=>m.nome!==D.senza).map(m=>[m.nome,m.blocchi.filter(f).length]).filter(z=>z[1]);if(x.length)R.push(['',_t(t),'','',x.reduce((a,z)=>a+z[1],0),x.map(z=>z[0]+' ('+z[1]+')').join(', ')])}
+ const R=[["Numero dell'articolo","Numero d'ordine",'Descrizione testuale','Costruttore','Fornitore','Quantità','Etichette'].map(_t)];for(const {c,q:n,s} of G.values())R.push([val(c,'designation'),val(c,'manufacturer_reference'),val(c,'description')||c.nome+(c.testo?' - '+c.testo:''),val(c,'manufacturer'),val(c,'supplier'),n,s.sort(cmp).join(', ')]);
+ for(const [t,f] of [['Morsetto singolo',b=>b.length<2],['Morsetto doppio',b=>b.length>1&&!b[1].d],['Morsetto doppio con diodo',b=>b.length>1&&b[1].d]]){const x=M.filter(m=>m.nome!==D.senza).map(m=>[m.nome,m.blocchi.filter(f).length]).filter(z=>z[1]);if(x.length)R.push(['','',_t(t),'','',x.reduce((a,z)=>a+z[1],0),x.map(z=>z[0]+' ('+z[1]+')').join(', ')])}
  scarica(csv(R),_t('Distinta materiali.csv'),'text/csv')};
 const viste={tc:'vc',tm:'vm',tp:'vp',tb:'vb',td:'vd',tl:'vl',tf:'vf',tg:'vg'},nomi_v={tc:'controllo',tl:'carichi',tm:'morsettiere',tp:'plc',tb:'parametri',td:'distinta',tf:'confronto',tg:'dati'};
 q('.schede button').forEach(b=>b.onclick=()=>{for(const k in viste)el(viste[k]).hidden=k!==b.id;q('.schede button').forEach(x=>x.setAttribute('aria-selected',x===b));history.replaceState(null,'',location.pathname+location.search+'#'+nomi_v[b.id]);const z=q('[data-ap]',el(viste[b.id]))[0];if(z)z.prepend(el('ap'))});
@@ -3666,7 +3667,12 @@ def ripristina(f, cosa):
 
 def basi_plc():
     """Description and brand of the ET 200SP BaseUnits, when they are in the catalogue."""
-    return {v["designation"]: (v["description"], v["manufacturer"]) for v in catalogo() if v["designation"] in genera_plc.BASETTE}
+    return {numero_ordine(v): (v["description"], v["manufacturer"]) for v in catalogo() if numero_ordine(v) in genera_plc.BASETTE}
+
+
+def articoli_plc():
+    """{part number: code of the catalogue}: they differ when the code has a prefix (SIE.6ES7...)."""
+    return {numero_ordine(v): v["designation"] for v in catalogo()}
 
 
 def preferiti_plc():
@@ -3686,7 +3692,7 @@ def preferito_plc(codice, si):
 
 def plc_pagina(f):
     """Data of the PLC tab. The table saved next to the diagram is loaded again by itself."""
-    mod, voci, miei = tabella("moduli_plc"), collections.OrderedDict(), {v["designation"] for v in catalogo()}
+    mod, voci, miei = tabella("moduli_plc"), collections.OrderedDict(), {numero_ordine(v) for v in catalogo()}
     scelti = preferiti_plc()
     for m in mod:
         v = voci.setdefault(m["Codice"], dict(c=m["Codice"], d=(m["Marca"] + " " + m["Descrizione"]).strip(), t=[]))
@@ -3812,7 +3818,7 @@ def plc(cosa, x, f, c=None):
         return plc_excel(cosa, x, M, f)
     if cosa == "plc_inserisci":     # the diagram first: if it cannot be done, nothing is written
         pronti = genera_plc.prepara(genera_plc.righe(M), mod, REGOLE)
-        dati, n = c.inserisci_plc(pronti, prima=righe_salvate(f), crea=lambda v, uscite, numero: genera_plc.genera(v, not x.get("stabile"), uscite=uscite, numero=numero, basi=basi_plc(), elenco=pronti))
+        dati, n = c.inserisci_plc(pronti, prima=righe_salvate(f), crea=lambda v, uscite, numero: genera_plc.genera(v, not x.get("stabile"), uscite=uscite, numero=numero, basi=basi_plc(), elenco=pronti, articoli=articoli_plc()))
         out = scrivi_copia(c, f, dati)
     t = salva_tabella_io(f, M)
     if x.get("base"):       # the changes read from Excel are now saved: the next reading starts from here
@@ -3847,7 +3853,7 @@ def plc(cosa, x, f, c=None):
             avvisi.append("Sigla già usata da un altro simbolo: %s." % "; ".join(n["usate"]))
         return {"messaggio": " ".join(r), "avvisi": avvisi}
     pronti = genera_plc.prepara(genera_plc.righe(M), mod, REGOLE)
-    P = genera_plc.genera(pronti, not x.get("stabile"), basi=basi_plc())
+    P = genera_plc.genera(pronti, not x.get("stabile"), basi=basi_plc(), articoli=articoli_plc())
     out = accanto(f, "_plc.qet")
     if out.exists():
         scrivi_file(copia_di(out), out.read_bytes())
@@ -4559,7 +4565,7 @@ def installa():
     print(T("Fatto: cerca \"QET Toolkit\" tra le applicazioni. Se sposti la cartella, ripeti questo comando."))
 
 
-VERSIONE = "2.5.0"      # also the name of the release on GitHub
+VERSIONE = "2.6.0"      # also the name of the release on GitHub
 AIUTO_IT = """Controllo e correzione di uno schema QElectroTech (.qet). Linux e Windows.
 
 Uso:   python3 controlla_qet.py schema.qet

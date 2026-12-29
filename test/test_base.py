@@ -329,6 +329,46 @@ class Prove(unittest.TestCase):
         finally:
             np.cartelle_cartigli = vere
 
+    def test_catalogo_formato_qet(self):
+        """The catalogue has the layout of the materials list of QElectroTech. An older one is converted when it is saved, and nothing is lost."""
+        a, vere = q.archivio, (q.archivio.FILE, q.archivio.PERSONALE, q.archivio.BACKUP)
+        a.PERSONALE = Path(self.tmp.name)
+        a.FILE, a.BACKUP = a.PERSONALE / "catalogo.csv", a.PERSONALE / "b"
+
+        def intestazione(noti):
+            """The rule of MaterialList::isMachineHeaderLine: every name of the second line is known, or equal to the one above."""
+            sopra, sotto = [x.split(";") for x in a.FILE.read_text(encoding="utf-8-sig").split("\n")[:2]]
+            self.assertEqual(len(sopra), len(sotto))
+            self.assertEqual([y for x, y in zip(sopra, sotto) if y and y not in noti and x != y], [])
+            return sotto
+        # what the materials list knew in version 0.200.1 of December 2026: no EAN
+        noti = ["designation", "description", "manufacturer", "supplier", "manufacturer_reference", "machine_manufacturer_reference", "voltage_rating", "current_rating", "width", "height", "depth"]
+        try:
+            vecchio = "Codice;Descrizione;Produttore;Famiglia;EAN\r\nA1;uno;X;F1;123\r\nA2;due;Y;;\r\n".encode()
+            a.FILE.write_bytes(vecchio)
+            col, righe, data = a.leggi()
+            self.assertEqual(col, ["Codice", "Descrizione", "Produttore", "Famiglia", "EAN"] + a.COLONNE_NUOVE)
+            self.assertEqual(a.FILE.read_bytes(), vecchio)          # it changes only when it is saved
+            righe[0][10:] = ["600x2000x400", "", "", "Carpenteria", "", "", ""]
+            righe[1][10:] = ["", "17,5", "", "Piastra/guida DIN", "40", "3RV2*, 3RT2*", "sì"]
+            a.scrivi(col, righe, data)
+            sotto = intestazione(noti)
+            self.assertEqual(sotto, ["designation", "description", "manufacturer", "Famiglia", "ean", "manufacturer_reference", "voltage_rating", "current_rating", "coil_voltage", "power_rating", "width", "height", "depth", "mounting", "rail_axis", "main_article", "mandatory"])
+            self.assertIn('A2;due;Y;;;;;;;;;17.5;;rail;40;3RV2*, 3RT2*;1', a.FILE.read_text(encoding="utf-8-sig"))
+            col2, r2, data = a.leggi()
+            self.assertEqual((col2, r2[0][10:], r2[1][10:]), (col, ["600", "2000", "400", "Carpenteria", "", "", ""], ["", "17.5", "", "Piastra/guida DIN", "40", "3RV2*, 3RT2*", "sì"]))
+            self.assertEqual([v["designation"] for v in q.catalogo()], ["A1", "A2"])
+            # rewritten by QElectroTech in another language, with an article and a column of its own: everything is quoted
+            righe = [["Artikelnummer", "quantity"] + sotto[1:], ["designation", "quantity"] + sotto[1:]] + [[x[0], ""] + x[1:] for x in list(csv.reader(a.FILE.read_text(encoding="utf-8-sig").split("\n")[2:-1], delimiter=";"))] + [["B1", "2", "tre\nrighe"] + [""] * 15]
+            a.FILE.write_bytes(("\n".join(";".join('"%s"' % x for x in r) for r in righe) + "\n").encode("utf-8-sig"))
+            col3, r3, data = a.leggi()
+            self.assertEqual((col3[:3], len(r3), r3[1][-3]), (["Codice", "quantity", "Descrizione"], 3, "40"))
+            q.aggiungi_catalogo([{"designation": "C1", "description": "quattro"}])
+            intestazione(noti + ["quantity"])
+            self.assertEqual([x[:2] for x in a.leggi()[1]], [["A1", ""], ["A2", ""], ["B1", "2"], ["C1", ""]])
+        finally:
+            a.FILE, a.PERSONALE, a.BACKUP = vere
+
     def test_catalogo_excel(self):
         """Catalogo in Excel: righe ordinate, cambiate, aggiunte e tolte; quello che cambia intanto nella pagina resta."""
         a, prima = q.archivio, q.archivio.FILE

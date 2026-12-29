@@ -14,7 +14,9 @@ import collections
 import csv
 import hashlib
 import http.server
+import io
 import json
+import re
 import secrets
 import sys
 import threading
@@ -34,26 +36,109 @@ FILE = PERSONALE / "catalogo.csv"
 ESEMPIO = QUI / "esempi" / "catalogo_esempio.csv"
 BACKUP = PERSONALE / "backup_catalogo"
 COLONNE_BASE = ["Codice", "Descrizione", "Produttore", "Fornitore", "Simbolo"]
+# columns of the file -> names on the page. The first ones are those of the materials list of QElectroTech (sources/materiallist), the last four are ours
+NOMI = collections.OrderedDict([
+    ("designation", "Codice"), ("description", "Descrizione"), ("manufacturer", "Produttore"), ("supplier", "Fornitore"), ("machine_manufacturer_reference", "Codice interno"),
+    # the number of the manufacturer. The code may have a prefix, as in the community catalogue (SIE.3RV2011-1AA10): here it is always without
+    ("manufacturer_reference", "Numero d'ordine"),
+    ("voltage_rating", "Tensione nominale"), ("current_rating", "Corrente nominale"),
+    ("coil_voltage", "Tensione bobina"), ("power_rating", "Potenza"),      # columns of the community catalogue, not fields of QElectroTech
+    ("width", "Larghezza"), ("height", "Altezza"), ("depth", "Profondità"), ("ean", "EAN"),
+    ("mounting", "Montaggio"),              # where the article is mounted: MONTAGGI
+    ("rail_axis", "Asse DIN"),              # mm from its top edge to the centre line of the DIN rail (empty = half its height)
+    ("main_article", "Articolo principale"),      # the articles it is an accessory of: 3RV2* = the whole family, a comma separates
+    ("mandatory", "Obbligatorio")])         # the accessory is always needed
+DUE_NOMI = ("designation", "description", "manufacturer", "supplier", "machine_manufacturer_reference", "manufacturer_reference",
+            "voltage_rating", "current_rating", "width", "height", "depth")
+MISURE = ["Larghezza", "Altezza", "Profondità"]
+COLONNE_NUOVE = ["Numero d'ordine", "Tensione nominale", "Corrente nominale", "Tensione bobina", "Potenza"] + MISURE + ["Montaggio", "Asse DIN", "Articolo principale", "Obbligatorio"]
+MONTAGGI = {"enclosure": "Carpenteria", "rail": "Piastra/guida DIN", "door": "Porta", "field": "Campo", "accessory": "Accessorio"}
+# other names of the first columns, in files written by hand or by QElectroTech in another language
+SINONIMI = {"code": "Codice", "articolo": "Codice", "codice articolo": "Codice", "article number": "Codice", "description": "Descrizione", "descrizione testuale": "Descrizione",
+            "textual description": "Descrizione", "manufacturer": "Produttore", "costruttore": "Produttore", "marca": "Produttore", "supplier": "Fornitore", "numero interno": "Codice interno", "internal number": "Codice interno",
+            "order number": "Numero d'ordine", "gtin": "EAN", "rated voltage": "Tensione nominale", "rated current": "Corrente nominale", "coil voltage": "Tensione bobina", "power rating": "Potenza"}
 TIENI_BACKUP = 30
+
+
+def decodifica(dati):
+    """(columns, rows) of a catalogue file, with the names of the page. Two layouts are read: one line of titles, or the two of QElectroTech
+    (the titles to read, and under them the names of its columns: the second line counts).
+    """
+    try:
+        t = dati.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        t = dati.decode("cp1252", "replace")
+    r = list(csv.reader(io.StringIO(t, newline=""), delimiter=max(";,\t", key=t.split("\n", 1)[0].count)))
+    if not r:
+        return [], []
+    titoli, inizio = [c.strip() for c in r[0]], 1
+    if len(r) > 1 and "designation" in [c.strip() for c in r[1]]:
+        titoli, inizio = [k.strip() or t for k, t in zip(r[1] + [""] * len(titoli), titoli)], 2
+    col = []
+    for c in titoli:
+        n = NOMI.get(c) or SINONIMI.get(c.lower()) or c
+        col.append(c if n in col or n != c and n in titoli else n)
+    righe = [(x + [""] * len(col))[:len(col)] for x in r[inizio:] if any(c.strip() for c in x)]
+    for i, c in enumerate(col):
+        if c in ("Montaggio", "Obbligatorio"):
+            for x in righe:
+                x[i] = MONTAGGI.get(x[i], x[i]) if c == "Montaggio" else "sì" if x[i].strip().lower() in ("1", "si", "sì", "yes", "true", "x") else ""
+    return col, righe
+
+
+def codifica(col, righe):
+    """The file, in the layout of the materials list of QElectroTech: it opens in both programs.
+    QElectroTech takes the second line for titles only if every name is one it knows, or is the same as the one above it. So the columns it does
+    not know (ours, those of the user, and EAN, which its older versions do not have) carry the same name twice.
+    """
+    chiavi = {n: k for k, n in NOMI.items()}
+    k = [chiavi.get(c, c) for c in col]
+    fuori = {n: v for v, n in MONTAGGI.items()}
+    o = io.StringIO()
+    w = csv.writer(o, delimiter=";", lineterminator="\n")
+    if "designation" in k:
+        w.writerow([c if x in DUE_NOMI else x for c, x in zip(col, k)])
+        w.writerow(k)
+    else:
+        w.writerow(col)
+    for x in righe:
+        w.writerow([fuori.get(v, v) if c == "Montaggio" else ("1" if v else "") if c == "Obbligatorio" else v for c, v in zip(col, x)])
+    return o.getvalue().encode("utf-8-sig")
+
+
+def misure(v):
+    """600,2000,400 (or with x) written in one cell -> the three sizes; None if it is not three numbers. 0 = not known, left empty."""
+    n = [x.strip() for x in re.split("[,x*×]", v.strip(), flags=re.I)]
+    return [x if float(x) else "" for x in n] if len(n) == 3 and all(re.match(r"\d+(\.\d+)?$", x) for x in n) else None
+
+
+def dividi(col, x):
+    """The three sizes typed in one of the size columns, put each in its own column. Also 17,5 -> 17.5, as QElectroTech wants it."""
+    if not all(c in col for c in MISURE):
+        return x
+    dove = [col.index(c) for c in MISURE]
+    for i in dove:
+        m = misure(x[i])
+        if m:
+            for j, v in zip(dove, m):
+                x[j] = v
+            break
+        x[i] = re.sub(r"^(\d+),(\d)$", r"\1.\2", x[i])
+    return x
 
 
 def leggi():
     """(columns, rows, time of the file). Without a personal catalogue the sample one is shown: saving creates yours."""
     f = FILE if FILE.exists() else ESEMPIO
     if not f.exists():
-        return list(COLONNE_BASE), [], None
+        return COLONNE_BASE + COLONNE_NUOVE, [], None
     dati, data = f.read_bytes(), str(f.stat().st_mtime_ns) if f == FILE else None     # as text: the number would be too large for JavaScript
-    try:
-        t = dati.decode("utf-8-sig")
-    except UnicodeDecodeError:
-        t = dati.decode("cp1252", "replace")
-    prima = t.split("\n", 1)[0]
-    r = list(csv.reader(t.splitlines(), delimiter=max(";,\t", key=prima.count)))
-    if not r:
-        return list(COLONNE_BASE), [], data
-    col = [c.strip() for c in r[0]]
-    righe = [(x + [""] * len(col))[:len(col)] for x in r[1:] if any(c.strip() for c in x)]
-    return col, righe, data
+    col, righe = decodifica(dati)
+    if not col:
+        return COLONNE_BASE + COLONNE_NUOVE, [], data
+    # an older catalogue gets the missing columns, empty: the file changes only when the user saves
+    manca = [c for c in COLONNE_NUOVE if c not in col]
+    return col + manca, [x + [""] * len(manca) for x in righe], data
 
 
 def scrivi(col, righe, data_letta):
@@ -68,7 +153,7 @@ def scrivi(col, righe, data_letta):
     for x in righe:
         x = [" ".join(str(v).split()) for v in (list(x) + [""] * len(col))[:len(col)]]
         if any(x):
-            pulite.append(x)
+            pulite.append(dividi(col, x))
     PERSONALE.mkdir(exist_ok=True)
     if FILE.exists():
         BACKUP.mkdir(exist_ok=True)
@@ -76,10 +161,7 @@ def scrivi(col, righe, data_letta):
         for vecchio in sorted(BACKUP.glob("catalogo_*.csv"))[:-TIENI_BACKUP]:
             vecchio.unlink()
     tmp = FILE.with_suffix(".tmp")
-    with open(tmp, "w", encoding="utf-8-sig", newline="") as d:
-        w = csv.writer(d, delimiter=";", lineterminator="\r\n")
-        w.writerow([c.strip() for c in col])
-        w.writerows(pulite)
+    tmp.write_bytes(codifica([c.strip() for c in col], pulite))
     tmp.replace(FILE)
     return str(FILE.stat().st_mtime_ns), len(pulite)
 
@@ -225,7 +307,7 @@ PAGINA = r"""<!DOCTYPE html>
 <html lang="it"><head><meta charset="utf-8">/*LINGUA*/<title>Archivio materiali</title>
 <style>
 /*STILE*/
-body{max-width:none;font-size:14px;line-height:1.4;padding:0 20px 40px}
+body{max-width:none;font-size:14px;line-height:1.4;padding:0 20px 150px}
 header{position:sticky;top:0;z-index:3;background:var(--f);padding:0 0 10px}
 .riga{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}
 input[type=search]{min-width:320px}#filtri select{max-width:230px;margin-right:6px}button{padding:7px 13px}button.p{padding:8px 16px}
@@ -235,12 +317,18 @@ th,td{border:1px solid var(--b);padding:4px 7px}
 th{background:var(--es);color:var(--t);position:sticky;top:var(--alto,96px);z-index:2;cursor:pointer;white-space:nowrap;user-select:none}
 th .verso{color:var(--s);font-size:11px}
 td[contenteditable]{min-width:60px;outline:none}
+td.cod,td.num{white-space:nowrap}td.des{min-width:300px}
 td[contenteditable]:focus{background:var(--c2);box-shadow:inset 0 0 0 2px var(--a)}
 tr.cambiata td{background:color-mix(in srgb,var(--i) 14%,var(--c1))}
 tr.nuova td{background:color-mix(in srgb,var(--v) 16%,var(--c1))}
 tr.doppia td.cod{color:var(--e);font-weight:600}
 td.vuoto{background:color-mix(in srgb,var(--e) 18%,var(--c1))}
-td.st{width:1%;text-align:center}td.st button{padding:1px 7px}
+td.no{box-shadow:inset 0 0 0 2px var(--e)}td select{border:0;background:none;padding:2px}td.ob{text-align:center}
+#sotto{position:fixed;left:0;right:0;bottom:0;z-index:4}#sotto>div{background:var(--c1);border-top:1px solid var(--b);padding:8px 20px;max-height:30vh;overflow:auto}
+#barra:not([hidden]){display:flex;flex-wrap:wrap;gap:8px;align-items:center;border-top:2px solid var(--a)}#barra b{margin-right:4px}#barra select{max-width:200px}#barra input{width:200px}#barra .fine{margin-left:auto}
+tr.scelta td{background:color-mix(in srgb,var(--a) 18%,var(--c1))}
+#leg input{width:290px;margin-left:8px}
+td.st{width:1%;text-align:center;white-space:nowrap}td.st input,th.st input{width:16px;height:16px;vertical-align:middle;margin:0 6px 0 0;cursor:pointer}th.st{cursor:default;text-align:left}td.st button{padding:1px 7px}
 td.az{white-space:nowrap;width:1%}
 td.az button{padding:2px 8px;font-size:12px}
 #altri{margin:10px 0}
@@ -269,9 +357,26 @@ dialog{border:0;border-radius:14px;max-width:720px;width:90%;background:var(--c1
 <main>
   <table><thead id="testa"></thead><tbody id="corpo"></tbody></table>
   <div id="altri"></div>
-  <p class="nota">Clic su una cella per modificarla · la stella mette l'articolo tra i preferiti, che stanno in cima · clic sull'intestazione per ordinare · il codice in rosso è doppio (stesso codice e stessa marca) ·
+  <p class="nota">Clic su una cella per modificarla · la stella mette l'articolo tra i preferiti, che stanno in cima · clic sull'intestazione per ordinare · la casella a sinistra seleziona gli articoli: con Maiusc ne prendi una fila, quella in alto prende tutti i trovati · il codice in rosso è doppio (stesso codice e stessa marca) ·
   prima di ogni salvataggio la versione precedente va in personale/backup_catalogo.</p>
+  <p class="nota">Misure in mm. Puoi scriverle tutte e tre in una casella, es. 600,2000,400 (larghezza, altezza, profondità): si dividono da sole.</p>
+  <p class="nota">Asse DIN: mm dal bordo alto dell'apparecchio al centro della guida. Vuoto = a metà altezza.</p>
+  <p class="nota">Articolo principale si scrive sull'accessorio: un codice, oppure una famiglia con l'asterisco, es. 3RV2*. Più di uno si separano con la virgola. Obbligatorio = l'accessorio serve sempre.</p>
 </main>
+<div id="sotto">
+  <div id="barra" hidden>
+    <b id="nsel"></b>
+    <button id="selprefsi">★ Aggiungi ai preferiti</button>
+    <button id="selprefno">☆ Togli dai preferiti</button>
+    <span><select id="selcampo" aria-label="Colonna da cambiare"></select>
+    <input id="selvalore" list="selvalori" placeholder="Nuovo valore" aria-label="Nuovo valore"><datalist id="selvalori"></datalist>
+    <button id="selcambia">Cambia</button></span>
+    <button id="selelimina">Elimina selezionati</button>
+    <label class="fine"><input type="checkbox" id="selsolo" style="width:auto"> mostra solo selezionati</label>
+    <button id="selvia">Deseleziona</button>
+  </div>
+  <div id="leg" hidden></div>
+</div>
 <dialog id="marche">
   <h3 style="margin-top:0">Marche</h3>
   <p class="nota">Scrivi il nuovo nome e premi Rinomina: cambia su tutti gli articoli di quella marca (se il nome esiste già, le due marche si uniscono).
@@ -283,13 +388,14 @@ dialog{border:0;border-radius:14px;max-width:720px;width:90%;background:var(--c1
 <script>
 "use strict";
 const BASE = location.pathname;
-let COL = [], R = [], DATA = null, sporco = false, ordine = null, quanti = 200, prossimo = 1, segno = null, P = new Set();
-const pref = r => P.has(r.v[iCod].trim());
+let COL = [], R = [], DATA = null, sporco = false, ordine = null, quanti = 200, prossimo = 1, segno = null, P = new Set(), S = new Set(), ultimo = null;      // S = selected articles
+const pref = r => P.has(num(r));
 const $ = id => document.getElementById(id);
 const pos = nome => COL.findIndex(c => c.toLowerCase().includes(nome));
-let iCod, iDes, iMar, iObs;
-const VISTE = ["codice", "descrizione", "produttore", "fornitore", "simbolo", "famiglia", "tipologia"];
-const FILTRI = ["produttore", "famiglia", "tipologia", "fornitore"];
+let iCod, iNum, iDes, iMar, iObs, iMon, iMis = [], iAsse, iPri, iObb;
+const MONTAGGI = ["Carpenteria", "Piastra/guida DIN", "Porta", "Campo", "Accessorio"];
+const VISTE = ["codice", "numero d'ordine", "descrizione", "produttore", "fornitore", "simbolo", "famiglia", "tipologia", "tensione bobina", "potenza", "montaggio", "larghezza", "altezza", "profondità", "asse din", "articolo principale", "obbligatorio"];
+const FILTRI = ["produttore", "famiglia", "tipologia", "fornitore", "montaggio"];
 
 async function chiedi(cosa, dati) {
   const r = await fetch(BASE + cosa, {method: "POST", body: JSON.stringify(dati || {})});
@@ -305,11 +411,12 @@ async function carica() {
   const j = INIZIO && !R.length && !DATA ? INIZIO : await chiedi("dati");
   COL = j.colonne; DATA = j.data; P = new Set(j.preferiti); $("file").textContent = j.file;
   R = j.righe.map(v => ({id: prossimo++, v, stato: ""}));
-  iCod = Math.max(0, pos("codice")); iDes = pos("descriz"); iMar = pos("produttore"); iObs = pos("obsolet");
+  iCod = Math.max(0, pos("codice")); iNum = pos("numero d'ordine"); iDes = pos("descriz"); iMar = pos("produttore"); iObs = pos("obsolet");
+  iMon = pos("montaggio"); iMis = ["larghezza", "altezza", "profondità"].map(pos); iAsse = pos("asse din"); iPri = pos("articolo principale"); iObb = pos("obbligatorio");
   $("obsl").hidden = iObs < 0;
   sporco = false; $("salva").disabled = true;
   stato(R.length + " articoli");
-  filtri(); disegna();
+  S.clear(); ultimo = null; filtri(); disegna();
 }
 
 function valori(i) {
@@ -335,6 +442,50 @@ function visibili() {
   const tutte = $("tutte").checked;
   return COL.map((c, i) => i).filter(i => tutte || i === iCod || VISTE.includes(COL[i].trim().toLowerCase()));
 }
+// ---- sizes and accessories
+function asse(r) {          // distance from the top edge to the centre of the rail: a number, inside the height when that is known
+  const v = r.v[iAsse].trim().replace(/^(\d+),(\d+)$/, "$1.$2"), h = +r.v[iMis[1]] || 0;
+  return !v ? "" : /^\d+(\.\d+)?$/.test(v) && (!h || +v <= h) ? v : null;
+}
+function misure(t) {        // "600,2000,400" (or with x) -> the three sizes; null = not three numbers
+  const n = t.trim().split(/\s*[,x*×]\s*/i).map(x => x.trim());
+  return n.length === 3 && n.every(x => /^\d+(\.\d+)?$/.test(x)) ? n.map(x => +x ? x : "") : null;
+}
+const nudo = s => s.toLowerCase().replace(/[-\s]/g, "");       // hyphens and spaces do not count: 3RV2901-2E = 3RV29012E
+const voci = r => iPri < 0 ? [] : r.v[iPri].split(",").map(x => x.trim()).filter(Boolean);
+const num = r => iNum >= 0 && r.v[iNum].trim() || r.v[iCod].trim();     // the number without the prefix; favourites and links use this one
+const detto = (r, n) => nudo(r.v[iCod]) === n || nudo(num(r)) === n;
+function prova(voce) {      // the test for one entry: the exact part number first, otherwise * = anything
+  const n = nudo(voce);
+  if (!voce.includes("*") || R.some(r => detto(r, n))) return r => detto(r, n);
+  const e = new RegExp("^" + n.split("*").map(x => x.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join(".*") + "$");
+  return r => !voci(r).length && (e.test(nudo(r.v[iCod])) || e.test(nudo(num(r))));       // a family never takes in the accessories
+}
+function principali(a) { const p = voci(a).map(prova); return p.length ? R.filter(r => r !== a && p.some(f => f(r))) : []; }
+function accessori(m) { return R.filter(a => a !== m && voci(a).some(x => prova(x)(m))); }
+function legami(r) {        // bottom strip: the articles tied to the one being edited
+  const d = $("leg"); d.textContent = ""; d.hidden = iPri < 0 || !r.v[iCod].trim(); if (d.hidden) return;
+  const nome = x => x.v[iCod] + (iObb >= 0 && /^s/i.test(x.v[iObb]) ? " (obbligatorio)" : "");
+  const elenco = (titolo, v, f) => {
+    const p = document.createElement("div"), b = document.createElement("b"); b.textContent = titolo; p.append(b, " ");
+    p.append(document.createTextNode(v.slice(0, 40).map(f).join(" · ") + (v.length > 40 ? " …" : ""))); d.append(p); return p;
+  };
+  if (voci(r).length) {
+    for (const x of voci(r)) if (!R.some(prova(x))) elenco("Nessun articolo per:", [x], y => y).style.color = "var(--e)";
+    const v = principali(r); elenco(r.v[iCod] + " è accessorio di " + v.length + " articoli:", v, x => x.v[iCod]); return;
+  }
+  const v = accessori(r), p = elenco("Accessori di " + r.v[iCod] + ":", v, nome), i = document.createElement("input");
+  if (!v.length) p.append("nessuno");
+  i.placeholder = "Aggiungi un codice e premi Invio"; i.setAttribute("aria-label", i.placeholder);
+  i.onkeydown = e => {
+    if (e.key !== "Enter") return;
+    const a = R.find(x => x !== r && i.value.trim() && detto(x, nudo(i.value)));
+    if (!a) return stato("Codice non trovato in archivio: " + i.value, true);
+    if (!v.includes(a)) { a.v[iPri] = [...voci(a), num(r)].join(", "); if (!a.stato) a.stato = "cambiata"; cambia(); disegna(); }
+    legami(r); $("leg").querySelector("input").focus();
+  };
+  p.append(i);
+}
 function doppi() {
   const n = new Map();
   for (const r of R) { const k = (r.v[iCod] + "|" + (iMar >= 0 ? r.v[iMar] : "")).trim().toLowerCase(); if (r.v[iCod].trim()) n.set(k, (n.get(k) || 0) + 1); }
@@ -344,7 +495,7 @@ function scelti() {
   const parole = $("cerca").value.toLowerCase().split(/\s+/).filter(Boolean);
   const sel = [...$("filtri").querySelectorAll("select")].filter(s => s.value);
   const obs = $("obs").checked, solo = $("solopref").checked;
-  let v = R.filter(r => r.stato === "nuova" || (
+  let v = $("selsolo").checked && S.size ? R.filter(r => S.has(r)) : R.filter(r => r.stato === "nuova" || (
     (!solo || pref(r)) &&
     (obs || iObs < 0 || !/^(si|sì|s|x|1|true)$/i.test(r.v[iObs].trim())) &&
     sel.every(s => r.v[s.dataset.i] === s.value) &&
@@ -362,7 +513,10 @@ function scelti() {
 function disegna() {
   const vis = visibili(), v = scelti(), dop = doppi();
   const t = $("testa"); t.textContent = "";
-  const tr = document.createElement("tr"); tr.append(document.createElement("th"));
+  const tr = document.createElement("tr"), tt = document.createElement("th"), tb = document.createElement("input");
+  tt.className = "st"; tb.type = "checkbox"; tb.id = "seltutti"; tb.title = "Seleziona tutti gli articoli trovati"; tb.setAttribute("aria-label", tb.title);
+  tb.onchange = () => { const si = tb.checked; scelti().forEach(r => si ? S.add(r) : S.delete(r)); ultimo = null; disegna(); };
+  tt.append(tb); tr.append(tt);
   for (const i of vis) {
     const th = document.createElement("th"); th.textContent = COL[i] + " ";
     const s = document.createElement("span"); s.className = "verso";
@@ -379,31 +533,95 @@ function disegna() {
     const st = document.createElement("td"), sb = document.createElement("button"); st.className = "st";
     const segna = () => { const s = pref(r); sb.textContent = s ? "★" : "☆"; sb.title = s ? "Togli dai preferiti" : "Aggiungi ai preferiti"; sb.setAttribute("aria-label", sb.title); sb.setAttribute("aria-pressed", s); };
     sb.onclick = async () => {
-      const k = r.v[iCod].trim(), si = !P.has(k);
+      const k = num(r), si = !P.has(k);
       try { await chiedi("preferito", {codice: k, si}); si ? P.add(k) : P.delete(k); [...c.rows].forEach(t => t.segna()); }
       catch (e) { stato("Preferito non salvato: " + e.message, true); }
     };
-    segna(); tr.segna = segna; st.append(sb); tr.append(st);
+    segna(); tr.segna = segna;
+    const sc = document.createElement("input"); sc.type = "checkbox"; sc.title = "Seleziona"; sc.setAttribute("aria-label", "Seleziona"); sc.checked = S.has(r); tr.classList.toggle("scelta", sc.checked);
+    tr.scegli = () => { sc.checked = S.has(r); tr.classList.toggle("scelta", sc.checked); };
+    sc.onclick = e => {       // Shift = the whole run from the last box clicked
+      const a = v.indexOf(ultimo), b = v.indexOf(r), si = sc.checked;
+      for (const x of e.shiftKey && a >= 0 ? v.slice(Math.min(a, b), Math.max(a, b) + 1) : [r]) si ? S.add(x) : S.delete(x);
+      ultimo = r; if ($("selsolo").checked) disegna(); else { [...c.rows].forEach(t => t.scegli()); barra(v); }
+    };
+    st.append(sc, sb); tr.append(st);
     for (const i of vis) {
-      const td = document.createElement("td"); if (i === iCod) td.classList.add("cod");
+      const td = document.createElement("td"); if (i === iCod) td.classList.add("cod"); if (i === iNum) td.classList.add("num"); if (i === iDes) td.classList.add("des");
+      const scritto = v => { r.v[i] = v; if (!r.stato) { r.stato = "cambiata"; tr.classList.add("cambiata"); } cambia(); };
+      if (i === iMon) {
+        const s = document.createElement("select"); s.setAttribute("aria-label", COL[i]);
+        for (const x of new Set(["", ...MONTAGGI, r.v[i]])) { const o = document.createElement("option"); o.value = o.textContent = x; s.append(o); }
+        s.value = r.v[i]; s.onchange = () => { scritto(s.value); filtri(); }; s.onfocus = () => legami(r); td.append(s); tr.append(td); continue;
+      }
+      if (i === iObb) {
+        const s = document.createElement("input"); s.type = "checkbox"; s.setAttribute("aria-label", COL[i]); s.checked = /^(si|sì|s|x|1|true|yes|y)$/i.test(r.v[i].trim());
+        s.onchange = () => { scritto(s.checked ? "sì" : ""); legami(r); }; td.className = "ob"; td.append(s); tr.append(td); continue;
+      }
       try { td.contentEditable = "plaintext-only"; } catch (e) { td.contentEditable = "true"; }
       td.textContent = r.v[i]; if (i === iCod && !r.v[i].trim()) td.classList.add("vuoto");
-      td.oninput = () => { r.v[i] = td.innerText.replace(/\s+/g, " "); if (!r.stato) { r.stato = "cambiata"; tr.className = "cambiata"; } cambia(); };
+      td.oninput = () => { r.v[i] = td.innerText.replace(/\s+/g, " "); if (!r.stato) { r.stato = "cambiata"; tr.classList.add("cambiata"); } cambia(); };
       td.onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); td.blur(); } };
-      td.onblur = () => { if (i === iCod) segna(); if (i === iCod || i === iMar) segnadoppi(); };
+      const giusta = () => { if (i === iAsse) { const m = asse(r); td.classList.toggle("no", m === null); td.title = m === null ? "Serve un numero in mm, non più grande dell'altezza" : ""; } if (iMis.includes(i)) { const no = r.v[i].trim() && !/^\d+(\.\d+)?$/.test(r.v[i].trim()); td.classList.toggle("no", !!no); td.title = no ? "Serve un numero in mm, oppure tutte e tre le misure: 600,2000,400" : ""; } };
+      giusta(); td.onfocus = () => legami(r);
+      td.onblur = () => { if (i === iAsse) { const m = asse(r); if (m !== null && m !== r.v[i]) { td.textContent = m; scritto(m); } giusta(); } if (iMis.includes(i)) {
+          const m = misure(r.v[i]), una = r.v[i].trim().replace(/^(\d+),(\d)$/, "$1.$2");
+          if (m) { iMis.forEach((k, n) => { r.v[k] = m[n]; const c = tr.cells[vis.indexOf(k) + 1]; c.textContent = m[n]; c.classList.remove("no"); c.title = ""; }); scritto(r.v[i]); }
+          else if (una !== r.v[i]) { td.textContent = una; scritto(una); }
+          giusta();
+        } if (i === iPri) legami(r); if (i === iCod) segna(); if (i === iCod || i === iMar) segnadoppi(); };
       tr.append(td);
     }
     const az = document.createElement("td"); az.className = "az";
-    const d = document.createElement("button"); d.textContent = "Copia"; d.title = "Nuovo articolo uguale a questo";
-    d.onclick = () => { nuovo(r.v.slice()); };
-    const x = document.createElement("button"); x.textContent = "Togli"; x.title = "Togli l'articolo dall'archivio";
-    x.onclick = () => { if (confirm("Togliere " + (r.v[iCod] || "questo articolo") + " dall'archivio?")) { R = R.filter(z => z !== r); cambia(); filtri(); disegna(); } };
+    const d = document.createElement("button"); d.textContent = "Duplica"; d.title = "Nuovo articolo uguale a questo";
+    d.onclick = () => { const v = r.v.slice(); if (iNum >= 0) v[iNum] = ""; nuovo(v); };
+    const x = document.createElement("button"); x.textContent = "Elimina"; x.title = "Elimina l'articolo dall'archivio";
+    x.onclick = () => { if (confirm("Eliminare " + (r.v[iCod] || "questo articolo") + " dall'archivio?")) { R = R.filter(z => z !== r); S.delete(r); cambia(); filtri(); disegna(); } };
     az.append(d, " ", x); tr.append(az); c.append(tr);
   }
+  barra(v);
   const a = $("altri"); a.textContent = "";
   a.append(document.createTextNode(Math.min(quanti, v.length) + " di " + v.length + " articoli trovati (" + R.length + " in archivio) "));
-  if (v.length > quanti) { const b = document.createElement("button"); b.textContent = "Mostra altri 200"; b.onclick = () => { quanti += 200; disegna(); }; a.append(b); }
+  if (v.length > quanti) { const b = document.createElement("button"); b.textContent = "Mostra tutti"; b.onclick = () => { quanti = Infinity; disegna(); }; a.append(b); }
   document.documentElement.style.setProperty("--alto", document.querySelector("header").offsetHeight + "px");
+}
+// ---- actions on the selected articles
+function barra(v) {
+  const n = v.filter(r => S.has(r)).length, t = $("seltutti");
+  t.checked = n > 0 && n === v.length; t.indeterminate = n > 0 && n < v.length;
+  $("barra").hidden = !S.size; $("nsel").textContent = S.size === 1 ? "1 articolo selezionato" : S.size + " articoli selezionati";
+  if (!S.size) $("selsolo").checked = false;
+  const s = $("selcampo");
+  if (S.size && s.options.length !== COL.length - (iNum >= 0 ? 2 : 1)) {
+    s.textContent = "";
+    COL.forEach((c, i) => { if (i === iCod || i === iNum) return; const o = document.createElement("option"); o.value = i; o.textContent = c; s.append(o); });
+    s.value = iMar >= 0 ? iMar : s.options[0].value; proposte();
+  }
+}
+function proposte() {       // the values already in use in that column
+  const i = +$("selcampo").value, l = $("selvalori"); l.textContent = ""; $("selvalore").value = "";
+  for (const x of i === iMon ? MONTAGGI : i === iObb ? ["sì"] : valori(i).map(x => x[0])) { const o = document.createElement("option"); o.value = x; l.append(o); }
+}
+const codici = v => v.slice(0, 15).map(r => r.v[iCod] || "?").join("\n") + (v.length > 15 ? "\n…" : "");
+function eliminaScelti() {
+  const v = R.filter(r => S.has(r));
+  if (!confirm("Eliminare " + v.length + " articoli dall'archivio?\n\n" + codici(v))) return;
+  R = R.filter(r => !S.has(r)); S.clear(); ultimo = null; $("leg").hidden = true; $("selsolo").checked = false;
+  cambia(); filtri(); disegna(); stato(v.length + " articoli eliminati: premi Salva per confermare", true);
+}
+function cambiaScelti() {
+  const i = +$("selcampo").value, v = R.filter(r => S.has(r)); let t = $("selvalore").value.trim().replace(/\s+/g, " ");
+  if (t && (iMis.includes(i) || i === iAsse)) { t = t.replace(/^(\d+),(\d+)$/, "$1.$2"); if (!/^\d+(\.\d+)?$/.test(t)) return stato("Serve un numero in mm", true); }
+  if (!confirm(t ? COL[i] + " = " + t + "\nCambiare " + v.length + " articoli?" : COL[i] + "\nSvuotare la casella in " + v.length + " articoli?")) return;
+  let n = 0; for (const r of v) if (r.v[i] !== t) { r.v[i] = t; if (!r.stato) r.stato = "cambiata"; n++; }
+  if (n) cambia();
+  filtri(); disegna(); stato(n + " articoli cambiati" + (n ? ": premi Salva per confermare" : ""), sporco);
+}
+async function preferitiScelti(si) {
+  const v = [...new Set(R.filter(r => S.has(r)).map(num))].filter(k => k && P.has(k) !== si); let n = 0;
+  try { for (const k of v) { await chiedi("preferito", {codice: k, si}); si ? P.add(k) : P.delete(k); n++; } stato(si ? n + " articoli aggiunti ai preferiti" : n + " articoli tolti dai preferiti", sporco); }
+  catch (e) { stato("Preferito non salvato: " + e.message, true); }
+  disegna();
 }
 function segnadoppi() {
   const dop = doppi(), vis = visibili(), righe = $("corpo").rows, v = scelti().slice(0, quanti);
@@ -423,7 +641,7 @@ async function salva() {
   $("salva").disabled = true; stato("Salvo…");
   try {
     const j = await chiedi("salva", {colonne: COL, righe: R.map(r => r.v), data: DATA});
-    DATA = j.data; sporco = false; R.forEach(r => r.stato = ""); R = R.filter(r => r.v.some(x => x.trim()));
+    DATA = j.data; sporco = false; R.forEach(r => r.stato = ""); R = R.filter(r => r.v.some(x => x.trim())); S.forEach(r => R.includes(r) || S.delete(r));
     stato("Salvato: " + j.righe + " articoli. Copia della versione precedente in backup_catalogo."); filtri(); disegna();
   } catch (e) { $("salva").disabled = false; stato("Non salvato: " + e.message, true); alert("Non salvato: " + e.message); }
 }
@@ -441,12 +659,12 @@ async function importa() {
   try {
     const j = await chiedi("excel_importa", {colonne: COL, righe: R.map(r => r.v), ids: R.map(r => r.x || null), segno});
     const t = j.tolte.length;
-    if (t && !confirm("In Excel mancano " + t + " articoli: " + j.tolte.slice(0, 8).join(", ") + (t > 8 ? "…" : "") + ".\nLi tolgo anche dall'archivio?")) return stato("Non ho importato nulla.", sporco);
+    if (t && !confirm("In Excel mancano " + t + " articoli: " + j.tolte.slice(0, 8).join(", ") + (t > 8 ? "…" : "") + ".\nLi elimino anche dall'archivio?")) return stato("Non ho importato nulla.", sporco);
     if (!t && !j.nuove && !j.cambiate) { segno = j.segno; j.righe.forEach((r, n) => R[n].x = r.x); return stato("Nessuna modifica trovata: hai salvato la tabella in Excel?", sporco); }
     const prima = new Map(R.filter(r => r.stato).map(r => [r.v.join("\t"), r.stato]));
-    segno = j.segno; R = j.righe.map(r => ({id: prossimo++, v: r.v, x: r.x, stato: r.stato || prima.get(r.v.join("\t")) || ""}));
+    S.clear(); ultimo = null; segno = j.segno; R = j.righe.map(r => ({id: prossimo++, v: r.v, x: r.x, stato: r.stato || prima.get(r.v.join("\t")) || ""}));
     cambia(); filtri(); disegna();
-    stato("Importati: " + j.nuove + " nuovi, " + j.cambiate + " cambiati, " + t + " tolti. Controlla e premi Salva.", true);
+    stato("Importati: " + j.nuove + " nuovi, " + j.cambiate + " cambiati, " + t + " eliminati. Controlla e premi Salva.", true);
   } catch (e) { stato("Non importato: " + e.message, true); }
 }
 $("xe").onclick = () => esporta(); $("xi").onclick = importa;
@@ -471,6 +689,10 @@ function marche() {
 $("cerca").oninput = () => { quanti = 200; disegna(); };
 $("solopref").onchange = $("obs").onchange = $("tutte").onchange = () => disegna();
 $("nuovo").onclick = () => nuovo();
+$("selelimina").onclick = eliminaScelti; $("selcambia").onclick = cambiaScelti; $("selcampo").onchange = proposte;
+$("selprefsi").onclick = () => preferitiScelti(true); $("selprefno").onclick = () => preferitiScelti(false);
+$("selsolo").onchange = () => { quanti = 200; disegna(); };
+$("selvia").onclick = () => { S.clear(); ultimo = null; $("selsolo").checked = false; disegna(); };
 $("salva").onclick = salva;
 $("bmarche").onclick = () => { marche(); $("marche").showModal(); };
 $("cercamarca").oninput = marche;

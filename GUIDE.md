@@ -343,10 +343,19 @@ The archive of the materials you use. Open it from the start page or from the Bi
 ![Catalogue](immagini/guide/catalogo.png)
 
 - **Search** in all the fields: with several words it finds the articles that contain all of them.
-- **Edit** directly in the cells; **+ New article**, **Copy** and **Remove** for the rows.
+- **Edit** directly in the cells; **+ New article**, **Duplicate** and **Delete** for the rows.
+- **Several articles at once**: tick the boxes on the left (Shift takes a whole run, the box at the top takes all the articles found). At the bottom choose what to do: delete them, add them to or remove them from the favourites, write the same value in a column. The selection stays when you change the search.
 - **★** adds an article to the **favourites**, which always come first. There is a single list, also used in the Bill of materials and PLC tabs.
 - **Brands…** merges brands written in different ways.
 - **Export to Excel / Import from Excel** for long jobs. Leave the ID empty in new rows.
+- **Order number**: the number of the manufacturer. The part number may have a prefix, as in the QElectroTech community catalogue (`SIE.3RV2011-1AA10`): here it is written without (`3RV2011-1AA10`). The program recognises the article either way. Search and type part numbers without the prefix: the diagram gets the full one from the catalogue, so the parts list has a single code.
+- **Rated voltage, Rated current, Coil voltage, Power**: with the same names as the community catalogue.
+- **Mounting**: enclosure parts, plate/DIN rail, door, field or accessory.
+- **Width, Height, Depth**: in mm. You can type all three in one cell, e.g. `600,2000,400`: they are split by themselves.
+- **DIN axis**: mm from the top edge of the device to the centre of the rail. Empty = half its height.
+- **Main article**: written on the accessory. A part number, or a family with the asterisk (`3RV2*`); separate more than one with commas. The bottom strip shows at once which articles it matches. If you select a main article instead, the strip shows its accessories and you can add one.
+- **Mandatory**: the accessory is always needed, such as the socket of a relay.
+- The file `personale/catalogo.csv` has the layout of the QElectroTech materials list: choose it in the QElectroTech settings and you find the same articles while drawing. Do not edit it in both programs at the same time.
 - Duplicate part numbers are in red. The previous version is kept before every save.
 
 ### The bill of materials

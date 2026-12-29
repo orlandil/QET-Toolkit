@@ -389,10 +389,12 @@ def pagine_codici(P,righe):
                     while largo(t+'...',k)>w-12:t=t[:-1]
                     t+='...'
                 p['i'].append((36+x,50+i*20,k,t))
-def genera(M,nat,frecce=True,uscite=(),numero=lambda k,c=None:str(k),basi=None,elenco=None):
+def genera(M,nat,frecce=True,uscite=(),numero=lambda k,c=None:str(k),basi=None,elenco=None,articoli=None):
     """The project with summary and channel pages, 8 channels per page. frecce=False: layout with potential marks instead of arrows (only for those who replace them).
     numero: from the position among these pages (1, 2...) and the channel (module, type, address) to the number written in the Page column of the summary.
     basi: {part number of a BaseUnit: (description, brand)}, to use the texts of the catalogue.
+    articoli: {part number: code of the catalogue}. The code may have a prefix (SIE.6ES7...): it goes in the parts list,
+    the drawing shows the part number.
     elenco: the modules for the list of part numbers, when they are more than those to draw.
     """
     P=Prog(nat);R=[];ris=[];usi=[]
@@ -433,7 +435,7 @@ def genera(M,nat,frecce=True,uscite=(),numero=lambda k,c=None:str(k),basi=None,e
         largh={0:0,1:70,2:240,3:80,4:80};nb=1 if n<=(24 if natm else 16) else 2;per=-(-n//nb);rows=20 if per<=24 else 17
         nome='modulo_'+re.sub(r'\W+','_',c0['Codice']).lower()
         W=480 if nb==1 else 953 if natm else 985;H=40+(per+1)*rows+2;dis=rt(0,0,W,H)+(f'<plc_table x="5" y="35" style="{st}"/>' if natm else '')
-        P.defi(nome,c0['Codice'],'master',[('type','plc' if natm else 'coil')],(-10,-10,W//10*10+30,(H+29)//10*10),[],dis,[(5,3,11,0,'ElementInfo','label'),(60,3,9,0,'ElementInfo','designation'),(230,3,8,0,'ElementInfo','description')])
+        P.defi(nome,c0['Codice'],'master',[('type','plc' if natm else 'coil')],(-10,-10,W//10*10+30,(H+29)//10*10),[],dis,[(5,3,11,0,'ElementInfo','label'),(60,3,9,0,'ElementInfo','manufacturer_reference'),(230,3,8,0,'ElementInfo','description')])
         maestri.append((s,g,can,c0,nome,titolo,largh,rows,n,nb,per,natm))
     if frecce:pagine_codici(P,codici(elenco or M,basi))
     # two modules per summary page
@@ -445,10 +447,10 @@ def genera(M,nat,frecce=True,uscite=(),numero=lambda k,c=None:str(k),basi=None,e
         ex='';bas=next(iter(g.values()))['bas'];aus={}
         if bas:
             d,mar=(basi or {}).get(bas) or ('','')
-            aus=dict(auxiliary1=T_('Basetta'),designation_auxiliary1=bas,description_auxiliary1=d or T_(BASETTE[bas]),manufacturer_auxiliary1=mar or c0['Marca'])
+            aus=dict(auxiliary1=T_('Basetta'),designation_auxiliary1=(articoli or {}).get(bas,bas),manufacturer_reference_auxiliary1=bas,description_auxiliary1=d or T_(BASETTE[bas]),manufacturer_auxiliary1=mar or c0['Marca'])
         if natm:
             ex='<plcMasterData rowHeight="%d"><breakPositions>%s</breakPositions><columnWidths>'%(rows,f'<break>{per}</break>' if nb==2 else '')+''.join(f'<column index="{i}" width="{w}"/>' for i,w in largh.items() if w)+'</columnWidths><columnVisibility>'+''.join(f'<column index="{i}" visible="{"true" if w else "false"}"/>' for i,w in largh.items())+f'</columnVisibility><cellFont family="Liberation Sans" size="7" bold="false"/><columnNames>'+''.join(f'<column index="{i}">{t}</column>' for i,t in enumerate(map(T_,('Tipo','Indirizzo','Funzione','Campo','Pagina'))))+'</columnNames><showHeaders>1</showHeaders><plcIOs>'+''.join(f'<plcIO type="{"entree" if c["tipo"] in ("DI","AI") else "sortie"}_{"analogique" if c["tipo"] in ("AI","AO") else "digitale"}" address={A(c["ad"])} functionText={A(c["des"] or T_("RISERVA"))} comment={A(c["campo"])} crossRef="" terminalCount="1"><terminal>{X(c["pin"])}</terminal></plcIO>' for c in can)+'</plcIOs></plcMasterData>'
-        e=P.metti(p,nome,30+posto*500,50,dict(label=s,designation=c0['Codice'],description=' + '.join(dict.fromkeys(T_(b['c']['Descrizione']) for b in g.values())),manufacturer=c0['Marca'],**aus),extra=ex);posto+=nb;ME.append((e,p))
+        e=P.metti(p,nome,30+posto*500,50,dict(label=s,designation=(articoli or {}).get(c0['Codice'],c0['Codice']),manufacturer_reference=c0['Codice'],description=' + '.join(dict.fromkeys(T_(b['c']['Descrizione']) for b in g.values())),manufacturer=c0['Marca'],**aus),extra=ex);posto+=nb;ME.append((e,p))
     for (s,g,can,c0,nome,titolo,largh,rows,n,nb,per,natm),(e,p0) in zip(maestri,ME):
         posto_={id(c):i for i,c in enumerate(can)};nome=tipo_modulo(g);bas=next(iter(g.values()))['bas']
         for c in can:c['pag']=''        # stays empty for the channels that are not drawn

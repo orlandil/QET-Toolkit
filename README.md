@@ -55,6 +55,7 @@ Take the zip from the [latest release](https://github.com/orlandil/QET-Toolkit/r
 
 | Version | New features |
 |---|---|
+| **2.6.0** | Materials catalogue in the format of the QElectroTech materials list: the same file works in both programs · Several articles at once: delete, favourites, same value in a column · Sizes, mounting, DIN axis, electrical ratings, order number · Accessories tied to their main article |
 | **2.5.0** | One command for the wire numbers: hides the repeated ones, shows again the missing ones, puts each one beside its wire · The side starts from the one set in the QElectroTech project |
 | **2.4.0** | Side of the wire numbers: left or right of vertical wires, above or below horizontal ones, on the whole project or on some pages |
 | **2.3.0** | Wire numbers far from their wire, or on top of one another, put back beside it, near arrows and terminals · A text corrected in the project is corrected in the I/O table too · `all` accepted in the filters |

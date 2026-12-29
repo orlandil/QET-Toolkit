@@ -1073,7 +1073,7 @@ tutte le colonne;all columns
 + Nuovo articolo;+ New article
 Marche…;Brands…
 Marche;Brands
-Clic su una cella per modificarla · la stella mette l'articolo tra i preferiti, che stanno in cima · clic sull'intestazione per ordinare · il codice in rosso è doppio (stesso codice e stessa marca) · prima di ogni salvataggio la versione precedente va in personale/backup_catalogo.;Click a cell to edit it · the star adds the article to the favourites, which come first · click a header to sort · a part number in red is duplicated (same number and same brand) · before each save the previous version goes to personale/backup_catalogo.
+Clic su una cella per modificarla · la stella mette l'articolo tra i preferiti, che stanno in cima · clic sull'intestazione per ordinare · la casella a sinistra seleziona gli articoli: con Maiusc ne prendi una fila, quella in alto prende tutti i trovati · il codice in rosso è doppio (stesso codice e stessa marca) · prima di ogni salvataggio la versione precedente va in personale/backup_catalogo.;Click a cell to edit it · the star adds the article to the favourites, which come first · click a header to sort · the box on the left selects articles: with Shift you take a whole run, the one at the top takes all the articles found · a part number in red is duplicated (same number and same brand) · before each save the previous version goes to personale/backup_catalogo.
 Scrivi il nuovo nome e premi Rinomina: cambia su tutti gli articoli di quella marca (se il nome esiste già, le due marche si uniscono). Poi ricordati di salvare.;Write the new name and press Rename: it changes on all the articles of that brand (if the name already exists, the two brands are merged). Then remember to save.
 Filtra marche;Filter brands
 Articoli;Articles
@@ -1086,13 +1086,34 @@ Modifiche non salvate;Unsaved changes
 Produttore;Manufacturer
 Famiglia;Family
 Tipologia;Kind
-Copia;Copy
+Duplica;Duplicate
+Elimina;Delete
 Nuovo articolo uguale a questo;New article like this one
-Togli l'articolo dall'archivio;Remove the article from the catalogue
-Togliere {1} dall'archivio?;Remove {1t} from the catalogue?
+Elimina l'articolo dall'archivio;Delete the article from the catalogue
+Eliminare {1} dall'archivio?;Delete {1t} from the catalogue?
 questo articolo;this article
 {1n} di {2} articoli trovati ({3} in archivio);{1} of {2} articles found ({3} in the catalogue)
-Mostra altri 200;Show 200 more
+Mostra tutti;Show all
+Seleziona;Select
+Seleziona tutti gli articoli trovati;Select all the articles found
+1 articolo selezionato;1 article selected
+{1n} articoli selezionati;{1} articles selected
+★ Aggiungi ai preferiti;★ Add to favourites
+☆ Togli dai preferiti;☆ Remove from favourites
+Colonna da cambiare;Column to change
+Nuovo valore;New value
+Cambia;Change
+Elimina selezionati;Delete selected
+mostra solo selezionati;show only selected
+Deseleziona;Clear selection
+{1n} articoli eliminati: premi Salva per confermare;{1} articles deleted: press Save to confirm
+{1n} articoli cambiati: premi Salva per confermare;{1} articles changed: press Save to confirm
+{1n} articoli cambiati;{1} articles changed
+{1n} articoli aggiunti ai preferiti;{1} articles added to the favourites
+{1n} articoli tolti dai preferiti;{1} articles removed from the favourites
+Serve un numero in mm;A number in mm is needed
+Cambiare {1n} articoli?;Change {1} articles?
+Svuotare la casella in {1n} articoli?;Empty the cell in {1} articles?
 {1n} articoli non hanno il codice. Salvare lo stesso?;{1} articles have no part number. Save anyway?
 Salvo…;Saving…
 Salvato: {1} articoli. Copia della versione precedente in backup_catalogo.;Saved: {1} articles. Copy of the previous version in backup_catalogo.
@@ -1103,10 +1124,10 @@ Leggo la tabella…;Reading the table…
 Qui ci sono ancora modifiche da salvare.;There are still changes to be saved here.
 Non esportato: {1};Not exported: {1t}
 Non importato: {1};Not imported: {1t}
-In Excel mancano {1} articoli: {2}. Li tolgo anche dall'archivio?;{1} articles are missing in Excel: {2}. Remove them from the catalogue too?
+In Excel mancano {1} articoli: {2}. Li elimino anche dall'archivio?;{1} articles are missing in Excel: {2}. Delete them from the catalogue too?
 Non ho importato nulla.;Nothing was imported.
 Nessuna modifica trovata: hai salvato la tabella in Excel?;No change found: did you save the table in Excel?
-Importati: {1} nuovi, {2} cambiati, {3} tolti. Controlla e premi Salva.;Imported: {1} new, {2} changed, {3} removed. Check and press Save.
+Importati: {1} nuovi, {2} cambiati, {3} eliminati. Controlla e premi Salva.;Imported: {1} new, {2} changed, {3} deleted. Check and press Save.
 {1n} articoli: {2} → {3} (da salvare);{1} articles: {2} → {3} (to be saved)
 Il programma è stato chiuso: le modifiche non si possono più salvare;The program was closed: changes can no longer be saved
 Non riesco a leggere il catalogo: {1};Cannot read the catalogue: {1t}
@@ -1441,3 +1462,29 @@ Restano vicino a;They stay near
 i numeri dei fili sono già in ordine con queste scelte;the wire numbers are already tidy with these choices
 Aggiornato {1}: {2} numeri nascosti, {3} rimessi visibili, {4} spostati.;Updated {1}: {2} numbers hidden, {3} shown again, {4} moved.
 Se cancelli il filo che mostrava il numero, il programma lo rimette visibile su un altro filo collegato. Un numero che nascondi tu dopo che è stato rimesso resta nascosto.;If you delete the wire that showed the number, the program shows it again on another connected wire. A number that you hide after it has been shown again stays hidden.
+Montaggio;Mounting
+Articolo principale;Main article
+Obbligatorio;Mandatory
+Carpenteria;Enclosure parts
+Piastra/guida DIN;Plate/DIN rail
+Porta;Door
+Accessorio;Accessory
+Montaggio: tutti;Mounting: all
+Articolo principale si scrive sull'accessorio: un codice, oppure una famiglia con l'asterisco, es. 3RV2*. Più di uno si separano con la virgola. Obbligatorio = l'accessorio serve sempre.;The main article is written on the accessory: a part number, or a family with the asterisk, e.g. 3RV2*. Separate more than one with commas. Mandatory = the accessory is always needed.
+Nessun articolo per:;No article for:
+{1} è accessorio di {2} articoli:;{1} is an accessory of {2} articles:
+Accessori di {1}:;Accessories of {1}:
+Aggiungi un codice e premi Invio;Add a part number and press Enter
+Codice non trovato in archivio: {1};Part number not in the archive: {1}
+Asse DIN;DIN axis
+Asse DIN: mm dal bordo alto dell'apparecchio al centro della guida. Vuoto = a metà altezza.;DIN axis: mm from the top edge of the device to the centre of the rail. Empty = half its height.
+Serve un numero in mm, non più grande dell'altezza;A number in mm is needed, not larger than the height
+Larghezza;Width
+Altezza;Height
+Profondità;Depth
+Misure in mm. Puoi scriverle tutte e tre in una casella, es. 600,2000,400 (larghezza, altezza, profondità): si dividono da sole.;Sizes in mm. You can type all three in one cell, e.g. 600,2000,400 (width, height, depth): they are split by themselves.
+Serve un numero in mm, oppure tutte e tre le misure: 600,2000,400;A number in mm is needed, or all three sizes: 600,2000,400
+Numero d'ordine;Order number
+Tensione nominale;Rated voltage
+Corrente nominale;Rated current
+Tensione bobina;Coil voltage
