@@ -55,6 +55,7 @@ Prendi lo zip dall'[ultima versione](https://github.com/orlandil/QET-Toolkit/rel
 
 | Versione | Funzioni nuove |
 |---|---|
+| **2.7.1** | Pagine PLC: se un modulo è già disegnato in una pagina fatta a mano, il programma chiede se inserirlo lo stesso o saltarlo |
 | **2.7.0** | Pagine PLC: negli ingressi il filo entra dall'alto, con positivo e negativo in alto; alimentazioni del modulo e comuni dei canali separati, prima dei canali; ingressi e uscite su pagine diverse · Gestione dati: tutte le tabelle si cambiano come in un foglio di calcolo, con controllo degli errori, versioni precedenti e confronto con un CSV · Pagine a tutta larghezza · Windows: la scelta del file funziona anche senza tkinter |
 | **2.6.0** | Archivio materiali nel formato dell'elenco materiali di QElectroTech: lo stesso file vale nei due programmi · Più articoli insieme: elimina, preferiti, stesso valore in una colonna · Misure, montaggio, asse DIN, dati elettrici, numero d'ordine · Accessori legati al loro articolo principale |
 | **2.5.0** | Un comando solo per i numeri di filo: nasconde i doppi, rimette visibili quelli che mancano, scrive ognuno accanto al suo filo · Il lato parte da quello impostato nel progetto di QElectroTech |

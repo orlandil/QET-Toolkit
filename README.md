@@ -55,6 +55,7 @@ Take the zip from the [latest release](https://github.com/orlandil/QET-Toolkit/r
 
 | Version | New features |
 |---|---|
+| **2.7.1** | PLC pages: if a module is already drawn on a page made by hand, the program asks whether to insert it anyway or skip it |
 | **2.7.0** | PLC pages: the wire enters the inputs from above, with positive and negative at the top; module supplies and channel commons kept apart, before the channels; inputs and outputs on different pages · Manage data: all the tables are edited like a spreadsheet, with error checking, previous versions and comparison with a CSV · Pages use the full width of the window · Windows: choosing the file works without tkinter too |
 | **2.6.0** | Materials catalogue in the format of the QElectroTech materials list: the same file works in both programs · Several articles at once: delete, favourites, same value in a column · Sizes, mounting, DIN axis, electrical ratings, order number · Accessories tied to their main article |
 | **2.5.0** | One command for the wire numbers: hides the repeated ones, shows again the missing ones, puts each one beside its wire · The side starts from the one set in the QElectroTech project |

@@ -814,6 +814,13 @@ Segnalazioni: errori da {1} a {2}, da verificare da {3} a {4}.;Findings: errors 
 Frecce di alimentazione collegate a quelle dello schema: {1}.;Supply arrows linked to those of the diagram: {1}.
 Frecce di rimando da ricollegare, il loro filo non c'è più nelle pagine PLC: {1}.;Reference arrows to be linked again, their wire is no longer in the PLC pages: {1}.
 Non inseriti, perché già disegnati in pagine fatte a mano: {1}. Le modifiche alla tabella per questi moduli vanno riportate a mano.;Not inserted, because already drawn on pages made by hand: {1l}. Table changes for these modules must be copied by hand.
+Moduli ora disegnati due volte, nelle pagine nuove e in quelle fatte a mano: {1}. Sposta nelle pagine nuove quello che ti serve, poi cancella quelle a mano in QElectroTech.;Modules now drawn twice, on the new pages and on those made by hand: {1l}. Move what you need to the new pages, then delete the ones made by hand in QElectroTech.
+Moduli già disegnati a mano;Modules already drawn by hand
+Questi moduli sono già in pagine fatte a mano:;These modules are already on pages made by hand:
+Se li inserisci lo stesso, le pagine a mano restano come sono: sposti nelle pagine nuove quello che ti serve, poi le cancelli tu in QElectroTech.;If you insert them anyway, the pages made by hand stay as they are: move what you need to the new pages, then delete them yourself in QElectroTech.
+Se li salti, nello schema vanno solo gli altri moduli.;If you skip them, only the other modules go in the diagram.
+Inseriscili lo stesso;Insert them anyway
+Salta questi moduli;Skip these modules
 Sigla già usata da un altro simbolo: {1}.;Label already used by another symbol: {1l}.
 Questi moduli sono già disegnati in pagine fatte a mano: {1}. Non li tocco e non c'è altro da inserire.;These modules are already drawn on pages made by hand: {1l}. They are left alone and there is nothing else to insert.
 Non li tocco e non c'è altro da inserire.;They are left alone and there is nothing else to insert.

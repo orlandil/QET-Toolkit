@@ -238,6 +238,8 @@ Cambia la tabella e premi di nuovo **Inserisci nello schema**: le pagine PLC ven
 
 Le pagine fatte con la versione 2.6.0 o precedente, che avevano gli ingressi con il filo sotto, tengono il loro disegno: seguono la tabella solo i testi. Per averle con la disposizione nuova cancellale in QElectroTech e inserisci di nuovo.
 
+**Moduli già disegnati a mano.** Se gli indirizzi di un modulo sono già in una pagina disegnata da te, il programma si ferma prima di scrivere e ti mostra moduli e pagine. Puoi inserirli lo stesso, saltarli o annullare. Le tue pagine non cambiano: se inserisci i moduli, sposta nelle pagine nuove quello che ti serve e poi cancella le vecchie in QElectroTech.
+
 Le pagine PLC hanno sempre lo stesso ordine: elenco codici, riepilogo, poi i moduli come nella tabella.
 
 **Le pagine ritoccate a mano restano tue.** Se in una pagina hai aggiunto, cancellato o spostato un simbolo, tirato un filo o riscritto un testo, il disegno non viene toccato. Seguono la tabella solo i testi: indirizzi, pin, numeri dei fili, descrizioni, sigle dei componenti e nomi delle morsettiere. Puoi quindi spostare un modulo da `0.00` a `64.00` senza rifare niente.
@@ -520,6 +522,7 @@ I valori di partenza sono indicativi: verificali prima di usarli.
 | L'importazione da Excel si ferma | Le righe sono state ordinate senza tutte le colonne: usa "Espandi selezione", oppure esporta di nuovo |
 | "Freccia di rimando pagina non collegata" nelle pagine PLC | È l'inizio o la fine di una linea di alimentazione, oppure un canale con RIMANDO: collegala in QElectroTech, o cancellala se non serve |
 | Un modulo PLC non viene rifatto | Una sua pagina è ritoccata a mano, o fatta con la versione 2.6.0 o precedente: cambiano solo i testi. Per averla nuova, cancellala nello schema e inserisci di nuovo |
+| Alcuni moduli PLC mancano nello schema | Erano già disegnati in pagine fatte a mano e li hai saltati. Premi di nuovo **Inserisci nello schema** e scegli **Inseriscili lo stesso** |
 | Il codice del modulo non è conosciuto | Aggiungilo in Gestione dati, Moduli PLC, con i pin presi dal manuale |
 
 Per segnalare un errore apri una *issue* su [GitHub](https://github.com/orlandil/QET-Toolkit/issues), con uno schema inventato e senza dati di clienti.

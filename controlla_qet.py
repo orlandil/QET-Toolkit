@@ -2514,10 +2514,11 @@ class Controllo:
                 toccate.add(i)
         return elenchi, riepiloghi, canali, toccate
 
-    def inserisci_plc(self, moduli, crea, prima=None):
+    def inserisci_plc(self, moduli, crea, prima=None, doppi=False):
         """Draws the pages of the PLC modules, always in the same order: part numbers, summaries, modules as in the table. Returns (bytes, summary).
         moduli: {label: groups} from genera_plc.prepara; crea: function that makes the project out of the chosen modules;
-        prima: rows of the table saved before (see pagine_plc.aggiorna).
+        prima: rows of the table saved before (see pagine_plc.aggiorna);
+        doppi: what to do with the modules already drawn on pages made by hand. False: left out, True: inserted all the same, None: raises GiaDisegnati if there are any.
 
         First the texts and the wire numbers of the pages already there follow the table, then the pages are made again.
         A page touched by hand is not made again: it keeps its drawing and only takes its place in the order.
@@ -2542,16 +2543,18 @@ class Controllo:
                 v = [s for s in altri if s.pag.i not in canali and s.sigla and stesso(s)]
                 if v:
                     usate[nome] = sorted({s.pag.i for s in v})
-        scelti = collections.OrderedDict((k, v) for k, v in moduli.items() if k not in gia)
+        scelti = collections.OrderedDict((k, v) for k, v in moduli.items() if doppi or k not in gia)
         pag = lambda v: ", ".join(self.pagine[i].folio for i in v[:6]) + (" e altre" if len(v) > 6 else "")
         fermi = ["%s (pag. %s)" % (k, pag(v)) for k, v in gia.items()]
+        if fermi and doppi is None:
+            raise GiaDisegnati(fermi, bool(scelti))
         if not scelti:
             raise ValueError("Questi moduli sono già disegnati in pagine fatte a mano: %s.\nNon li tocco e non c'è altro da inserire." % "; ".join(fermi))
         rele = {genera_plc.sigla_rele(c) for g in scelti.values() for t, b in g.items() if t == "DO" for c in b["can"] if c["dis"] != "no" and genera_plc.e_rele(c["mors"])}
         mod, chi, testi, resta, vecchi = pagine_plc.aggiorna(self, scelti, num, prima)
         c = Controllo(self.file, self.con_standard, self._scrivi(mod)) if mod else self
         dati, n = c._rifai_plc(scelti, crea, rele, toccate, chi, testi, resta, vecchi)
-        return dati, dict(n, fermi=fermi, moduli=len(scelti), rinumerati=any(k[1:] == ("attr", "num") for k in mod),
+        return dati, dict(n, fermi=[] if doppi else fermi, doppi=fermi if doppi else [], moduli=len(scelti), rinumerati=any(k[1:] == ("attr", "num") for k in mod),
                           usate=["%s (pag. %s)" % (k, pag(v)) for k, v in usate.items()])
 
     def _rifai_plc(self, moduli, crea, rele, ritoccate, chi, testi, resta, vecchi):
@@ -3315,6 +3318,9 @@ HTML_PLC = """<div id=vp hidden>
 <p id=pl_m role=status></p><ul id=pl_e class=errore></ul><details id=pl_x hidden><summary>Elenco delle modifiche importate</summary><div class=largo><table id=pl_xt></table></div></details>
 <div class=att><label>Codice <input type=text id=pl_cod list=pl_lista style="width:15rem" placeholder="es. NX-ID5442"></label><datalist id=pl_lista></datalist><datalist id=pl_term></datalist><button class=m id=pl_agg>+ Aggiungi modulo</button><button class=m id=pl_pf aria-expanded=false aria-controls=pl_pp>★ Preferiti</button>
 <button class=m id=pl_mo title="Scrive la morsettiera nei canali digitali senza terminazione, esclusi quelli con il componente">Compila le terminazioni vuote</button><button class=m id=pl_salva>Salva tabella</button><button class=m id=pl_apri>Apri tabella CSV</button><input type=file id=pl_file accept=".csv,.txt,.tsv" hidden><button class=m id=pl_scar>Scarica CSV</button></div>
+<dialog id=pl_dd><h2>Moduli già disegnati a mano</h2><p>Questi moduli sono già in pagine fatte a mano:</p><ul id=pl_dl></ul>
+<p class=spi>Se li inserisci lo stesso, le pagine a mano restano come sono: sposti nelle pagine nuove quello che ti serve, poi le cancelli tu in QElectroTech.</p><p id=pl_dn class=spi>Se li salti, nello schema vanno solo gli altri moduli.</p>
+<div class=att><button class=p id=pl_ds>Inseriscili lo stesso</button><button id=pl_dv>Salta questi moduli</button><button id=pl_da>Annulla</button></div></dialog>
 <div class=riq id=pl_pp hidden><h2>Moduli preferiti</h2><p class=spi>Sono gli stessi dell'archivio materiali e stanno in cima all'elenco dei codici. Per aggiungerne uno cercalo qui e premi la stella. Per toglierlo premila di nuovo.</p>
 <div class=att><label>Cerca <input type=text id=pl_pc style="width:18rem" placeholder="descrizione o codice"></label><span class=spi id=pl_pn role=status></span></div><div class=largo style="max-height:50vh;overflow-y:auto"><table id=pl_pt style="width:100%"></table></div></div>
 <div class=nomi id=pl_nomi role=group aria-label="Moduli PLC"></div><p class=spi id=pl_bt></p><div id=pl_t></div></div>"""
@@ -3388,9 +3394,14 @@ el('pl_apri').onclick=()=>{if(!mod||confirm('Hai modifiche non salvate nella tab
 el('pl_file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const b=await f.arrayBuffer();let t;try{t=new TextDecoder('utf-8',{fatal:true}).decode(b)}catch(_){t=new TextDecoder('windows-1252').decode(b)}
  const r=await chiedi('plc_leggi',{testo:t});if(!r.ok)return dico('Tabella non caricata: '+f.name,r.errore.split('\n'));S=r.moduli;i=0;mostra();mod=true;dico('Caricata '+f.name+'. Modifiche da salvare.')};
 // save, create the pages, insert them in the diagram: same request, different action
-const manda=async p=>{clearTimeout(tc);giro++;const r=await chiedi(p,{m:S,base:xb,stabile:!!el('pl_v').value});if(r.ok){if(p!=='plc_testo')mod=false;dico(r.messaggio,r.avvisi)}else dico('Non ho scritto nulla.',r.errore.split('\n'));return r};
+const manda=async(p,d)=>{clearTimeout(tc);giro++;const r=await chiedi(p,{m:S,base:xb,stabile:!!el('pl_v').value,...d});if(r.disegnati)return r;if(r.ok){if(p!=='plc_testo')mod=false;dico(r.messaggio,r.avvisi)}else dico('Non ho scritto nulla.',r.errore.split('\n'));return r};
 el('pl_salva').onclick=()=>manda('plc_salva');el('pl_crea').onclick=()=>manda('plc_crea');
-el('pl_ins').onclick=async()=>{const b=el('pl_ins');b.disabled=true;dico('Aggiorno lo schema e lo controllo...');const r=await manda('plc_inserisci');b.disabled=!S.length;if(r.ok)rifatto(r)};
+el('pl_ins').onclick=async()=>{const b=el('pl_ins');b.disabled=true;dico('Aggiorno lo schema e lo controllo...');let r=await manda('plc_inserisci');
+ if(r.disegnati){const d=await disegnati(r);if(d===null){b.disabled=!S.length;return dico('Non ho scritto nulla.')}dico('Aggiorno lo schema e lo controllo...');r=await manda('plc_inserisci',{doppi:d})}
+ b.disabled=!S.length;if(r.ok)rifatto(r)};
+// modules already drawn by hand: true = insert them all the same, false = leave them out, null = do nothing
+function disegnati(r){return new Promise(fatto=>{const d=el('pl_dd');let v=null;el('pl_dl').innerHTML=r.disegnati.map(t=>`<li>${esc(_t(t))}</li>`).join('');el('pl_dv').hidden=el('pl_dn').hidden=!r.altri;
+ el('pl_ds').onclick=()=>{v=true;d.close()};el('pl_dv').onclick=()=>{v=false;d.close()};el('pl_da').onclick=()=>d.close();d.onclose=()=>fatto(v);d.showModal()})}
 el('pl_scar').onclick=async()=>{const r=await manda('plc_testo');if(r.ok)scarica('\ufeff'+r.testo,'tabella_io.csv','text/csv')};
 // Excel: export, then import again with a preview of what changes
 el('pl_xe').onclick=async()=>{clearTimeout(tc);giro++;el('pl_x').hidden=true;let r=await chiedi('plc_excel',{m:S,base:xb});if(r.chiedi){if(!confirm(r.chiedi))return;r=await chiedi('plc_excel',{m:S,base:xb,forza:true})}
@@ -4106,6 +4117,10 @@ def plc_excel(cosa, x, M, f):
                 ora=time.strftime("%H:%M", time.localtime(fx.stat().st_mtime)))
 
 
+class GiaDisegnati(Exception):
+    """Some modules to insert are already drawn on pages made by hand: the user must choose. args: (["A8 (pag. 132, 133)", ...], are there other modules to insert?)."""
+
+
 def plc(cosa, x, f, c=None):
     """Requests of the PLC tab. c: the checked diagram, needed only by plc_inserisci."""
     mod, M = tabella("moduli_plc"), x.get("m") or []
@@ -4130,7 +4145,10 @@ def plc(cosa, x, f, c=None):
         return plc_excel(cosa, x, M, f)
     if cosa == "plc_inserisci":     # the diagram first: if it cannot be done, nothing is written
         pronti = genera_plc.prepara(genera_plc.righe(M), mod, REGOLE)
-        dati, n = c.inserisci_plc(pronti, prima=righe_salvate(f), crea=lambda v, uscite, numero: genera_plc.genera(v, not x.get("stabile"), uscite=uscite, numero=numero, basi=basi_plc(), elenco=pronti, articoli=articoli_plc()))
+        try:
+            dati, n = c.inserisci_plc(pronti, prima=righe_salvate(f), doppi=x.get("doppi"), crea=lambda v, uscite, numero: genera_plc.genera(v, not x.get("stabile"), uscite=uscite, numero=numero, basi=basi_plc(), elenco=pronti, articoli=articoli_plc()))
+        except GiaDisegnati as e:       # nothing is written: the page asks, then sends the request again with the answer
+            return {"disegnati": e.args[0], "altri": e.args[1]}
         out = scrivi_copia(c, f, dati)
     t = salva_tabella_io(f, M)
     if x.get("base"):       # the changes read from Excel are now saved: the next reading starts from here
@@ -4163,6 +4181,8 @@ def plc(cosa, x, f, c=None):
             avvisi.append("Frecce di rimando da ricollegare, il loro filo non c'è più nelle pagine PLC: %s." % ", ".join(n["persi"]))
         if n["fermi"]:
             avvisi.append("Non inseriti, perché già disegnati in pagine fatte a mano: %s. Le modifiche alla tabella per questi moduli vanno riportate a mano." % "; ".join(n["fermi"]))
+        if n["doppi"]:
+            avvisi.append("Moduli ora disegnati due volte, nelle pagine nuove e in quelle fatte a mano: %s. Sposta nelle pagine nuove quello che ti serve, poi cancella quelle a mano in QElectroTech." % "; ".join(n["doppi"]))
         if n["usate"]:
             avvisi.append("Sigla già usata da un altro simbolo: %s." % "; ".join(n["usate"]))
         return {"messaggio": " ".join(r), "avvisi": avvisi}
@@ -4985,7 +5005,7 @@ def installa():
     print(T("Fatto: cerca \"QET Toolkit\" tra le applicazioni. Se sposti la cartella, ripeti questo comando."))
 
 
-VERSIONE = "2.7.0"      # also the name of the release on GitHub
+VERSIONE = "2.7.1"      # also the name of the release on GitHub
 AIUTO_IT = """Controllo e correzione di uno schema QElectroTech (.qet). Linux e Windows.
 
 Uso:   python3 controlla_qet.py schema.qet

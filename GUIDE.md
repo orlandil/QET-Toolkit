@@ -238,6 +238,8 @@ Change the table and press **Insert in the diagram** again: the PLC pages are re
 
 Pages made with version 2.6.0 or earlier, which had the input wires below, keep their drawing: only the texts follow the table. To get the new layout, delete them in QElectroTech and insert again.
 
+**Modules already drawn by hand.** If the addresses of a module are already on a page you drew yourself, the program stops before writing and shows you the modules and the pages. You can insert them anyway, skip them or cancel. Your pages do not change: if you insert the modules, move what you need to the new pages, then delete the old ones in QElectroTech.
+
 The PLC pages are always in the same order: part numbers, summary, then the modules as in the table.
 
 **Pages edited by hand stay yours.** If you added, deleted or moved a symbol on a page, drew a wire or rewrote a text, its drawing is not touched. Only the texts follow the table: addresses, pins, wire numbers, descriptions, component labels and terminal strip names. So you can move a module from `0.00` to `64.00` without drawing anything again.
@@ -520,6 +522,7 @@ The initial values are indicative: verify them before using them.
 | The import from Excel stops | The rows were sorted without all their columns: use "Expand the selection", or export again |
 | "Page reference arrow not linked" on the PLC pages | It is the start or the end of a supply line, or a channel with REFERENCE: link it in QElectroTech, or delete it if you do not need it |
 | A PLC module is not redone | One of its pages was edited by hand, or made with version 2.6.0 or earlier: only the texts change. To get a new one, delete it in the diagram and insert again |
+| Some PLC modules are missing from the diagram | They were already drawn on pages made by hand and you skipped them. Press **Insert in the diagram** again and choose **Insert them anyway** |
 | The part number of the module is unknown | Add it in Manage data, PLC modules, with the pins taken from the manual |
 
 To report a bug, open an issue on [GitHub](https://github.com/orlandil/QET-Toolkit/issues), with a made-up diagram and no customer data.

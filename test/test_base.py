@@ -999,14 +999,38 @@ class Prove(unittest.TestCase):
         self.assertFalse((Path(self.tmp.name) / "schema_plc_2.qet").exists())
         self.assertEqual(q.plc_pagina(f)["moduli"], M)
 
-    def _inserisci(self, f, M, stabile=True):
+    def _inserisci(self, f, M, stabile=True, doppi=False):
         orig = q.coppia(f)[0]
         prima = (orig if orig.exists() else q.attivo(f)).read_bytes()
         c = q.Controllo(q.attivo(f))
         c.esegui()
-        r = q.plc("plc_inserisci", {"m": M, "stabile": stabile}, f, c)
+        r = q.plc("plc_inserisci", {"m": M, "stabile": stabile, "doppi": doppi}, f, c)
         self.assertEqual(orig.read_bytes(), prima)
         return f.parent / re.search(r"Aggiornato (.+?\.qet)", r["messaggio"]).group(1), r
+
+    def test_moduli_gia_disegnati_a_mano(self):
+        """The program asks before writing; then the modules are left out or inserted, and the pages made by hand stay the same."""
+        f, M = Path(self.tmp.name) / "schema.qet", self._esempio()
+        f.write_bytes((BASE / "esempi/nastro_di_prova.qet").read_bytes())
+        prima = f.read_bytes()
+        c = q.Controllo(f)
+        c.esegui()
+        for m, altri in ((M, True), ([x for x in M if x["sigla"] == "A1"], False)):
+            self.assertEqual(q.plc("plc_inserisci", {"m": m, "stabile": True}, f, c), {"disegnati": ["A1 (pag. 4)"], "altri": altri})
+        self.assertEqual(f.read_bytes(), prima)
+        self.assertFalse((Path(self.tmp.name) / "TOOLKIT_DATA").exists())
+        titoli = lambda x: [d.get("title") for d in ET.parse(x).getroot().findall("diagram")]
+        fuori = lambda x: [ET.tostring(d).strip() for d in ET.parse(x).getroot().findall("diagram")][:5]
+        a, r = self._inserisci(f, M, doppi=True)
+        self.assertTrue(any(x.startswith("A1 ") for x in titoli(a)[5:]))
+        self.assertEqual(fuori(a), fuori(q.coppia(f)[0]))
+        self.assertIn("disegnati due volte", r["avvisi"][0])
+        self.assertIn("A1 (pag. 4)", r["avvisi"][0])
+        n = titoli(a)
+        c = q.Controllo(q.attivo(f))        # the module now has its own pages: no more questions
+        c.esegui()
+        self.assertIn("messaggio", q.plc("plc_inserisci", {"m": M, "stabile": True}, f, c))
+        self.assertEqual(titoli(a), n)
 
     def test_inserisci_pagine_plc(self):
         f, M = Path(self.tmp.name) / "schema.qet", self._esempio()
