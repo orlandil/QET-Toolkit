@@ -49,7 +49,7 @@ Before the first change the original project is put aside in the `TOOLKIT_DATA` 
 
 ## Download
 
-Take the zip from the [latest release](https://github.com/orlandil/QET-Toolkit/releases/latest) and extract it anywhere. To update, extract the new version and copy your old `personale/` folder into it.
+Open the [latest release](https://github.com/orlandil/QET-Toolkit/releases/latest), download **Source code (zip)** and extract it anywhere. To update, extract the new version and copy your old `personale/` folder into it.
 
 ## Features added, version by version
 

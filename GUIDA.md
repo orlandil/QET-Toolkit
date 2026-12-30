@@ -53,7 +53,7 @@ Si usa nel browser, ma tutto resta sul tuo computer: non serve la connessione e 
 
 ## 2. Installare e avviare
 
-Serve solo Python 3.8 o successivo. Scarica lo zip dall'[ultima versione](https://github.com/orlandil/QET-Toolkit/releases/latest), estrailo dove vuoi e tieni insieme tutti i file.
+Serve solo Python 3.8 o successivo. Apri l'[ultima versione](https://github.com/orlandil/QET-Toolkit/releases/latest), scarica **Source code (zip)**, estrailo dove vuoi e tieni insieme tutti i file.
 
 **Linux.** Apri il terminale nella cartella e scrivi, una volta sola:
 

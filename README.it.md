@@ -49,7 +49,7 @@ Prima della prima modifica lo schema originale viene messo nella cartella `TOOLK
 
 ## Scaricare
 
-Prendi lo zip dall'[ultima versione](https://github.com/orlandil/QET-Toolkit/releases/latest) ed estrailo dove vuoi. Per aggiornare, estrai la versione nuova e copiaci dentro la tua vecchia cartella `personale/`.
+Apri l'[ultima versione](https://github.com/orlandil/QET-Toolkit/releases/latest), scarica **Source code (zip)** ed estrailo dove vuoi. Per aggiornare, estrai la versione nuova e copiaci dentro la tua vecchia cartella `personale/`.
 
 ## Funzioni aggiunte, versione per versione
 
