@@ -50,4 +50,8 @@ The others are discussed in [#2310](https://github.com/qelectrotech/qelectrotech
 
 **C++ and Qt**
 
-- Rewrite one function at a time for QElectroTech.
+The aim is to bring these functions into QElectroTech itself, in C++, one small pull request at a time. There is no plan for a separate C++ version of the toolkit: the Python program is the working model, where each function can be tried before it is rewritten.
+
+- The folder [cpp](cpp/) has the starting points: what the function does, the rules in C++ with their test, and where it would go in QElectroTech. The first one is [wire numbers](cpp/wire-numbers/).
+- The function that matters most is drawing the PLC folios from a table. The [plan in small steps](https://github.com/qelectrotech/qelectrotech-source-mirror/discussions/2310#discussioncomment-20911953) is under discussion.
+- If you know the QElectroTech code, advice on where to start is welcome too.
