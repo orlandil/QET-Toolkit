@@ -305,9 +305,6 @@ Apri la cartella;Open the folder
 Tabelle;Tables
 A cosa serve e come si compila;What it is for and how to fill it in
 Elimina riga;Delete row
-Stai usando la tua versione (*).;You are using your own version (*).
-Stai usando i valori di partenza.;You are using the initial values.
-Hai modifiche non salvate in questa tabella. Le perdi?;You have unsaved changes in this table. Discard them?
 Modifiche da salvare.;Changes to be saved.
 Riga tolta: premi Salva.;Row removed: press Save.
 Riga aggiunta in fondo: compilala e premi Salva.;Row added at the end: fill it in and press Save.
@@ -413,7 +410,8 @@ DI = ingressi digitali, DO = uscite digitali, AI = ingressi analogici, AO = usci
 quanti canali di quel tipo. Deve essere uguale al numero dei pin. Per NET quante porte, per ENC quanti segnali, per MOD 0;how many channels of that type. It must be equal to the number of pins. For NET the number of ports, for ENC the number of signals, for MOD 0
 i morsetti dei canali in ordine, separati da uno spazio. Per gli analogici la coppia più/meno con la barra, es. X11.2/X11.1. Per NET porta:connettore, es. X1.P3:RJ45. Per ENC segnale:morsetto, es. A:1. Per MOD vuoto;the terminals of the channels in order, separated by a space. For analogue ones the plus/minus pair with a slash, e.g. X11.2/X11.1. For NET port:connector, e.g. X1.P3:RJ45. For ENC signal:terminal, e.g. A:1. Empty for MOD
 solo per gli indirizzi Omron tipo 0.00: dopo quanti canali cambia il numero prima del punto. Vuoto o 0 = 16;only for Omron addresses like 0.00: after how many channels the number before the point changes. Empty or 0 = 16
-i morsetti di alimentazione e i comuni, separati da uno spazio. Ognuno è morsetto:nome:potenziale, es. X10.1:L+:+ oppure X10.3:PE:PE. Il + e il - diventano plc_positivo e plc_negativo delle Impostazioni;the supply terminals and the commons, separated by a space. Each one is terminal:name:potential, e.g. X10.1:L+:+ or X10.3:PE:PE. + and - become plc_positivo and plc_negativo of the Settings
+i morsetti che alimentano il modulo (es. L+, M, 24V, 0V, L1, N, PE), separati da uno spazio. Ognuno è morsetto:nome:potenziale, es. X10.1:L+:+ oppure X10.3:PE:PE. Il + e il - diventano plc_positivo e plc_negativo delle Impostazioni;the terminals that supply the module (e.g. L+, M, 24V, 0V, L1, N, PE), separated by a space. Each one is terminal:name:potential, e.g. X10.1:L+:+ or X10.3:PE:PE. + and - become plc_positivo and plc_negativo of the Settings
+i morsetti comuni a un gruppo di canali (es. Siemens 1M, 1L, 3L+, Omron COM), scritti allo stesso modo, es. X10.6:1M:- oppure COM:04-07:+;the terminals shared by a group of channels (e.g. Siemens 1M, 1L, 3L+, Omron COM), written the same way, e.g. X10.6:1M:- or COM:04-07:+
 manuale e pagina da cui vengono i pin. Se contiene VERIF il programma avvisa che sono da verificare;manual and page the pins come from. If it contains VERIF the program warns that they must be verified
 A cosa serve: spiega al programma che pagine sono, guardando il titolo della pagina nel cartiglio.;What it is for: tells the program what the pages are, from the page title in the title block.
 "esclusa = i simboli di quella pagina non vengono controllati (sigle, morsetti, protezioni, distinta). morsettiere = la pagina è il disegno di una morsettiera. copertina = campo che deve essere compilato sulla prima pagina. ordine = ordine delle pagine nel tuo standard: conta la posizione delle righe, dall'alto in basso, e si controlla solo con la casella ""standard aziendale""";"excluded = the symbols of that page are not checked (labels, terminals, protections, bill of materials). terminal strips = the page is the drawing of a terminal strip. cover = field that must be filled in on the first page. order = page order in your standard: the position of the rows counts, from top to bottom, and it is checked only with the ""company standard"" box"
@@ -799,7 +797,8 @@ canale {1};channel {1}
 {1n} pagine PLC ({2n} moduli);{1} PLC pages ({2} modules)
 Aggiornato {1}: {2} pagine PLC ({3} moduli).;Updated {1}: {2} PLC pages ({3} modules).
 Pagine ritoccate a mano, tenute e aggiornate solo nei testi: {1}.;Pages edited by hand, kept and updated only in their texts: {1l}.
-Da sistemare a mano nelle pagine ritoccate: {1}.;To be fixed by hand on the edited pages: {1}.
+Moduli già disegnati con la disposizione di prima: pagine lasciate com'erano, aggiornate solo nei testi ({1}). Per averli con quella nuova cancella le loro pagine in QElectroTech e inserisci di nuovo.;Modules already drawn with the earlier layout: their pages were left as they were, updated only in their texts ({1}). To get the new layout, delete their pages in QElectroTech and insert again.
+Da sistemare a mano nelle pagine lasciate com'erano: {1}.;To be fixed by hand on the pages left as they were: {1}.
 Sono cambiati i numeri di alcuni fili: inserisci di nuovo le morsettiere.;Some wire numbers have changed: insert the terminal strips again.
 canale non più in tabella;channel no longer in the table
 da collegare;to be wired
@@ -837,7 +836,7 @@ nella tabella mancano le colonne: {1};the table lacks the columns: {1}
 aggiungi almeno un modulo;add at least one module
 modulo {1}: manca la sigla;module {1}: the label is missing
 la sigla {1} è usata su {2} moduli;the label {1} is used on {2} modules
-"il codice ""{1}"" non è nella tabella Moduli PLC: mancano i suoi pin. Si aggiunge dalla scheda Dati, Moduli PLC";"the part number ""{1}"" is not in the PLC modules table: its pins are missing. Add it from the Data tab, PLC modules"
+"il codice ""{1}"" non è nella tabella Moduli PLC: mancano i suoi pin. Si aggiunge in Gestione dati, Moduli PLC";"the part number ""{1}"" is not in the PLC modules table: its pins are missing. Add it in Manage data, PLC modules"
 Esiste già, non lo sovrascrivo:;It already exists, it is not overwritten:
 ERRORI NELLA TABELLA, nessun file creato:;ERRORS IN THE TABLE, no file created:
 Creato {1}: {2} moduli, {3} canali, {4} pagine;Created {1}: {2} modules, {3} channels, {4} pages
@@ -1338,7 +1337,8 @@ Disegna;Draw
 Alimentazione;Supply
 Disegna tutti o nessuno;Draw all or none
 Disegna {1};Draw {1}
-Morsetti di alimentazione da disegnare;Supply terminals to draw
+Alimentazioni del modulo da disegnare;Module supply terminals to draw
+Comuni dei canali da disegnare;Channel commons to draw
 ★ Preferiti;★ Favourites
 Sono gli stessi dell'archivio materiali e stanno in cima all'elenco dei codici. Per aggiungerne uno cercalo qui e premi la stella. Per toglierlo premila di nuovo.;The same as in the materials catalogue, and they come first in the list of part numbers. To add one, search for it here and press the star. Press it again to remove it.
 ★ solo preferiti;★ favourites only
@@ -1488,3 +1488,83 @@ Numero d'ordine;Order number
 Tensione nominale;Rated voltage
 Corrente nominale;Rated current
 Tensione bobina;Coil voltage
+Parole personali;Personal words
+Versioni precedenti;Previous versions
+Annulla modifica;Undo change
+Duplica riga;Duplicate row
+Si usa come un foglio di calcolo.;It works like a spreadsheet.
+"Clic su una casella e scrivi; doppio clic o Invio per correggere quello che c'è.";"Click a cell and type; double click or Enter to correct what is there."
+Canc svuota, Ctrl+C e Ctrl+V copiano e incollano anche da Excel, Ctrl+Z annulla.;Del empties it, Ctrl+C and Ctrl+V copy and paste, also from Excel, Ctrl+Z undoes.
+Per prendere più caselle trascina, oppure Maiusc e le frecce.;To select more cells drag, or use Shift and the arrows.
+Clic sul titolo di una colonna per ordinare.;Click a column title to sort.
+Lascia com'era;Leave as it was
+Tabella;Table
+filtra;filter
+Filtra {1};Filter {1t}
+Scheda;Card
+Righe: {1} su {2};Rows: {1} of {2}
+Righe: {1};Rows: {1}
+Annullato.;Undone.
+Da correggere prima di salvare: {1};To be corrected before saving: {1t}
+Copiato: si può incollare anche in Excel.;Copied: it can be pasted into Excel too.
+Incollato: {1} righe.;Pasted: {1} rows.
+Riga tolta.;Row removed.
+Riga copiata sotto a quella scelta: cambia quello che serve e premi Salva.;Row copied below the chosen one: change what you need and press Save.
+Questa è la versione scelta: se va bene premi Salva, altrimenti Annulla modifica.;This is the chosen version: if it is right press Save, otherwise Undo change.
+Rimetto i valori di partenza di questa tabella? La tua resta tra le versioni precedenti.;Go back to the starting values of this table? Yours stays among the previous versions.
+Modulo nuovo;New module
+Canali: {1};Channels: {1}
+Nome;Name
++ Morsetto;+ Terminal
++ Canale;+ Channel
+Elimina morsetto;Delete terminal
+Alimentazioni del modulo;Module supplies
+Comuni dei canali;Channel commons
+Sposta nei comuni;Move to commons
+Sposta nelle alimentazioni;Move to supplies
+I nomi dei morsetti si scrivono senza spazi.;Terminal names are written without spaces.
+Un canale è senza morsetto: scrivilo o togli il canale.;A channel has no terminal: write it or remove the channel.
+Ogni alimentazione e ogni comune vuole morsetto, nome e potenziale, senza i due punti.;Every supply and every common needs terminal, name and potential, without colons.
+"riga {1n}, {2}: ""{3}"" va scritto come morsetto:nome:potenziale";"row {1}, {2t}: ""{3}"" must be written as terminal:name:potential"
+non salvato. riga {1n}: scrivi una parola sola;not saved. row {1}: write a single word
+copia non trovata;copy not found
+A cosa serve: i valori già scritti quando crei un progetto nuovo. Nel modulo li puoi sempre cambiare.;What it is for: the values already filled in when you create a new project. You can always change them in the form.
+Tra graffe il campo da copiare, es. {cliente}. Data e anno vuoti sono quelli di oggi.;In braces the field to copy, e.g. {cliente}. Empty date and year are today's.
+"A cosa serve: le parole che il controllo ortografico considera giuste. Si aggiungono da sole quando premi ""È giusta"" nella scheda Controllo.";"What it is for: the words the spelling check accepts. They are added by themselves when you press ""It is correct"" in the Check tab."
+Cosa è;What it is
+Cartiglio già scelto;Title block already chosen
+Comuni;Commons
+Gestione dati;Manage data
+Tutte le tabelle;All tables
+Tabelle e regole del programma, valide per tutti gli schemi.;Tables and rules of the program, used for all diagrams.
+Moduli PLC, termiche, fusibili, impostazioni, copertina e le altre tabelle del programma.;PLC modules, overload relays, fuses, settings, cover and the other tables of the program.
+Le tabelle dei dati sono state cambiate in un'altra pagina.;The data tables were changed in another page.
+Salva o annulla qui, poi ricarica la pagina.;Save or undo here, then reload the page.
+Schema ricontrollato.;Diagram checked again.
+Dati salvati.;Data saved.
+Confronta con un CSV;Compare with a CSV
+Confronto con;Comparison with
+La tua tabella resta com'è.;Your table stays as it is.
+Spunta solo quello che vuoi prendere dal CSV.;Tick only what you want to take from the CSV.
+Prendi le righe spuntate;Take the ticked rows
+Prendi dal CSV;Take from the CSV
+Spunta tutte;Tick all
+Righe diverse: {1}.;Different rows: {1}.
+Righe che non hai: {1}.;Rows you do not have: {1}.
+Righe uguali: {1}.;Identical rows: {1}.
+Righe solo nella tua tabella: {1}.;Rows only in your table: {1}.
+Voci sconosciute, non considerate: {1}.;Unknown items, not considered: {1}.
+Colonne non considerate: {1}.;Columns not considered: {1}.
+Riga;Row
+Colonna;Column
+Nella tua tabella;In your table
+Nel CSV;In the CSV
+Riga che non hai;Row you do not have
+Righe prese dal CSV: {1}.;Rows taken from the CSV: {1}.
+nel CSV manca la colonna {1}: la prima riga deve avere i titoli della tabella;the CSV has no column {1}: the first row must have the titles of the table
+Tabelle e regole usate dal programma. Le modifiche valgono per tutti gli schemi.;Tables and rules used by the program. Changes apply to all diagrams.
+Le modifiche valgono per tutti gli schemi.;Changes apply to all diagrams.
+Cartella dei tuoi dati:;Folder of your data:
+Tutto salvato.;All saved.
+Modifiche non salvate: le caselle cambiate sono colorate.;Unsaved changes: the changed cells are coloured.
+Questa tabella è stata salvata in un'altra pagina dopo le tue modifiche: controllale prima di salvare.;This table was saved in another page after your changes: check them before saving.

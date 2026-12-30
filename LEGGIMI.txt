@@ -17,7 +17,8 @@ WINDOWS
 
 COME FUNZIONA
   1. Nel browser si apre la pagina di avvio: "Apri uno schema" (salvato in
-     QET), "Nuovo progetto" con la copertina compilata, "Apri il catalogo".
+     QET), "Nuovo progetto" con la copertina compilata, "Apri il catalogo",
+     "Gestione dati".
   2. Scelto lo schema, la pagina mostra le schede con strumenti e controlli.
   3. Nella scheda Controllo spunta le correzioni giuste e premi "Applica".
   4. Premi "Chiudi e apri in QET": si chiude il programma e lo schema si apre
@@ -77,9 +78,10 @@ FUSIBILI E TERMICHE
   testo libero piu' vicino (es. "3x1x2,5mm nero"). La potenza viene letta dai
   testi con i kW accanto ai motori.
 
-DATI (scheda "Dati" della pagina)
-  Tutte le tabelle e le regole stanno in file CSV, da cambiare nella scheda
-  "Dati" oppure con Excel o LibreOffice:
+DATI ("Gestione dati" nella pagina di avvio, scheda "Dati" dello schema)
+  Tutte le tabelle e le regole stanno in file CSV, da cambiare in "Gestione
+  dati" oppure con Excel o LibreOffice. Nella scheda "Dati" di uno schema ci
+  sono solo quelle che servono al controllo.
     dati/        valori di partenza, uguali per tutti: non modificarli
     personale/   le tue versioni: se un file c'e' anche qui, vince questo
   protezioni_motore  termiche e salvamotori per potenza del motore
@@ -90,11 +92,14 @@ DATI (scheda "Dati" della pagina)
   parole             marche, sinonimi, frasi sbagliate, parole corrette
   pagine             pagine escluse, ordine, campi richiesti in copertina
   sigle_standard     regole sulle sigle
-  moduli_plc         pin e alimentazioni dei moduli PLC
+  moduli_plc         pin, alimentazioni e comuni dei moduli PLC
+  indirizzi_plc      il tuo modo di numerare ingressi e uscite
+  copertina          valori gia' scritti in un progetto nuovo
   In cima a ogni file le righe che iniziano con # spiegano a cosa serve e come
   si compila ogni colonna; il programma le salta. Le vedi anche nella scheda.
-  La scheda salva sempre in personale/, controlla i valori prima di scrivere e
-  tiene la versione precedente come .bak.
+  Si salva sempre in personale/, dopo il controllo dei valori. Le ultime 20
+  versioni di ogni tabella restano in personale/backup_dati. Il programma puo'
+  aggiungere righe nuove alle tue tabelle, ma non cambia e non toglie le tue.
   Le righe stella-triangolo dei motori sono solo un promemoria: dallo schema
   non si riconosce l'avviamento, quindi il programma non le propone.
   I valori di partenza vanno verificati con i manuali e con le norme.

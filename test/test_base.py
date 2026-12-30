@@ -145,6 +145,9 @@ class Prove(unittest.TestCase):
             s = q.spiegazioni(n)
             for x in [q.SCHEMI[n][0]] + s["testo"] + list(s["colonne"].values()):
                 prova(x, "dati/" + n)
+        for n in q.SPECIALI:
+            for x in [q.SPECIALI[n][0]] + q.SPIEGA_SPECIALI[n]:
+                prova(x, "dati/" + n)
         self.assertEqual("\n".join(manca), "")
 
     def test_lingua_inglese(self):
@@ -410,6 +413,158 @@ class Prove(unittest.TestCase):
             q.salva_tabella("fusibili", v)
         self.assertFalse((q.PERSONALE / "fusibili.csv").exists())
 
+    def test_dati_novita_del_programma(self):
+        """Personal PLC modules: what is new in the program arrives, what the user changed, added or removed stays."""
+        K = ("Codice", "Tipo")
+        x = lambda c, d: dict(Codice=c, Tipo="DI", Descrizione=d)
+        prima = [x("A", "a"), x("B", "b"), x("C", "c"), x("D", "d")]
+        ora = [x("A", "a2"), x("N", "nuovo"), x("B", "b2"), x("C", "c"), x("D", "d")]
+        mie = [x("A", "a"), x("B", "mio"), x("MIO", "m"), x("D", "d")]          # B changed, MIO added, C removed
+        self.assertEqual(q.unisci(mie, prima, prima, K), mie)
+        self.assertEqual(q.unisci(mie, prima, [], K), mie)          # rows the program no longer has stay too
+        self.assertEqual([(r["Codice"], r["Descrizione"]) for r in q.unisci(mie, prima, ora, K)], [("A", "a"), ("N", "nuovo"), ("B", "mio"), ("MIO", "m"), ("D", "d")])     # only new rows
+        v = q.tabella("moduli_plc")
+        tutte = len(v)
+        v = v[1:] + [dict(v[0], Codice="MIO-CODICE")]
+        q.salva_tabella("moduli_plc", v)
+        self.assertEqual(q.tabella("moduli_plc"), v)
+        p = q.PARTENZA() / "moduli_plc.csv"         # as if the program of that day did not have its last module yet
+        r = p.read_text(encoding="utf-8-sig").splitlines(True)
+        p.write_text("\ufeff" + "".join(r[:-1]), encoding="utf-8")
+        f = q.PERSONALE / "moduli_plc.csv"
+        t = [z for z in f.read_text(encoding="utf-8-sig").splitlines(True) if z.split(";")[:4] != r[-1].split(";")[:4]]
+        f.write_text("\ufeff" + "".join(t), encoding="utf-8")
+        dopo = q.tabella("moduli_plc")
+        self.assertEqual(len(dopo), tutte)
+        self.assertEqual({tuple(z.items()) for z in dopo}, {tuple(z.items()) for z in v})
+
+    def test_dati_righe_nuove_nelle_altre_tabelle(self):
+        """Fuses, overload relays and the other tables: a new row of the program is added, values already there never change, rows removed by the user do not come back."""
+        for n in q.AGGIORNATE:
+            k = [tuple(x[c].upper().replace(",", ".") for c in q.CHIAVI[n]) for x in q.tabella(n, True)]
+            self.assertEqual(len(k), len(set(k)), n)
+        dati, vera = Path(self.tmp.name) / "dati", q.DATI
+        shutil.copytree(str(vera), str(dati))
+        try:
+            q.DATI = dati
+            v = q.tabella("fusibili")
+            tolta, v = v[1], v[:1] + v[2:]
+            v[0]["Fusibile A"] = "99"
+            q.salva_tabella("fusibili", v)
+            shutil.rmtree(str(q.PARTENZA()))            # as saved by an earlier version
+            self.assertEqual(q.tabella("fusibili"), v)
+            q.segna_partenza()
+            self.assertEqual(q.tabella("fusibili"), v)
+            f = dati / "fusibili.csv"                   # the next version of the program: a new row and another value in an old one
+            r = f.read_text(encoding="utf-8-sig").splitlines()
+            c = r[-1].split(";")
+            nuova = ";".join(["apparecchio nuovo"] + c[1:])
+            c[4] = "77"
+            f.write_text("\n".join(r[:-1] + [";".join(c), nuova]) + "\n", encoding="utf-8")
+            dopo = q.tabella("fusibili")
+            self.assertEqual(dopo[:-1], v)
+            self.assertEqual(dopo[-1]["Apparecchio"], "apparecchio nuovo")
+            self.assertNotIn(tolta, dopo)
+            q.salva_tabella("fusibili", dopo[:-1])      # removed by the user: it does not come back
+            q.segna_partenza()
+            self.assertEqual(q.tabella("fusibili"), v)
+        finally:
+            q.DATI = vera
+            q.ripristina_tabella("fusibili")
+
+    def test_dati_senza_colonna_comuni(self):
+        """A personal PLC table saved before the column Comuni existed is read: the commons are taken from the supplies."""
+        v = q.tabella("moduli_plc")
+        col = [c for c in v[0] if c != "Comuni"]
+        f = q.PERSONALE / "moduli_plc.csv"
+        with open(str(f), "w", encoding="utf-8-sig", newline="") as h:
+            w = csv.writer(h, delimiter=";")
+            w.writerow(col)
+            w.writerow([dict(v[0], Alimentazioni="1:L+:+ 2:M:- 3:1M:-")[c] for c in col])
+        r = q.tabella("moduli_plc")
+        self.assertEqual((len(r), r[0]["Alimentazioni"], r[0]["Comuni"]), (1, "1:L+:+ 2:M:-", "3:1M:-"))
+
+    def test_dati_controllo_delle_caselle(self):
+        v = [dict(x) for x in q.tabella("moduli_plc")[:3]]
+        self.assertEqual(q.errori_righe("moduli_plc", v), [])
+        v[0]["Canali"] = "99"
+        v[1]["Alimentazioni"] = "1:L+"
+        v[2].update(Codice=v[1]["Codice"].lower(), Tipo=v[1]["Tipo"])
+        e = q.errori_righe("moduli_plc", v, 1)
+        self.assertEqual([z[:2] for z in e], [(0, "Pin"), (1, "Alimentazioni"), (2, "Codice")])
+        self.assertIn("riga 1:", e[0][2])
+        with self.assertRaises(ValueError):
+            q.salva_tabella("moduli_plc", v)
+
+    def test_dati_confronto_con_csv(self):
+        """The CSV is only read: columns by title in any order, Windows encoding, wrong files refused, the table in use untouched."""
+        prima = q.tabella("fusibili")
+        r = q.csv_da_confrontare("fusibili", "Unita,Valore,Apparecchio,Tensione V,Extra,Fusibile A\nkW,\"7,5\",inverter,,x,25\nA,3,perché,,,6\n".encode("cp1252"))
+        self.assertEqual(r["colonne"], ["Apparecchio", "Tensione V", "Valore", "Unita", "Fusibile A"])
+        self.assertEqual([(x["Apparecchio"], x["Valore"], x["Fusibile A"]) for x in r["righe"]], [("inverter", "7,5", "25"), ("perché", "3", "6")])
+        self.assertEqual(r["ignorate"], ["Extra"])
+        for n, d in (("fusibili", b"Apparecchio;Valore\ninverter;3\n"), ("fusibili", b""), ("altro", b"a;b\n")):
+            with self.assertRaises(ValueError):
+                q.csv_da_confrontare(n, d)
+        self.assertEqual([x["Parola"] for x in q.csv_da_confrontare("parole_personali", b"uno\ndue\nuno\n")["righe"]], ["uno", "due"])
+        self.assertEqual(q.csv_da_confrontare("copertina", b"Campo;Valore\ncliente;X\n")["righe"], [{"Campo": "cliente", "Valore": "X"}])
+        self.assertEqual(q.tabella("fusibili"), prima)
+
+    def test_dati_versioni(self):
+        """Every save keeps the previous file, the last 20; a copy can be read again; nothing else can be opened from there."""
+        for n in range(23):
+            v = q.tabella("fusibili")
+            v[0]["Nota"] = "nota %d" % n
+            q.salva_tabella("fusibili", v)
+        r = q.versioni("fusibili")
+        self.assertEqual(len(r), 20)
+        self.assertEqual([q.versione_dati("fusibili", x["file"])[0]["Nota"] for x in (r[0], r[-1])], ["nota 21", "nota 2"])
+        for brutto in ("../fusibili.csv", "fusibili.csv", ""):
+            with self.assertRaises(ValueError):
+                q.versione_dati("fusibili", brutto)
+        q.ripristina_tabella("fusibili")
+        self.assertEqual(q.versione_dati("fusibili", q.versioni("fusibili")[0]["file"])[0]["Nota"], "nota 22")
+
+    def test_dati_copertina_e_parole(self):
+        q.salva_tabella("parole_personali", [dict(Parola=x) for x in ("uno", "due", "", "uno")])
+        self.assertEqual((q.PERSONALE / "parole_personali.txt").read_text(encoding="utf-8"), "uno\ndue\n")
+        with self.assertRaises(ValueError):
+            q.salva_tabella("parole_personali", [dict(Parola="due parole")])
+        self.assertEqual([x["Parola"] for x in q.righe_speciali("parole_personali")], ["uno", "due"])
+        base = q.righe_speciali("copertina")
+        v = [dict(x) for x in base]
+        v[1]["Valore"] = 'Valore; con "segni"'
+        q.salva_tabella("copertina", v)
+        self.assertEqual(q.righe_speciali("copertina"), v)
+        self.assertEqual(len((q.PERSONALE / "copertina.csv").read_text(encoding="utf-8-sig").splitlines()), 2)       # only what differs
+        q.ripristina_tabella("copertina")
+        self.assertEqual(q.righe_speciali("copertina"), base)
+        self.assertEqual(len(q.versioni("copertina")), 1)
+
+    def test_pagina_gestione_dati(self):
+        """The Data page has every table, the tab of a diagram only those used by the check. A change there is noticed by the other pages."""
+        dentro, fuori = q.dati_pagina(False), q.dati_pagina()
+        self.assertEqual(set(fuori) - set(dentro), {"moduli_plc", "indirizzi_plc", "copertina"})
+        self.assertEqual(set(fuori), set(q.SCHEMI) | set(q.SPECIALI))
+        url, _ = q.avvia_dati()
+
+        def chiedi(cosa, x=None):
+            with urllib.request.urlopen(url + cosa, json.dumps(x).encode() if x is not None else None) as r:
+                return r.read().decode()
+        h = chiedi("")
+        self.assertNotRegex(h, "__[A-Z_]+__")
+        self.assertIn("Copertina", h)
+        prima = json.loads(chiedi("vivo", {}))["giro"]
+        v = q.tabella("fusibili")
+        v[0]["Fusibile A"] = "dieci"
+        self.assertFalse(json.loads(chiedi("salva_dati", {"nome": "fusibili", "righe": v}))["ok"])
+        self.assertEqual(json.loads(chiedi("vivo", {}))["giro"], prima)
+        v[0]["Fusibile A"] = "99"
+        self.assertTrue(json.loads(chiedi("salva_dati", {"nome": "fusibili", "righe": v}))["ok"])
+        self.assertEqual(json.loads(chiedi("vivo", {}))["giro"], prima + 1)
+        self.assertEqual(q.tabella("fusibili")[0]["Fusibile A"], "99")
+        self.assertFalse(json.loads(chiedi("applica", {}))["ok"])
+
     def test_moduli_plc_proposti(self):
         """Ogni codice della tabella si aggiunge dalla scheda PLC, uno dopo l'altro, senza indirizzi doppi."""
         mod, M = g.dati("moduli_plc"), []
@@ -547,16 +702,16 @@ class Prove(unittest.TestCase):
                 t = [p["t"] for p in g.genera(M, False).pag if p["t"].startswith("A1 ")]
                 self.assertTrue(t)
                 self.assertEqual(len(t), len(set(t)))
-                self.assertTrue(all(re.match(re.escape("A1 " + atteso) + r" (%?[IQ]?\d|A[IQ]\d|X\d|A, )", x) for x in t), t)
+                self.assertTrue(all(re.match(re.escape("A1 " + atteso) + r" (%?[IQ]?\d|A[IQ]\d|X\d|A, |ALIMENTAZIONE)", x) for x in t), t)
 
     def test_disegna_e_accorpa(self):
         """Channels and supply terminals without the tick are not drawn; the short groups of a module share the page."""
         mod = g.dati("moduli_plc")
         nuovo = lambda k, M=(): g.nuovo(list(M), "A%d" % (len(M) + 1), k, mod, q.REGOLE)
         pagine = lambda M, **k: [p for p in g.genera(g.prepara(g.righe(M), mod, q.REGOLE), False, **k).pag if re.match(r"A\d ", p["t"])]
-        morsetti = lambda p: [e["val"][0] for e in p["e"] if e["n"] == "alimentazione"]
+        morsetti = lambda p: [e["val"][1] for e in p["e"] if e["n"].startswith("alimentazione")]
         tm = nuovo("6ES7138-6AA01-0BA0")
-        self.assertEqual([p["t"] for p in pagine([tm])], ["A1 TM COUNT I0.0 - I0.2, Q0.0 - Q0.1", "A1 TM COUNT A, B, N, 24VDC, M"])
+        self.assertEqual([p["t"] for p in pagine([tm])], ["A1 TM COUNT I0.0 - I0.2", "A1 TM COUNT Q0.0 - Q0.1", "A1 TM COUNT A, B, N, 24VDC, M"])
         for x in tm["gruppi"]:
             for c in x["canali"]:
                 c["dis"] = "" if c["ad"] in ("A", "B", "24VDC", "M") else "no"
@@ -607,7 +762,7 @@ class Prove(unittest.TestCase):
         self.assertEqual(q.plc_leggi(testo.replace(";AO;", ";AQ;")), [a, b])
 
     def test_descrizioni_sopra(self):
-        """Channel descriptions: above the block, centred on its wire, at most in the space of three lines, never on the title of the page."""
+        """Channel descriptions: under the inputs and above the outputs, centred on its wire, at most in the space of three lines, never on the title of the page."""
         mod = g.dati("moduli_plc")
         m = g.nuovo([], "A1", "6ES7131-6BH01-0BA0", mod, q.REGOLE)
         testi = ["START", "MODALITA' MANUALE AUTOMATICO", "READY INVERTER TRASPORTATORE PRODOTTO LATO SINISTRO", "PRESSOSTATO GENERALE " * 9, "X" * 60]
@@ -621,8 +776,8 @@ class Prove(unittest.TestCase):
             righe[k] += 1
             self.assertLessEqual(abs(x + 4 + g.preciso(t, pt) / 2 - blocchi[k]["x"]), 1, t)
             self.assertLessEqual(g.preciso(t, pt), 114)
-            self.assertTrue(50 <= y <= blocchi[k]["y"] - 70, (y, t))
-        self.assertEqual((righe[:3], righe[5:]), ([1, 2, 3], [1, 1, 1]))
+            self.assertTrue(blocchi[k]["y"] + 54 <= y <= blocchi[k]["y"] + 96, (y, t))
+        self.assertEqual((righe[:3], righe[5:]), ([1, 3, 4], [1, 1, 1]))
         self.assertLessEqual(max(righe), 4)
 
     def test_canali_a_morsetto(self):
@@ -643,9 +798,10 @@ class Prove(unittest.TestCase):
         for p in P.pag:
             di = {e["u"]: e for e in p["e"]}
             for a, ta, b, tb, num, _ in p["c"]:
-                if di[b]["n"] == "borne_continuite" and tb == P.def_["borne_continuite"]["T"][0][0] and di[a]["n"].startswith("canale_"):
+                if di[b]["n"] == "borne_continuite" and di[a]["n"].startswith("canale_"):
+                    self.assertEqual(tb, P.def_["borne_continuite"]["T"][di[a]["n"] == "canale_di"][0])      # the inputs come from above
                     fili[num].append(di[b]["info"]["label"])
-                    y.add(di[b]["y"])
+                    y.add((di[a]["n"], di[b]["y"]))
         cerca = lambda t: [c["ad"] for m in M for x in m["gruppi"] if x["tipo"] == t for c in x["canali"]]
         xi, xq = q.REGOLE["plc_terminazione_ingressi"], q.REGOLE["plc_terminazione_uscite"]
         vuole = dict({k: [xi] for k in cerca("DI")}, **{k: [xq] for k in cerca("DO")})
@@ -656,7 +812,7 @@ class Prove(unittest.TestCase):
         frecce = [(di[c[2]]["n"], c[4]) for p in P.pag for di in [{e["u"]: e for e in p["e"]}] for c in p["c"] if c[4] in rimandi]
         self.assertEqual(frecce, [(g.ARRIVA, rimandi[0]), (g.PARTE, rimandi[1])])
         self.assertFalse([e for p in P.pag for e in p["e"] if e["info"].get("label") == "KA7"])
-        self.assertEqual((dict(fili), len(y)), (vuole, 1))
+        self.assertEqual((dict(fili), len(y)), (vuole, 2))
         # emptied: only the block, no wire
         numeri = [c[4] for p in P.pag for c in p["c"]]
         self.assertEqual((numeri.count(can[4]["ad"]), numeri.count(can[3]["ad"])), (0, 1))
@@ -771,8 +927,8 @@ class Prove(unittest.TestCase):
                 self.assertEqual("+2" in linee, p["t"] == "A2 DIGITAL INPUT I2.0 - I2.7", p["t"])
             if "ANALOG" in p["t"]:
                 self.assertFalse(linee)
-        self.assertEqual((viste[pos], viste[neg], viste["+2"]), ({580}, {600}, {560}))
-        self.assertTrue(all(len(y) == 1 and not next(iter(y)) % 10 for y in viste.values()), viste)
+        self.assertEqual((viste[pos], viste[neg], viste["+2"]), ({100, 580}, {120, 600}, {80}))      # on top for the inputs, at the bottom for the outputs
+        self.assertTrue(all(len(y) <= 2 and not any(k % 10 for k in y) for y in viste.values()), viste)
         self.assertEqual(len({min(y) for y in viste.values()}), len(viste))
 
     def test_contatore_encoder(self):
@@ -963,7 +1119,7 @@ class Prove(unittest.TestCase):
             self.assertNotIn("START", testi)
             self.assertIn("KA164.00", {s.sigla for s in c.simboli.values() if s.pag is c.simboli[mio[1]].pag})
             avviso = next(v for v in r["avvisi"] if "a mano nelle" in v)
-            self.assertRegex(avviso, r"nelle pagine ritoccate: 64\.01 pag\. \d+: terminazione XB\.$")
+            self.assertRegex(avviso, r"nelle pagine lasciate com'erano: 64\.01 pag\. \d+: terminazione XB\.$")
             # every channel once, in the summary with its real page; the supply lines are one chain, links always in both directions
             ind = [s.info.get("plc_address") or s.testi[0] for s in c.simboli.values() if q.pagine_plc.CANALE.search(s.tipo_file) and s.sigla in ("A31", "A32", "A33", "A34", "A35")]
             self.assertEqual(len(ind), len(set(ind)))
@@ -986,6 +1142,59 @@ class Prove(unittest.TestCase):
             # done by hand once, or done again: nothing changes any more
             b, r = self._inserisci(f, M, stabile)
             self.assertEqual(titoli(b), [p.xml.get("title") for p in c.pagine])
+
+    def test_disposizione_di_prima(self):
+        """Pages drawn with the earlier layout are not drawn again: only their texts follow the table. Deleted by hand, they come back with the new one."""
+        mod, f = g.dati("moduli_plc"), Path(self.tmp.name) / "prima.qet"
+        f.write_bytes((BASE / "esempi/nastro_di_prova.qet").read_bytes())
+        M = [g.nuovo([], "A31", "6ES7223-1PH32-0XB0", mod, q.REGOLE)]
+        M[0]["gruppi"][0]["partenza"], M[0]["gruppi"][1]["partenza"] = "I20.0", "Q20.0"
+        M = g.moduli(g.righe(M), mod, q.REGOLE)
+        M[0]["gruppi"][0]["canali"][0].update(des="PULSANTE START", campo="SB31", mors="X")
+        a, _ = self._inserisci(f, M)
+        a.write_text(re.sub(r'(name="plc_disegno"[^>]*>)2\.', r"\1", a.read_text(encoding="utf-8")), encoding="utf-8")     # as the earlier versions wrote it
+        disegno = lambda x: {d.get("title"): sorted((e.get("uuid"), e.get("x"), e.get("y")) for e in d.iter("element")) for d in ET.parse(x).getroot().findall("diagram") if d.get("title").startswith("A31 ")}
+        prima = disegno(a)
+        self.assertEqual(len(prima), 3)           # supply, inputs, outputs
+        M[0]["gruppi"][0]["canali"][0].update(des="PULSANTE MARCIA", campo="SB32")
+        M.append(g.nuovo(M, "A32", "CP1W-8ED", mod, q.REGOLE))
+        a, r = self._inserisci(f, M)
+        self.assertEqual(disegno(a), prima)
+        self.assertIn("aggiornate solo nei testi (A31)", r["messaggio"])
+        self.assertNotIn("ritoccate", r["messaggio"])
+        c = q.Controllo(a)
+        self.assertIn("SB32", {s.sigla for s in c.simboli.values()})
+        self.assertNotIn("SB31", {s.sigla for s in c.simboli.values()})
+        t = ET.parse(a)
+        for d in t.getroot().findall("diagram"):
+            if d.get("title") in prima:
+                t.getroot().remove(d)
+        t.write(a, encoding="utf-8")
+        a, r = self._inserisci(f, M)
+        self.assertEqual(set(disegno(a)), set(prima))
+        self.assertNotIn("disposizione di prima", r["messaggio"])
+
+    def test_ingressi_e_uscite_separati(self):
+        """No page with inputs and outputs; the channels of one byte stay together; supply and commons before the channels; every symbol on the grid and far enough from the next."""
+        mod = g.dati("moduli_plc")
+        for k in sorted({m["Codice"] for m in mod}):
+            M = g.prepara(g.righe([g.nuovo([], "A1", k, mod, q.REGOLE)]), mod, q.REGOLE)
+            attesi = sorted((a, b) for z in M["A1"].values() for a, b, _ in z["c"]["alim"])
+            visti = []
+            for p in g.genera(M, False).pag:
+                can = [e for e in p["e"] if e["n"].startswith("canale_")]
+                ali = [e for e in p["e"] if e["n"].startswith("alimentazione")]
+                with self.subTest(codice=k, pagina=p["t"]):
+                    self.assertLessEqual(len({e["n"][7:9] in ("di", "ai") for e in can}), 1)
+                    self.assertLessEqual(len(can), 8)
+                    x = sorted(e["x"] for e in can)
+                    self.assertTrue(all(b - a >= 100 for a, b in zip(x, x[1:])))
+                    self.assertTrue(not x or x[-1] <= 970)
+                    if ali and can:
+                        self.assertLessEqual(max(e["x"] for e in ali) + 60, x[0])
+                    self.assertFalse([e for e in p["e"] if e["x"] % 10 or e["y"] % 10])
+                    visti += [(e["val"][1], e["val"][0]) for e in ali]
+            self.assertEqual(sorted(visti), attesi, k)
 
     def test_ritocchi_senza_simboli_nuovi(self):
         """A wire drawn, a symbol deleted or moved, a label, a number or a text rewritten: the page is kept as well."""
@@ -1182,7 +1391,7 @@ class Prove(unittest.TestCase):
             self.assertEqual(catena("next_report")[0], 0)
             self.assertEqual(len(catena("next_report")), len(catena("previous_report")))
             self.assertFalse([s for s in fr if not s.link and any(q.num(x[1]) == pos for x in c.fili_di[(s.uuid, 0)])])
-            self.assertEqual(len(c.pagine), 10)         # la mia, l'elenco codici, due riepiloghi, tre di ingressi e due di uscite della CPU, una dell'espansione
+            self.assertEqual(len(c.pagine), 13)         # la mia, l'elenco codici, due riepiloghi, alimentazione, quattro di ingressi, comuni e due di uscite della CPU, una dell'espansione
 
     def test_excel_plc(self):
         """Tabella I/O in Excel: andata e ritorno, righe riordinate, modifiche a video che non si perdono."""
@@ -1381,7 +1590,7 @@ class Prove(unittest.TestCase):
         mod = g.dati("moduli_plc")
         self.assertEqual(len(mod), len({(m["Codice"], m["Tipo"]) for m in mod}))
         for m in mod:
-            c, al = m["Codice"], [z.split(":") for z in m["Alimentazioni"].split()]
+            c, al = m["Codice"], [z.split(":") for z in (m["Alimentazioni"] + " " + m["Comuni"]).split()]
             with self.subTest(codice=c, tipo=m["Tipo"]):
                 self.assertTrue(all(len(z) == 3 for z in al))
                 if m["Descrizione"].startswith(("CPU", "SIPLUS CPU")) and m["Tipo"] == "DI":

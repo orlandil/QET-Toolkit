@@ -103,15 +103,19 @@ PAGINA = (17 * 60, 8 * 80)          # default usable area of QET 0.100 (1020 x 6
 RIGA, INTEST, TESTA = 40, 20, 80    # everything in steps of 10: the QET grid
 
 
+def leggi_copertina(f):
+    """{field: value} of a copertina.csv; empty if the file is not there."""
+    if not f.exists():
+        return {}
+    with open(f, encoding="utf-8-sig", newline="") as h:
+        return {r["Campo"]: r.get("Valore") or "" for r in csv.DictReader([x for x in h if not x.lstrip('" ').startswith("#")], delimiter=";") if r.get("Campo") in VALIDI}
+
+
 def valori_iniziali():
     """Starting values of the form: dati/copertina.csv, then personale/copertina.csv, then today's date and year."""
     v = {k: x for k, _, _, x in CARTIGLIO}
     for f in (QUI / "dati" / "copertina.csv", QUI / "personale" / "copertina.csv"):
-        if f.exists():
-            with open(f, encoding="utf-8-sig", newline="") as h:
-                for r in csv.DictReader([x for x in h if not x.lstrip('" ').startswith("#")], delimiter=";"):
-                    if r.get("Campo") in VALIDI:
-                        v[r["Campo"]] = r.get("Valore") or ""
+        v.update(leggi_copertina(f))
     v.setdefault("data", time.strftime("%d/%m/%Y"))
     v.setdefault("anno", time.strftime("%Y"))
     return v

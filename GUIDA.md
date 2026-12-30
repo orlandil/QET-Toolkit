@@ -47,7 +47,7 @@ Si usa nel browser, ma tutto resta sul tuo computer: non serve la connessione e 
 | Collegare le frecce di rimando tra le pagine | **Controllo**, Rimandi di pagina |
 | Trovare sigle doppie, fili senza numero, rimandi aperti, errori di ortografia | **Controllo** |
 | Sapere cosa è cambiato rispetto alla revisione precedente | **Confronto** |
-| Cambiare tabelle, regole e valori di partenza | **Dati** |
+| Cambiare tabelle, regole e valori di partenza | Pagina di avvio, **Gestione dati**, oppure la scheda **Dati** |
 
 ---
 
@@ -72,6 +72,7 @@ Si apre la pagina di avvio:
 - **Apri uno schema**: scegli un `.qet` e si aprono le schede di lavoro.
 - **Nuovo progetto**: crea uno schema con la copertina compilata ([capitolo 5](#5-nuovo-progetto)).
 - **Apri il catalogo**: l'archivio dei materiali ([capitolo 9](#9-catalogo-e-scheda-distinta)).
+- **Gestione dati**: le tabelle del programma, dai moduli PLC alle termiche ([capitolo 13](#13-scheda-dati-adattarlo-al-tuo-modo-di-lavorare)).
 
 La lingua, italiano o inglese, si cambia in alto a destra. Vale anche per le tabelle Excel e per le pagine disegnate nello schema.
 
@@ -133,7 +134,7 @@ Compili i dati una volta sola. Finiscono nella copertina, nel cartiglio di tutte
 - Il **cartiglio** si sceglie tra quelli installati con QElectroTech e i tuoi, con l'anteprima. Per averne uno tuo sempre nell'elenco, metti il file `.titleblock` in `personale/cartigli/`.
 - In un cartiglio tuo puoi usare `%{cliente}`, `%{commessa}`, `%{quadro}` e gli altri campi del modulo.
 - Potenza installata e corrente nominale puoi lasciarle vuote: a schema finito le propone la scheda Controllo.
-- I valori già scritti quando apri il modulo si cambiano copiando `dati/copertina.csv` in `personale/` e modificando la copia.
+- I valori già scritti quando apri il modulo si cambiano in **Gestione dati**, *Copertina*.
 
 Se il file esiste già non viene sovrascritto: il nuovo prende `_2`, `_3` e così via.
 
@@ -159,7 +160,7 @@ Compili una tabella di ingressi e uscite, e il programma disegna le pagine.
 - **Omron**: CP1E, CP1L, CP1W, CP2E, CJ1, CJ2, NJ, NX, NX1P2, NX102.
 - **Wago**: 750-430 e 750-530.
 
-Comprendono digitali, analogici, temperatura, sicurezza, CPU con porte di rete e alimentatori. Un modulo che manca si aggiunge in **Dati**, *Moduli PLC*, copiando i pin dal manuale. La colonna *Fonte pin* dice da dove arrivano i pin e quali verificare: leggila prima di cablare.
+Comprendono digitali, analogici, temperatura, sicurezza, CPU con porte di rete e alimentatori. Un modulo che manca si aggiunge in **Gestione dati**, *Moduli PLC*, copiando i pin dal manuale. La colonna *Fonte pin* dice da dove arrivano i pin e quali verificare: leggila prima di cablare.
 
 Per CP1L e CP2E scegli il codice completo dell'etichetta (es. `CP2E-N40DR-A`), perché i morsetti cambiano con l'alimentazione e il tipo di uscita.
 
@@ -182,7 +183,7 @@ Invio passa alla riga sotto, Maiusc+Invio a quella sopra. Puoi incollare un bloc
 | Terminazione | Componente | Risultato |
 |---|---|---|
 | nome, es. `X` o `XA30` | compilato | Filo, morsetto, componente, morsetto e ritorno al comune |
-| nome, es. `X` o `XA30` | vuoto | Filo numerato fino al morsetto, libero sotto: pronto per il bordo macchina o per le riserve |
+| nome, es. `X` o `XA30` | vuoto | Filo numerato fino al morsetto, libero dall'altra parte: pronto per il bordo macchina o per le riserve |
 | `RIMANDO` | non importa | Filo con la freccia di rimando: il componente è disegnato in un'altra pagina |
 | `RELAY` (solo uscite) | vuoto o compilato | Filo diretto alla bobina di un relè di interfaccia, con ritorno al comune. La sigla è `KA` + numero dell'uscita, es. `KA4.0` per Q4.0, se non ne scrivi un'altra |
 | vuota | compilato | Filo diretto al componente, senza morsetti (interno quadro) |
@@ -198,7 +199,9 @@ La bobina di `RELAY` è un simbolo normale di QElectroTech: ci colleghi i contat
 
 ### Le alimentazioni
 
-- Ogni pagina con ingressi o uscite digitali ha sempre la linea del positivo e quella del negativo, **alla stessa altezza su tutte le pagine**. Gli altri potenziali hanno anche loro un'altezza fissa.
+- Ogni pagina con ingressi o uscite digitali ha sempre la linea del positivo e quella del negativo: **in alto negli ingressi, in basso nelle uscite**, sempre alla stessa altezza. Gli altri potenziali hanno anche loro un'altezza fissa.
+- Negli ingressi il filo scende dalla linea al componente ed entra nel canale da sopra. Se il canale ha un morsetto, ce n'è uno anche tra la linea e il componente.
+- Le **alimentazioni** del modulo (L+, M, 24V, PE...) e i **comuni** dei canali (1M, 1L, COM...) stanno a sinistra, prima dei canali. Se accanto a 8 canali non c'è posto, vanno in una pagina loro, prima dei canali. In **Gestione dati**, *Moduli PLC*, sono due colonne separate.
 - Le linee sono collegate da una pagina PLC alla successiva con le frecce di rimando. La prima freccia si collega da sola se nello schema c'è una sola freccia libera con lo stesso numero di filo; altrimenti la colleghi in QElectroTech.
 - L'ultima freccia resta libera: collegala se la linea prosegue, altrimenti cancellala. Finché è libera, la scheda Controllo la segnala.
 - Se un canale va su un altro potenziale, scrivilo nella colonna **Comune**: la linea compare da sola.
@@ -213,7 +216,7 @@ La basetta entra nella distinta come articolo ausiliario del modulo.
 
 - **Elenco codici PLC**: sigla, codice e descrizione di tutti i moduli, con la basetta rientrata sotto il suo modulo.
 - **Riepilogo PLC**: tutti i canali di ogni modulo, con la pagina in cui si trovano.
-- **Pagine dei moduli**: fino a 8 canali per pagina. I gruppi piccoli dello stesso modulo si uniscono, per usare meno pagine.
+- **Pagine dei moduli**: fino a 8 canali per pagina, senza dividere quelli dello stesso byte (es. I1.0 - I1.7). Ingressi e uscite sono sempre su pagine diverse.
 
 ![Elenco codici PLC](immagini/guida/qet_elenco_codici.png)
 
@@ -232,6 +235,8 @@ Va bene anche LibreOffice. Se poi aggiungi moduli o cambi sigle, esporta di nuov
 ### Rifare le pagine
 
 Cambia la tabella e premi di nuovo **Inserisci nello schema**: le pagine PLC vengono sostituite, senza doppioni.
+
+Le pagine fatte con la versione 2.6.0 o precedente, che avevano gli ingressi con il filo sotto, tengono il loro disegno: seguono la tabella solo i testi. Per averle con la disposizione nuova cancellale in QElectroTech e inserisci di nuovo.
 
 Le pagine PLC hanno sempre lo stesso ordine: elenco codici, riepilogo, poi i moduli come nella tabella.
 
@@ -434,7 +439,12 @@ Mostra cosa è cambiato tra due revisioni: componenti, fili, morsetti, canali PL
 
 ## 13. Scheda Dati: adattarlo al tuo modo di lavorare
 
-Tutte le tabelle e le regole del programma si cambiano qui. Sopra ogni tabella c'è scritto a cosa serve e come si compila ogni colonna.
+Le tabelle e le regole del programma si cambiano in due posti:
+
+- **Gestione dati**, dalla pagina di avvio: ci sono tutte le tabelle, senza aprire uno schema.
+- La scheda **Dati** di uno schema aperto: ci sono quelle che servono al controllo. **Tutte le tabelle** apre la pagina completa.
+
+Quando salvi una tabella, lo schema aperto viene ricontrollato con i valori nuovi.
 
 ![Scheda Dati](immagini/guida/dati.png)
 
@@ -448,10 +458,25 @@ Tutte le tabelle e le regole del programma si cambiano qui. Sopra ogni tabella c
 | Parole | Parole giuste, termini preferiti, frasi da correggere, marche |
 | Pagine | Pagine escluse dai controlli, campi richiesti in copertina |
 | Sigle standard | Le regole del tuo standard per le sigle |
-| Moduli PLC | Pin e alimentazioni dei moduli |
+| Moduli PLC | Pin, alimentazioni e comuni dei moduli |
 | Indirizzi PLC | Il tuo modo di numerare ingressi e uscite, se è diverso da quello solito. Parte vuota |
+| Copertina | I valori già scritti quando crei un progetto nuovo |
+| Parole personali | Le parole accettate con "È giusta" nella scheda Controllo |
 
-Le modifiche vanno nella cartella `personale/` e valgono per tutti gli schemi. I valori di partenza, in `dati/`, non cambiano: **Torna ai valori di partenza** li rimette.
+Moduli PLC, Indirizzi PLC e Copertina sono solo in Gestione dati.
+
+**Come si usa**
+
+- Clic su una casella e scrivi. Doppio clic o Invio per correggere, Canc per svuotare, Ctrl+Z per annullare.
+- Ctrl+C e Ctrl+V copiano e incollano anche più caselle insieme, da e verso Excel. Per sceglierle trascina, oppure usa Maiusc e le frecce.
+- Clic sul titolo di una colonna per ordinare; nella casella sotto il titolo scrivi per filtrare.
+- Finché ci sono modifiche non salvate, accanto al nome della tabella c'è un asterisco e le caselle cambiate sono colorate. Puoi aprire altre tabelle e tornare: le modifiche restano in sospeso finché non salvi o annulli.
+- Una casella sbagliata diventa rossa, con il motivo. Finché c'è un errore non si salva.
+- In Moduli PLC, **Scheda** mostra il modulo con canali, alimentazioni e comuni, un morsetto per riga.
+- **Confronta con un CSV** mostra le differenze tra la tabella aperta e un file scelto da te. Spunti solo le righe che vuoi prendere; il resto della tabella non cambia.
+- A ogni salvataggio la versione di prima resta da parte, le ultime 20 per tabella: si riprende da **Versioni precedenti**.
+
+Le modifiche vanno nella cartella `personale/` e valgono per tutti gli schemi. I valori di partenza, in `dati/`, non cambiano: **Torna ai valori di partenza** li rimette. Se hai cambiato una tabella, le righe nuove di una versione successiva del programma si aggiungono alle tue. I valori scritti da te e le righe che hai tolto restano come li hai lasciati.
 
 **Le impostazioni da guardare per prime**
 
@@ -494,8 +519,8 @@ I valori di partenza sono indicativi: verificali prima di usarli.
 | L'importazione da Excel non trova modifiche | Salva la tabella in Excel, in formato `.xlsx`, poi importa |
 | L'importazione da Excel si ferma | Le righe sono state ordinate senza tutte le colonne: usa "Espandi selezione", oppure esporta di nuovo |
 | "Freccia di rimando pagina non collegata" nelle pagine PLC | È l'inizio o la fine di una linea di alimentazione, oppure un canale con RIMANDO: collegala in QElectroTech, o cancellala se non serve |
-| Un modulo PLC non viene rifatto | Una sua pagina è ritoccata a mano: cambiano solo i testi. Per averla nuova, cancellala nello schema e inserisci di nuovo |
-| Il codice del modulo non è conosciuto | Aggiungilo in Dati, Moduli PLC, con i pin presi dal manuale |
+| Un modulo PLC non viene rifatto | Una sua pagina è ritoccata a mano, o fatta con la versione 2.6.0 o precedente: cambiano solo i testi. Per averla nuova, cancellala nello schema e inserisci di nuovo |
+| Il codice del modulo non è conosciuto | Aggiungilo in Gestione dati, Moduli PLC, con i pin presi dal manuale |
 
 Per segnalare un errore apri una *issue* su [GitHub](https://github.com/orlandil/QET-Toolkit/issues), con uno schema inventato e senza dati di clienti.
 

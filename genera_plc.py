@@ -92,7 +92,9 @@ def prepara(righe,mod,imp=None,altri=()):
     for m in mod:
         pin=m['Pin'].split()
         if len(pin)!=int(m['Canali']):raise Errore(f"{m['Codice']}: {len(pin)} pin per {m['Canali']} canali")
-        cat[m['Codice'],m['Tipo']]=dict(m,pin=pin,passo=int(m['Passo'] or 0),alim=[(a,b,ruolo.get(c,c)) for a,b,c in (z.split(':') for z in m['Alimentazioni'].split())])
+        al,com=([(a,b,ruolo.get(c,c)) for a,b,c in (z.split(':') for z in (m.get(k) or '').split())] for k in ('Alimentazioni','Comuni'))
+        if 'Comuni' not in m:al,com=[z for z in al if not e_comune(m['Tipo'],z[1])],[z for z in al if e_comune(m['Tipo'],z[1])]     # table saved before the column existed
+        cat[m['Codice'],m['Tipo']]=dict(m,pin=pin,passo=int(m['Passo'] or 0),alim=al+com,comuni=set(com))
     M={};err=[];usati={};bas={};scelte={};codici={r['Codice'] for r in righe if r['Codice']}|set(altri)
     for n,r in enumerate(righe,2):
         s,t=r['Modulo'],r['Tipo'].upper();w=r.get('_dove') or f'riga {n}'
@@ -131,7 +133,7 @@ def prepara(righe,mod,imp=None,altri=()):
         for b in g.values():
             b['bas']=bas.get(s,'');b['pm']=ruolo['+'],ruolo['-']        # names of the usual positive and negative
             solito=lambda pin:'no' if b['bas']==SCURA and pin in ('L+','M') else ''       # the dark base is fed by the one on its left
-            b['alim']=[dict(pin=a,nome=n,pot=v,dis={'si':'','no':'no'}[scelte[s,a]] if (s,a) in scelte else solito(a)) for a,n,v in b['c']['alim']]
+            b['alim']=[dict(pin=a,nome=n,pot=v,comune=(a,n,v) in b['c']['comuni'],dis={'si':'','no':'no'}[scelte[s,a]] if (s,a) in scelte else solito(a)) for a,n,v in b['c']['alim']]
             b['c']['alim']=[z for z,a in zip(b['c']['alim'],b['alim']) if a['dis']!='no']
     return M
 # --- I/O table edited on screen (PLC tab of controlla_qet.py): list of modules, each with all its channels
@@ -149,7 +151,7 @@ def leggi_testo(t):
         if r['Tipo'].upper()=='AO':r['Partenza']=re.sub(r'^AO(?=\d)','AQ',r['Partenza'])
     return v
 def moduli(righe,mod,imp,altri=()):
-    """Rows -> [{sigla,codice,gruppi:[{tipo,partenza,canali:[{ad,pin,des,campo,mors,com,dis}]}], alim:[{pin,nome,pot,dis}]}]. dis 'no' = not drawn"""
+    """Rows -> [{sigla,codice,gruppi:[{tipo,partenza,canali:[{ad,pin,des,campo,mors,com,dis}]}], alim:[{pin,nome,pot,comune,dis}]}]. dis 'no' = not drawn"""
     norm={'DI':imp['plc_comune_ingressi'],'DO':imp['plc_comune_uscite']}
     return [dict(sigla=s,codice=next(iter(g.values()))['c']['Codice'],bas=next(iter(g.values()))['bas'],alim=[dict(a) for b in g.values() for a in b['alim']],gruppi=[dict(tipo=t,partenza=b['can'][0]['ad'] if b['can'] else '',canali=[
         dict(ad=c['ad'],pin=c['pin'],des='' if c['des']=='?' else c['des'],campo=c['campo'],mors=c['mors'],com='' if c['com']==norm.get(t) else c['com'],dis=c['dis']) for c in b['can']]) for t,b in g.items()])
@@ -222,7 +224,7 @@ def nuovo(M,sigla,codice,mod,imp,tipi=None):
     bas='' if not con_basetta(codice) else SCURA if any(m.get('bas') for m in M) else CHIARA     # the first feeds the ones after it
     for t in tipi or TIPI:
         if trova(cat,codice,t):r.append(dict(Modulo=sigla,Codice=codice,Tipo=t,Partenza=partenza(M,codice,t,imp.get('indirizzi_plc'),sigla),Canale='0',Descrizione='',Campo='',Morsettiera='',Comune='',Basetta=bas))
-    if not r:raise Errore(f'il codice "{codice}" non è nella tabella Moduli PLC: mancano i suoi pin. Si aggiunge dalla scheda Dati, Moduli PLC')
+    if not r:raise Errore(f'il codice "{codice}" non è nella tabella Moduli PLC: mancano i suoi pin. Si aggiunge in Gestione dati, Moduli PLC')
     m=moduli(r,mod,imp,[x['codice'] for x in M])[0]
     for x in m['gruppi']:
         for c in x['canali']:c['mors']=imp.get({'DI':'plc_terminazione_ingressi','DO':'plc_terminazione_uscite'}.get(x['tipo']),'')
@@ -296,6 +298,28 @@ def tipo_breve(des,tipi):
     if 'NET' in tipi:return 'BUS ADAPTER'
     return '/'.join(b for a,b in (('DI','DI'),('DO','DQ'),('AI','AI'),('AO','AQ')) if a in tipi) or ('ALIM' if des.startswith('Aliment') else '')
 def u():return '{%s}'%uuid.uuid4()
+def e_comune(t,nm):
+    """Only for tables without the column Comuni: terminal of a group of channels (1M, COM, 1L, 3L+, 00-03), not of the supply of the module (L+, M, 24V, L1, PE)."""
+    return bool(re.match(r'\d+M$|COM|\d\d($|-)',nm)) if t=='DI' else t=='DO' and nm not in ('L+','M','PE')
+def larga(z):return largo(z[1],8)>34 or largo(z[0],6)>34      # supply terminal whose name or number needs a box of 80 px instead of 40
+def posti(al):return sum(2 if larga(z) else 1 for z in al)      # places of 40 px taken by the supply terminals
+def posto_alim(np,n):
+    """(place of the first channel, step) with np places of supply terminals before n channels. None if they do not fit with a step of at least 100."""
+    x=110 if not np else 200 if np==1 else 150+40*np;passo=min(120,(970-x)//max(n-1,1)//10*10)
+    return (x,passo) if passo>=100 else None
+def da_otto(L):
+    """The channels page by page, at most 8. The channels of one byte (I1.0-I1.7, 0.08-0.15) stay on the same page."""
+    v=[]
+    for k,c in enumerate(L):
+        m=re.fullmatch(r'(.*)\.(\d+)',c['ad']) if c['tipo'] in ('DI','DO') else None
+        b=(m[1],int(m[2])//8) if m else k//8
+        if v and v[-1][0]==b:v[-1][1].append(c)
+        else:v.append((b,[c]))
+    r=[]
+    for _,g in v:
+        if r and len(r[-1])+len(g)<=8:r[-1]=r[-1]+g
+        else:r.append(g)
+    return r
 class Prog:
     """A .qet project under construction. nat: QET 0.200 with native PLC tables, otherwise QET 0.100."""
     def __init__(s,nat):s.nat=nat;s.def_={};s.pag=[]
@@ -348,9 +372,9 @@ def linee_alimentazione(P,usi,pm,uscite=()):
     """One horizontal line per potential at the bottom of every page, from arrow to arrow, linked page after page.
     usi: [(page, {potential: [(element, terminal)]})]; pm: usual positive and negative; uscite: potentials that go on after the last page.
     """
-    catene={};alte=altezze([k for _,v in usi for k in v],pm)
+    catene={};alte,alto=(altezze([k for p,v in usi if bool(p['su'])==su for k in v],pm) for su in (False,True))      # inputs: the same lines, 480 px higher
     for p,v in usi:
-        for pot in sorted(v,key=ordine):catene.setdefault(pot,[]).append((p,alte[pot],v[pot]))
+        for pot in sorted(v,key=ordine):catene.setdefault(pot,[]).append((p,alto[pot]-480 if p['su'] else alte[pot],v[pot]))
     for pot,L in catene.items():
         prima=None
         for k,(p,y,capi) in enumerate(L):
@@ -404,15 +428,27 @@ def genera(M,nat,frecce=True,uscite=(),numero=lambda k,c=None:str(k),basi=None,e
     if frecce:
         for z in FRECCE:P.freccia(z)
     fonte=lambda i:('ElementInfo',i) if nat else ('UserText','')
-    SIG=(-43,-47,9,0)+fonte('label')      # fixed text in QET 0.100: it does not show the label of a contact that is not linked
-    C=[(-6 if frecce else 0,-47,9,0)+fonte('plc_address'),(4,-12,7,0)+fonte('plc_t1')]
-    for t,nome in (('DI','Canale PLC ingresso'),('DO','Canale PLC uscita')):
-        dis=rt(-45,-50,90,60)+ln(0,10,0,20)+(ln(-8,-4,0,4)+ln(0,4,8,-4) if t=='DO' else ln(-8,4,0,-4)+ln(0,-4,8,4))
-        P.defi('canale_'+t.lower(),nome,'slave',[('type','plc' if nat else 'simple'),('state','NO'),('number','1')],(-50,-60,100,90),[(0,20,'s','1')],dis,C+[SIG])
-    for t,nome in (('AI','Canale PLC ingresso analogico'),('AO','Canale PLC uscita analogica')):   # two ends: + and -
-        onda=lambda y:rt(-45,-50,90,60)+ln(-10,10,-10,20)+ln(10,10,10,20)+''.join(ln(-14+i*8,y-2+4*(i%2),-10+i*8,y-2+4*((i+1)%2)) for i in range(3));dis=onda(0)
-        P.defi('canale_'+t.lower(),nome,'slave',[('type','plc' if nat else 'simple'),('state','NO'),('number','1')],(-50,-60,100,90),[(-10,20,'s','+'),(10,20,'s','-')],dis,C+[SIG])
-        P.defi('canale_'+t.lower()+'_pin_lungo',nome+' (pin lunghi)','slave',[('type','plc' if nat else 'simple'),('state','NO'),('number','1')],(-50,-60,100,90),[(-10,20,'s','+'),(10,20,'s','-')],onda(6),[C[0],(-43,-17)+C[1][2:],SIG])   # X10.4/X10.5: below the address, inside the box
+    if frecce:      # inputs: terminal on top, the wire comes from the supply lines above
+        SIG=(-38,-47,9,0)+fonte('label')      # fixed text in QET 0.100: it does not show the label of a contact that is not linked
+        C=[(-8,-47,9,0)+fonte('plc_address'),(4,-12,7,0)+fonte('plc_t1')]
+        SIGI=(-38,12,9,0)+fonte('label');CI=[(-8,12,9,0)+fonte('plc_address'),(7,-9,6,0)+fonte('plc_t1')]
+        for t,nome in (('DI','Canale PLC ingresso'),('DO','Canale PLC uscita')):
+            dis=rt(-40,-50,80,60)+ln(0,10,0,20)+ln(-8,-4,0,4)+ln(0,4,8,-4) if t=='DO' else rt(-40,-10,80,60)+ln(0,-20,0,-10)+ln(-8,-4,0,4)+ln(0,4,8,-4)
+            P.defi('canale_'+t.lower(),nome,'slave',[('type','plc' if nat else 'simple'),('state','NO'),('number','1')],(-50,-60,100,120),[(0,20,'s','1') if t=='DO' else (0,-20,'n','1')],dis,(C+[SIG]) if t=='DO' else CI+[SIGI])
+        for t,nome in (('AI','Canale PLC ingresso analogico'),('AO','Canale PLC uscita analogica')):   # two ends: + and -
+            onda=lambda y:(rt(-40,-50,80,60)+ln(-10,10,-10,20)+ln(10,10,10,20) if t=='AO' else rt(-40,-10,80,60)+ln(-10,-20,-10,-10)+ln(10,-20,10,-10))+''.join(ln(-14+i*8,y-2+4*(i%2),-10+i*8,y-2+4*((i+1)%2)) for i in range(3));dis=onda(0)
+            P.defi('canale_'+t.lower(),nome,'slave',[('type','plc' if nat else 'simple'),('state','NO'),('number','1')],(-50,-60,100,120),[(-10,20,'s','+'),(10,20,'s','-')] if t=='AO' else [(-10,-20,'n','+'),(10,-20,'n','-')],dis,C+[SIG] if t=='AO' else [CI[0],(-14,28)+CI[1][2:],SIGI])
+            P.defi('canale_'+t.lower()+'_pin_lungo',nome+' (pin lunghi)','slave',[('type','plc' if nat else 'simple'),('state','NO'),('number','1')],(-50,-60,100,90),[(-10,20,'s','+'),(10,20,'s','-')],dis,[C[0],(-14,-31,6,0)+fonte('plc_t1'),SIG])   # X10.4/X10.5: below the address, inside the box
+    else:
+        SIG=(-43,-47,9,0)+fonte('label')      # fixed text in QET 0.100: it does not show the label of a contact that is not linked
+        C=[(-6 if frecce else 0,-47,9,0)+fonte('plc_address'),(4,-12,7,0)+fonte('plc_t1')]
+        for t,nome in (('DI','Canale PLC ingresso'),('DO','Canale PLC uscita')):
+            dis=rt(-45,-50,90,60)+ln(0,10,0,20)+(ln(-8,-4,0,4)+ln(0,4,8,-4) if t=='DO' else ln(-8,4,0,-4)+ln(0,-4,8,4))
+            P.defi('canale_'+t.lower(),nome,'slave',[('type','plc' if nat else 'simple'),('state','NO'),('number','1')],(-50,-60,100,90),[(0,20,'s','1')],dis,C+[SIG])
+        for t,nome in (('AI','Canale PLC ingresso analogico'),('AO','Canale PLC uscita analogica')):   # two ends: + and -
+            onda=lambda y:rt(-45,-50,90,60)+ln(-10,10,-10,20)+ln(10,10,10,20)+''.join(ln(-14+i*8,y-2+4*(i%2),-10+i*8,y-2+4*((i+1)%2)) for i in range(3));dis=onda(0)
+            P.defi('canale_'+t.lower(),nome,'slave',[('type','plc' if nat else 'simple'),('state','NO'),('number','1')],(-50,-60,100,90),[(-10,20,'s','+'),(10,20,'s','-')],dis,C+[SIG])
+            P.defi('canale_'+t.lower()+'_pin_lungo',nome+' (pin lunghi)','slave',[('type','plc' if nat else 'simple'),('state','NO'),('number','1')],(-50,-60,100,90),[(-10,20,'s','+'),(10,20,'s','-')],onda(6),[C[0],(-43,-17)+C[1][2:],SIG])   # X10.4/X10.5: below the address, inside the box
     # network port: the socket. The texts are always written in the page, also in QET 0.200, where the PLC table has only inputs and outputs
     P.defi('canale_net','Porta di rete','slave',[('type','simple'),('state','NO'),('number','1')],(-50,-60,100,90),[(0,20,'s','1')],rt(-45,-50,90,60)+ln(0,10,0,20)+rt(22,-10,16,12)+ln(27,2,27,-2)+ln(33,2,33,-2)+ln(27,-2,33,-2),
         [(-43,-32,8,0,'UserText',''),(-43,-19,7,0,'UserText',''),(-43,-47,9,0,'UserText','')])
@@ -426,7 +462,12 @@ def genera(M,nat,frecce=True,uscite=(),numero=lambda k,c=None:str(k),basi=None,e
         P.defi('campo_do'+w,'Utilizzatore'+tit,'simple',[],(-20,-30,60,y2//10*10+40),[(0,-20,'n','1'),(0,y2,'s','2')],ln(0,-20,0,-8)+rt(-12,-8,24,16)+ln(0,8,0,y2),[(14,-9,8,0,'ElementInfo','label')])
     P.di_qet('bobine3')
     if not frecce:P.defi('potenziale','Potenziale','simple',[],(-20,-10,50,40),[(0,0,'n','1')],ln(0,0,0,8)+ln(-7,8,7,8),[(-8,6,11,0,'UserText','')])
-    P.defi('alimentazione','Alimentazione modulo','simple',[],(-40,-30,80,60),[(0,20,'s','1')],rt(-32,-22,64,32)+ln(0,10,0,20),[(-31,-24,7,0,'UserText',''),(-31,-10,8,0,'UserText','')])
+    if frecce:
+        P.defi('alimentazione','Alimentazione modulo','simple',[],(-20,-60,40,90),[(0,20,'s','1')],rt(-20,-50,40,60)+ln(0,10,0,20),[(-18,-30,8,0,'UserText',''),(-18,-10,6,0,'UserText','')])
+        P.defi('alimentazione_alto','Alimentazione modulo','simple',[],(-20,-30,40,90),[(0,-20,'n','1')],rt(-20,-10,40,60)+ln(0,-20,0,-10),[(-18,12,8,0,'UserText',''),(-18,-8,6,0,'UserText','')])
+        P.defi('alimentazione_larga','Alimentazione modulo','simple',[],(-40,-60,80,90),[(0,20,'s','1')],rt(-40,-50,80,60)+ln(0,10,0,20),[(-38,-30,8,0,'UserText',''),(-38,-10,6,0,'UserText','')])
+        P.defi('alimentazione_alto_larga','Alimentazione modulo','simple',[],(-40,-30,80,90),[(0,-20,'n','1')],rt(-40,-10,80,60)+ln(0,-20,0,-10),[(-38,12,8,0,'UserText',''),(-38,-8,6,0,'UserText','')])
+    else:P.defi('alimentazione','Alimentazione modulo','simple',[],(-40,-30,80,60),[(0,20,'s','1')],rt(-32,-22,64,32)+ln(0,10,0,20),[(-31,-24,7,0,'UserText',''),(-31,-10,8,0,'UserText','')])
     maestri=[];pag=[]
     for s,g in M.items():
         natm=nat and any(t not in SENZA_IO for t in g)      # native PLC table only if there is something to put in it
@@ -455,45 +496,55 @@ def genera(M,nat,frecce=True,uscite=(),numero=lambda k,c=None:str(k),basi=None,e
         posto_={id(c):i for i,c in enumerate(can)};nome=tipo_modulo(g);bas=next(iter(g.values()))['bas']
         for c in can:c['pag']=''        # stays empty for the channels that are not drawn
         # sheets of the module: (channels, supply terminals). A short group goes on the page of the one before, if there is room for all of it
-        fogli=[]
+        fogli=[];porta=[]         # [channels, supply terminals, kind]: inputs and outputs are never on the same page
         for t,b in g.items():
-            L=[c for c in b['can'] if c['dis']!='no'];alim=b['c']['alim']
-            for q in range(0,max(len(L),-(-len(alim)//7)*8 if frecce else 0),8):
-                v=L[q:q+8];al=alim[q//8*7:q//8*7+7] if frecce else alim if q==0 else []
-                if frecce and fogli and len(fogli[-1][0])+len(v)<=8 and len(fogli[-1][1])+len(al)<=7:fogli[-1]=(fogli[-1][0]+v,fogli[-1][1]+al)
-                else:fogli.append((v,al))
+            L=[c for c in b['can'] if c['dis']!='no'];alim=porta+b['c']['alim'];porta=[];v=da_otto(L) if frecce else [L[q:q+8] for q in range(0,len(L),8)]
+            tipo={'DI':'I','AI':'I','DO':'O','AO':'O'}.get(t,t)
+            if frecce and not L:porta=alim;continue      # no channel to draw here: its supply terminals go with the next ones
+            if frecce and not posto_alim(posti(alim),len(v[0])):      # no room beside the channels: the supply of the module goes on a page of its own, before them, and the commons stay
+                com=[z for z in alim if z in b['c']['comuni']]
+                if not posto_alim(posti(com),len(v[0])):com=[]
+                sole=[z for z in alim if z not in com]
+                fogli+=[([],sole[q:q+10],tipo) for q in range(0,len(sole),10)];alim=com
+            for q,v in enumerate(v or ([[]] if alim else [])):
+                al=alim if q==0 else []
+                if frecce and fogli and fogli[-1][0] and fogli[-1][2]==tipo and len(fogli[-1][0])+len(v)<=8 and posto_alim(posti(fogli[-1][1]+al),len(fogli[-1][0])+len(v)):fogli[-1]=(fogli[-1][0]+v,fogli[-1][1]+al,tipo)
+                else:fogli.append((v,al,tipo))
+        fogli+=[([],porta[q:q+10],tipo) for q in range(0,len(porta),10)]
         vuoti=0
-        for gr,alim in fogli:
+        for gr,alim,tipo in fogli:
                 pezzi=[]
+                if frecce:X0,DX=posto_alim(posti(alim),len(gr)) or (110,120)
                 for t in dict.fromkeys(c['tipo'] for c in gr):
                     v=[c['ad'] for c in gr if c['tipo']==t];pezzi.append(', '.join(v) if t=='ENC' else ' - '.join(dict.fromkeys((v[0],v[-1]))))
                 if not gr:
                     vuoti+=1;pezzi=['' if 'MOD' in g else T_('ALIMENTAZIONE'),str(vuoti) if vuoti>1 else '']
                     pezzi=[' '.join(z for z in pezzi if z)]
-                p=P.pagina(f"{s} {nome} {', '.join(pezzi)}".strip());p.update(modulo=s,canali=[(s,c['tipo'],c['ad']) for c in gr])
-                uso={};usi.append((p,uso))
+                p=P.pagina(f"{s} {nome} {', '.join(pezzi)}".strip());p.update(modulo=s,canali=[(s,c['tipo'],c['ad']) for c in gr],alim=[(nm,pin) for pin,nm,_ in alim])
+                su=frecce and tipo=='I';Y=460 if su else YC      # inputs: supply lines on top, channels at the bottom
+                p['su']=su;uso={};usi.append((p,uso))
                 p['i'].append((30,30,11,f"{s}  {c0['Codice']}  {T_(c0['Descrizione'])}"+(f"  +  {bas}" if bas else '')))
                 if frecce and any(c['tipo'] in ('DI','DO') for c in gr):      # digital pages: positive and negative always there, plus the commons written on the channels
                     for pot in g[next(iter(g))]['pm']+tuple(c['com'] for c in gr if c['com']):uso.setdefault(pot,[])
                 linee={}
                 if frecce:      # at most 7 per page, between one drop and the next
-                    for i,(pin,nm,pot) in enumerate(alim):uso.setdefault(pot,[]).append((P.metti(p,'alimentazione',X0+60+i*120,500,val=[pin,nm]),0))
+                    for i,z in enumerate(alim):uso.setdefault(z[2],[]).append((P.metti(p,'alimentazione'+('_alto' if su else '')+('_larga' if larga(z) else ''),110+posti(alim[:i])*40+(20 if larga(z) else 0),Y,val=[z[1],z[0]]),0))
                 elif alim:
                     p['i'].append((30,520,8,T_('ALIMENTAZIONE E COMUNI')))
                     for i,(pin,nm,pot) in enumerate(alim):
                         z=P.metti(p,'alimentazione',90+i*120,560,val=[pin,nm]);P.filo(p,z,0,P.metti(p,'potenziale',90+i*120,600,val=[pot]),0,pot)
                 for i,c in enumerate(gr):
-                    t=c['tipo'];io=nat and t not in SENZA_IO;x=X0+i*120;idx=posto_.get(id(c));inf={} if io else dict(label=s,function=c['des'] or T_('RISERVA'))
-                    z=P.metti(p,'canale_'+t.lower()+('_pin_lungo' if t in ('AI','AO') and largo(c['pin'],7)>40 else ''),x,YC,dict(inf),[] if io else [c['ad'],c['pin'],s])
+                    t=c['tipo'];io=nat and t not in SENZA_IO;x=X0+i*(DX if frecce else 120);idx=posto_.get(id(c));inf={} if io else dict(label=s,function=c['des'] or T_('RISERVA'))
+                    z=P.metti(p,'canale_'+t.lower()+('_pin_lungo' if t=='AO' and largo(c['pin'],7)>40 else ''),x,Y,dict(inf),[] if io else [c['ad'],c['pin'],s])
                     if io:     # QET 0.100: no link, it would draw the cross-reference over the summary, which already has the Page column
                         z['lk'].append((e['u'],None));e['lk'].append((z['u'],idx))
                         z['info'].update(plc_address=c['ad'],plc_function=c['des'] or T_('RISERVA'),plc_t1=c['pin'],label=s)
                     c['pag']=numero(P.pag.index(p)+1,(s,t,c['ad']))
                     if frecce:z['info']['plc_tabella']=riga_tabella(c)
-                    prec=(z,0);y=230 if frecce else 220
+                    prec=(z,0);y=(380 if su else 230) if frecce else 220
                     if t in ('AI','AO'):    # analogue: the two ends go to the sensor/actuator on another page (page arrows)
                         for k,(dx,yy,seg) in enumerate(((-10,YC+120,'+'),(10,YC+160,'-')) if c['des'] else ()):   # spare: no wires
-                            if frecce:f=P.metti(p,ARRIVA if t=='AI' else PARTE,x+dx,yy,giro=3 if t=='AI' else 1)      # vertical, terminal towards the channel
+                            if frecce:f=P.metti(p,ARRIVA if t=='AI' else PARTE,x+dx,2*Y-yy-(Y-YC) if su else yy,giro=1)      # vertical, terminal towards the channel
                             else:f=P.metti(p,'potenziale',x+dx,yy,val=[c['ad']+seg])
                             P.filo(p,z,k,f,0,c['ad']+seg)
                         c['campo']=c['mors']=''
@@ -504,23 +555,23 @@ def genera(M,nat,frecce=True,uscite=(),numero=lambda k,c=None:str(k),basi=None,e
                         c['campo']=c['mors']=''
                     rim=t in ('DI','DO') and e_rimando(c['mors'])
                     if rim:         # the device is on another page: arrow with the number of the channel
-                        f=P.metti(p,ARRIVA if t=='DI' else PARTE,x,YC+120,giro=3 if t=='DI' else 1) if frecce else P.metti(p,'potenziale',x,250,val=[c['ad']])
+                        f=P.metti(p,ARRIVA if t=='DI' else PARTE,x,Y-120 if su else YC+120,giro=1) if frecce else P.metti(p,'potenziale',x,250,val=[c['ad']])
                         P.filo(p,z,0,f,0,c['ad'])
                     rele=t=='DO' and e_rele(c['mors'])
                     mors='' if rim or rele or c['mors']=='-' else c['mors']        # spares too: what is in the table is drawn. Empty = no wire and no terminal
                     if mors:
-                        m=P.metti(p,MORS,x,y,dict(label=mors));P.filo(p,*prec,m,0,c['ad']);prec=(m,1)
+                        m=P.metti(p,MORS,x,y,dict(label=mors));P.filo(p,*prec,m,int(su),c['ad']);prec=(m,int(not su))
                     if (c['campo'] or rele) and not rim:
-                        f=P.metti(p,'bobine3',x,310,dict(label=c['campo'],function=c['des']),['A1','A2']) if rele else P.metti(p,'campo_'+t.lower()+('' if mors else '_lungo'),x,310,dict(label=c['campo']));P.filo(p,*prec,f,0,c['ad']);fine=(f,1)
+                        f=P.metti(p,'bobine3',x,310,dict(label=c['campo'],function=c['des']),['A1','A2']) if rele else P.metti(p,'campo_'+t.lower()+('' if mors or su else '_lungo'),x,300 if su else 310,dict(label=c['campo']));P.filo(p,*prec,f,int(su),c['ad']);fine=(f,int(not su))
                         if mors:
-                            m=P.metti(p,MORS,x,390,dict(label=mors));P.filo(p,f,1,m,0,c['com']);fine=(m,1)
+                            m=P.metti(p,MORS,x,220 if su else 390,dict(label=mors));P.filo(p,*fine,m,int(su),c['com']);fine=(m,int(not su))
                         if frecce:uso.setdefault(c['com'],[]).append(fine)
                         elif c['com'] in linee:P.filo(p,*linee[c['com']],*fine,c['com'])
                         else:P.filo(p,*fine,P.metti(p,'potenziale',x,440,val=[c['com']]),0,c['com'])
                         linee[c['com']]=fine
                     if frecce:      # above the block and centred: below it there is only room for the wiring
-                        r,pt,passo=sopra(c['des'] or T_('RISERVA'))
-                        for h,v in enumerate(r):p['i'].append((round(x-preciso(v,pt)/2-4),YC-70-(len(r)-1-h)*passo,pt,v))
+                        r,pt,passo=sopra(c['des'] or T_('RISERVA'),DX-6)
+                        for h,v in enumerate(r):p['i'].append((round(x-preciso(v,pt)/2-4),Y+54+h*passo if su else YC-70-(len(r)-1-h)*passo,pt,v))
                     else:
                         for h,v in enumerate(a_capo(c['des'] or T_('RISERVA'),8,118)):p['i'].append((x-40,460+h*20,8,v))
         if not natm:

@@ -50,6 +50,7 @@ import bisect
 import collections
 import copy
 import csv
+import datetime
 import gzip
 import hashlib
 import html
@@ -102,11 +103,16 @@ SCHEMI = {
     "parole": ("Parole", "Tipo;Parola;Diventa", {"Tipo": ["marca", "sinonimi", "frase", "corretta", "preferita"], "Parola": "t"}),
     "pagine": ("Pagine", "Tipo;Testo;Unita", {"Tipo": ["esclusa", "morsettiere", "copertina", "ordine"], "Testo": "t"}),
     "sigle_standard": ("Sigle standard", "Simbolo contiene;Morsetti minimi;Regola;Sigla;Descrizione", {"Simbolo contiene": "t", "Morsetti minimi": "n?", "Regola": ["inizia con", "contiene"], "Sigla": "t"}),
-    "moduli_plc": ("Moduli PLC", "Codice;Marca;Descrizione;Tipo;Canali;Pin;Passo;Alimentazioni;Fonte pin", {"Codice": "t", "Tipo": list(genera_plc.TIPI), "Canali": "n", "Passo": "n?"}),
+    "moduli_plc": ("Moduli PLC", "Codice;Marca;Descrizione;Tipo;Canali;Pin;Passo;Alimentazioni;Comuni;Fonte pin", {"Codice": "t", "Tipo": list(genera_plc.TIPI), "Canali": "n", "Passo": "n?"}),
     "indirizzi_plc": ("Indirizzi PLC", "Serie;Insieme a;Tipo;Primo;Conteggio;Salto;Nota", {"Serie": "t", "Tipo": ["DI", "DO", "AI", "AO"], "Primo": "t", "Conteggio": ["canale", "continuo", "parola"], "Salto": "n?"}),
 }
 NOTA_CSV = re.compile(r'\s*"?#')          # explanation lines in the CSV files: skipped when reading the data
 A_RIGHE = ("impostazioni", "controlli")     # here the personal file may contain only the changed rows
+# columns that say which row of the program a personal row comes from
+CHIAVI = {"moduli_plc": ["Codice", "Tipo"], "protezioni_motore": ["kW", "Avviamento", "Scritta vicina"], "fusibili": ["Apparecchio", "Tensione V", "Valore", "Unita"],
+          "parole": ["Tipo", "Parola"], "pagine": ["Tipo", "Testo"], "sigle_standard": ["Simbolo contiene", "Sigla"], "portata_fili": ["Sezione mm2"], "indirizzi_plc": ["Serie", "Insieme a", "Tipo"]}
+AGGIORNATE = ("moduli_plc", "protezioni_motore", "fusibili", "portata_fili", "parole", "pagine", "sigle_standard")       # a personal version of these keeps receiving the new rows of the program
+PARTENZA = lambda: PERSONALE / "partenza"             # rows of the program when the personal version was saved
 REGOLE = {}
 POTENZIALI_COMUNI = TITOLO_MORSETTIERE = TITOLI_ESCLUSI = None      # filled in by carica_regole
 PORTATA, TAGLIE, PAROLE_TECNICHE, PAROLE_PREFERITE = {}, [], set(), set()
@@ -127,7 +133,7 @@ TITOLO_DISEGNO = r"(?:MORSETTIERA|TERMINAL STRIP)\s+(\S+)"       # text above ev
 # symbols made by genera_plc.py, in the category "plc" (or plc_2, plc_3... when the first one is still in use)
 SIMBOLO_PLC = re.compile(r"import/plc(_\d+)?/(canale|modulo)_\w+\.elmt$")
 BOBINE_PLC = ("/bobine3.elmt", "/bobina_rele.elmt")       # coil of the interface relays: the one of QElectroTech, and ours of the first tests
-PAGINA_PLC = re.compile(r"import/plc(_\d+)?/(canale_(di|do|ai|ao|net|enc)(_pin_lungo)?|modulo_\w+|elenco_codici_\d+|campo_d[io](_lungo)?|bobina_rele|bobine3|borne_continuite|morsetto|potenziale|alimentazione|01coming_arrow|02going_arrow)\.elmt$")
+PAGINA_PLC = re.compile(r"import/plc(_\d+)?/(canale_(di|do|ai|ao|net|enc)(_pin_lungo)?|modulo_\w+|elenco_codici_\d+|campo_d[io](_lungo)?|bobina_rele|bobine3|borne_continuite|morsetto|potenziale|alimentazione(_alto)?(_larga)?|01coming_arrow|02going_arrow)\.elmt$")
 CATEGORIA_PLC = re.compile(r"plc(_\d+)?$")
 FORMATO_PAGINA = {"title", "order", "folio", "cols", "colsize", "rows", "rowsize", "displaycols", "displayrows", "height", "version"}
 TAG_XML = re.compile(rb"<[^\s/>]+(?:\s+[^\s=]+\s*=\s*(?:\"[^\"]*\"|'[^']*'))*\s*(/?)>")
@@ -152,41 +158,54 @@ def numero(t):
     return float(str(t).strip().replace(",", "."))
 
 
-def controlla_righe(nome, righe, inizio=2):
-    """Errors found in the rows of a data table, checked against SCHEMI. inizio: line of the file where the data start."""
-    err, chiavi = [], set()
-    for n, x in enumerate(righe, inizio):
+def errori_righe(nome, righe, inizio=2):
+    """[(index of the row, column, message)] of a data table, checked against SCHEMI. inizio: line of the file where the data start."""
+    err, chiavi = [], {}
+    for i, x in enumerate(righe):
+        n, prima = i + inizio, len(err)
         for col, tipo in SCHEMI[nome][2].items():
             v = x.get(col, "")
             if isinstance(tipo, list):
                 if v not in tipo:
-                    err.append("riga %d, %s: \"%s\" non va bene, scrivi %s" % (n, col, v, " oppure ".join(tipo)))
+                    err.append((i, col, "riga %d, %s: \"%s\" non va bene, scrivi %s" % (n, col, v, " oppure ".join(tipo))))
             elif not v:
                 if tipo != "n?":
-                    err.append("riga %d: manca %s" % (n, col))
+                    err.append((i, col, "riga %d: manca %s" % (n, col)))
             elif tipo != "t":
                 try:
                     if not 0 <= numero(v) < 1e9:
                         raise ValueError
                 except ValueError:
-                    err.append("riga %d, %s: \"%s\" non è un numero valido" % (n, col, v))
-        if nome in A_RIGHE:
-            k = x.get("Voce") or x.get("Controllo")
+                    err.append((i, col, "riga %d, %s: \"%s\" non è un numero valido" % (n, col, v)))
+        bene = len(err) == prima
+        if nome in A_RIGHE or nome == "moduli_plc":
+            k = (x["Codice"].upper(), x["Tipo"]) if nome == "moduli_plc" else x.get("Voce") or x.get("Controllo")
             if k in chiavi:
-                err.append("riga %d: %s è scritto due volte" % (n, k))
-            chiavi.add(k)
-        if nome == "protezioni_motore" and not err and numero(x["Min A"]) > numero(x["Max A"]):
-            err.append("riga %d: il minimo è più alto del massimo" % n)
-        if nome == "moduli_plc" and not err and len(x["Pin"].split()) != numero(x["Canali"]):
-            err.append("riga %d: %d pin per %s canali" % (n, len(x["Pin"].split()), x["Canali"]))
-        if nome == "indirizzi_plc" and not err and not re.match(r"[A-Z]+\d+$|D[IO]\+1$" if x["Conteggio"] == "parola" else r"[A-Z]+\d{3,}$", x["Primo"]):
-            err.append("riga %d: primo indirizzo non valido: %s" % (n, x["Primo"]))
+                err.append((i, "Codice" if nome == "moduli_plc" else next(iter(x)), "riga %d: %s è scritto due volte" % (n, " ".join(k) if nome == "moduli_plc" else k)))
+            chiavi[k] = i
+        if nome == "protezioni_motore" and bene and numero(x["Min A"]) > numero(x["Max A"]):
+            err.append((i, "Min A", "riga %d: il minimo è più alto del massimo" % n))
+        if nome == "moduli_plc" and bene:
+            if len(x["Pin"].split()) != numero(x["Canali"]):
+                err.append((i, "Pin", "riga %d: %d pin per %s canali" % (n, len(x["Pin"].split()), x["Canali"])))
+            for col in ("Alimentazioni", "Comuni"):
+                for z in x.get(col, "").split():
+                    if len(z.split(":")) != 3 or not all(z.split(":")):
+                        err.append((i, col, "riga %d, %s: \"%s\" va scritto come morsetto:nome:potenziale" % (n, col, z)))
+        if nome == "indirizzi_plc" and bene and not re.match(r"[A-Z]+\d+$|D[IO]\+1$" if x["Conteggio"] == "parola" else r"[A-Z]+\d{3,}$", x["Primo"]):
+            err.append((i, "Primo", "riga %d: primo indirizzo non valido: %s" % (n, x["Primo"])))
         if nome in ("pagine", "sigle_standard"):
+            col = "Testo" if nome == "pagine" else "Simbolo contiene"
             try:
-                re.compile(x.get("Testo") or x.get("Simbolo contiene") or "")
+                re.compile(x.get(col) or "")
             except re.error:
-                err.append("riga %d: testo di ricerca non valido" % n)
+                err.append((i, col, "riga %d: testo di ricerca non valido" % n))
     return err
+
+
+def controlla_righe(nome, righe, inizio=2):
+    """The messages of errori_righe."""
+    return [x[2] for x in errori_righe(nome, righe, inizio)]
 
 
 def spiegazioni(nome):
@@ -203,9 +222,8 @@ def spiegazioni(nome):
     return r
 
 
-def leggi_tabella(f, nome):
-    """Reads one CSV table as a list of {column: value}. Accepts UTF-8 or the Windows encoding and ; , or tab, because the file may come back from Excel."""
-    dati = f.read_bytes()
+def righe_csv(dati):
+    """(rows, number of note lines) of a CSV. Accepts UTF-8 or the Windows encoding and ; , or tab, because the file may come back from Excel."""
     try:
         t = dati.decode("utf-8-sig")
     except UnicodeDecodeError:
@@ -214,11 +232,40 @@ def leggi_tabella(f, nome):
     note = sum(1 for x in linee if NOTA_CSV.match(x))
     linee = [x for x in linee if not NOTA_CSV.match(x)] or [""]
     prima = linee[0]
-    righe = [r for r in csv.reader(linee, delimiter=max(";,\t", key=prima.count)) if any(x.strip() for x in r)]
+    return [r for r in csv.reader(linee, delimiter=max(";,\t", key=prima.count)) if any(x.strip() for x in r)], note
+
+
+def csv_da_confrontare(nome, dati):
+    """Rows of a CSV chosen by the user, to be compared with the table in use. The columns are found by their title, in any order: those missing are not compared."""
+    if nome not in SCHEMI and nome not in SPECIALI:
+        raise ValueError("tabella sconosciuta")
+    righe, _ = righe_csv(dati)
+    if nome == "parole_personali":
+        v = [w for r in righe for x in r for w in x.split()]
+        return {"colonne": ["Parola"], "righe": [dict(Parola=w) for w in dict.fromkeys(v) if w != "Parola"], "ignorate": []}
+    voluta = SPECIALI[nome][1] if nome in SPECIALI else SCHEMI[nome][1].split(";")
+    testa = [x.strip() for x in righe[0]] if righe else []
+    posto = {c: next((i for i, t in enumerate(testa) if t.lower() == c.lower()), None) for c in voluta}
+    manca = [c for c in chiave_dati(nome) if posto[c] is None]
+    if manca:
+        raise ValueError("nel CSV manca la colonna %s: la prima riga deve avere i titoli della tabella" % ", ".join(manca))
+    col = [c for c in voluta if posto[c] is not None]
+    v = [{c: " ".join(r[posto[c]].split()) if posto[c] < len(r) else "" for c in col} for r in righe[1:]]
+    return {"colonne": col, "righe": v, "ignorate": [t for t in testa if t and t.lower() not in [c.lower() for c in voluta]]}
+
+
+def leggi_tabella(f, nome):
+    """Reads one CSV table as a list of {column: value}."""
+    righe, note = righe_csv(f.read_bytes())
     testa, voluta = [x.strip() for x in righe[0]] if righe else [], SCHEMI[nome][1].split(";")
-    if testa[:len(voluta)] != voluta:
+    vecchia = nome == "moduli_plc" and testa[:len(voluta) - 1] == [x for x in voluta if x != "Comuni"]     # saved before the column Comuni existed
+    if testa[:len(voluta)] != voluta and not vecchia:
         raise ValueError("la prima riga deve essere %s" % ";".join(voluta))
-    v = [dict(zip(voluta, [x.strip() for x in r] + [""] * len(voluta))) for r in righe[1:]]
+    v = [dict(zip(testa if vecchia else voluta, [x.strip() for x in r] + [""] * len(voluta))) for r in righe[1:]]
+    for x in v if vecchia else ():
+        al = x["Alimentazioni"].split()
+        com = [z for z in al if z.count(":") and genera_plc.e_comune(x["Tipo"], z.split(":")[1])]
+        x.update(Alimentazioni=" ".join(z for z in al if z not in com), Comuni=" ".join(com))
     err = controlla_righe(nome, v, 2 + note)
     if err:
         raise ValueError("; ".join(err[:5]))
@@ -238,6 +285,11 @@ def tabella(nome, solo_generica=False):
         m = leggi_tabella(f, nome)
     except (OSError, ValueError) as e:
         raise ValueError("%s/%s: %s" % (f.parent.name, f.name, e))
+    if nome in AGGIORNATE and (PARTENZA() / f.name).exists():
+        try:
+            return unisci(m, leggi_tabella(PARTENZA() / f.name, nome), g, CHIAVI[nome])
+        except (OSError, ValueError):
+            return m
     if nome not in A_RIGHE:
         return m
     k = SCHEMI[nome][1].split(";")[0]
@@ -248,8 +300,118 @@ def tabella(nome, solo_generica=False):
     return [dict(x, **{c: v for c, v in mie.get(x[k], {}).items() if v and c != "Spiegazione"}) for x in g]
 
 
+def unisci(mie, prima, ora, chiave):
+    """The personal rows with what is new in the program. prima: rows of the program when the personal ones were saved; ora: those of today.
+    Added: rows that the program did not have. The personal rows are never changed or removed, whatever happens in the program: they are the standard of the user."""
+    k = lambda x: tuple(x[c].upper().replace(",", ".") for c in chiave)
+    vecchie, r = {k(x) for x in prima}, list(mie)
+    ci_sono = {k(x) for x in r}
+    for n, x in enumerate(ora):
+        if k(x) not in vecchie and k(x) not in ci_sono:
+            sopra = next((i for i, y in enumerate(r) if n and k(y) == k(ora[n - 1])), len(r) - 1)
+            r.insert(sopra + 1, x)
+    return r
+
+
+def segna_partenza():
+    """At the start: personal tables saved by an earlier version have no copy of the program rows. It is taken now, so that the rows added from the next version on are recognised as new."""
+    for n in AGGIORNATE:
+        p = PARTENZA() / (n + ".csv")
+        if (PERSONALE / p.name).exists() and not p.exists():
+            try:
+                p.parent.mkdir(exist_ok=True)
+                p.write_bytes((DATI / p.name).read_bytes())
+            except OSError:
+                pass
+
+
+def copia_dati(f):
+    """Before a table is changed, a copy of the personal file goes to personale/backup_dati: the last 20 of each table."""
+    if not f.exists():
+        return
+    d = PERSONALE / "backup_dati"
+    d.mkdir(exist_ok=True)
+    (d / ("%s_%s%s" % (f.stem, datetime.datetime.now().strftime("%Y-%m-%d_%H-%M-%S-%f"), f.suffix))).write_bytes(f.read_bytes())
+    for x in versioni(f.stem)[20:]:
+        (d / x["file"]).unlink()
+
+
+def versioni(nome):
+    """[{file, quando}] of the copies of a table, the latest first."""
+    v = [(m.group(1), m) for m in (re.match(r"(%s_(\d{4})-(\d\d)-(\d\d)_(\d\d)-(\d\d)-(\d\d)-\d+\.\w+)$" % re.escape(nome), x.name) for x in (PERSONALE / "backup_dati").glob(nome + "_*")) if m]
+    return [dict(file=a, quando="%s/%s/%s %s:%s:%s" % (m.group(4), m.group(3), m.group(2), m.group(5), m.group(6), m.group(7))) for a, m in sorted(v, key=lambda x: x[0], reverse=True)]
+
+
+def versione_dati(nome, file):
+    """Rows of one of the copies, to be shown in the editor."""
+    if file not in [x["file"] for x in versioni(nome)]:
+        raise ValueError("copia non trovata")
+    f = PERSONALE / "backup_dati" / file
+    if nome in SPECIALI:
+        return righe_speciali(nome, f)
+    v = leggi_tabella(f, nome)
+    if nome in A_RIGHE:
+        k = SCHEMI[nome][1].split(";")[0]
+        mie = {x[k]: x for x in v}
+        v = [dict(x, **{c: w for c, w in mie.get(x[k], {}).items() if w and c != "Spiegazione"}) for x in tabella(nome, True)]
+    return v
+
+
+# two personal files that are not tables of SCHEMI, changed from the same tab: (title, columns, columns that cannot be changed)
+SPECIALI = {"copertina": ("Copertina", ["Campo", "Cosa è", "Valore"], ["Campo", "Cosa è"]), "parole_personali": ("Parole personali", ["Parola"], [])}
+
+
+def file_speciale(nome):
+    return file_personale("copertina.csv" if nome == "copertina" else "parole_personali.txt")
+
+
+def righe_speciali(nome, f=None):
+    """Rows of the cover values or of the words accepted by the spelling check. f: another file to read. False: only the starting values."""
+    if nome == "parole_personali":
+        f = file_speciale(nome) if f is None else f
+        return [dict(Parola=w) for w in f.read_text(encoding="utf-8-sig").split()] if f and f.exists() else []
+    nomi = {k: a for k, a, *_ in nuovo_progetto.CAMPI + nuovo_progetto.CARTIGLIO}
+    nomi["cartiglio"] = "Cartiglio già scelto"
+    v = dict({k: x for k, _, _, x in nuovo_progetto.CARTIGLIO}, **nuovo_progetto.leggi_copertina(DATI / "copertina.csv"))
+    if f is not False:
+        v.update(nuovo_progetto.leggi_copertina(f or file_speciale(nome)))
+    return [{"Campo": k, "Cosa è": a, "Valore": v.get(k, "")} for k, a in nomi.items()]
+
+
+def salva_speciale(nome, righe):
+    f = file_speciale(nome)
+    v = [" ".join(str(x.get("Parola" if nome == "parole_personali" else "Valore", "")).split()) for x in righe]
+    if nome == "parole_personali":
+        for n, w in enumerate(v, 1):
+            if " " in w:
+                raise ValueError("non salvato. riga %d: scrivi una parola sola" % n)
+        testo = "".join(w + "\n" for w in dict.fromkeys(v) if w)
+    else:
+        base = {x["Campo"]: x["Valore"] for x in righe_speciali(nome, False)}
+        d = io.StringIO()
+        w = csv.writer(d, delimiter=";", lineterminator="\r\n")
+        w.writerow(["Campo", "Valore"])
+        w.writerows([x["Campo"], y] for x, y in zip(righe, v) if x.get("Campo") in base and base[x["Campo"]] != y)
+        testo = "\ufeff" + d.getvalue()
+    PERSONALE.mkdir(exist_ok=True)
+    copia_dati(f)
+    f.write_bytes(testo.encode("utf-8"))
+
+
+def ripristina_speciale(nome):
+    f = file_speciale(nome)
+    copia_dati(f)
+    if f.exists():
+        f.unlink()
+
+
+GIRO = [0]      # goes up at every change of the tables: the pages already open know that they have to read them again
+
+
 def salva_tabella(nome, righe):
-    """Writes the personal version of a table. The previous one is kept as .bak, and comes back if the new values cannot be loaded."""
+    """Writes the personal version of a table. The previous one goes to backup_dati, and comes back if the new values cannot be loaded."""
+    if nome in SPECIALI:
+        return salva_speciale(nome, righe)
     if nome not in SCHEMI:
         raise ValueError("tabella sconosciuta")
     col = SCHEMI[nome][1].split(";")
@@ -262,15 +424,22 @@ def salva_tabella(nome, righe):
     PERSONALE.mkdir(exist_ok=True)
     if f.exists():
         vecchio = f.read_bytes()
-        f.with_suffix(".bak").write_bytes(vecchio)
+        copia_dati(f)
     with open(f, "w", encoding="utf-8-sig", newline="") as d:
         d.writelines(x + "\r\n" for x in (DATI / (nome + ".csv")).read_text(encoding="utf-8-sig").splitlines() if NOTA_CSV.match(x))
         w = csv.writer(d, delimiter=";")
         w.writerow(col)
         w.writerows([x[c] for c in col] for x in righe)
+    p = PARTENZA() / f.name
+    prima = p.read_bytes() if p.exists() else None
+    if nome in AGGIORNATE:       # the rows of the program as they are today: the next versions add only what is new
+        p.parent.mkdir(exist_ok=True)
+        p.write_bytes((DATI / f.name).read_bytes())
     try:
         carica_regole()
     except ValueError:
+        if nome in AGGIORNATE:
+            p.write_bytes(prima) if prima is not None else p.unlink()
         if vecchio is None:
             f.unlink()
         else:
@@ -291,12 +460,17 @@ def posizione_quadro(p):
 
 
 def ripristina_tabella(nome):
-    """Back to the generic values: the personal file becomes .bak."""
+    """Back to the generic values: the personal file goes to backup_dati."""
+    if nome in SPECIALI:
+        return ripristina_speciale(nome)
     if nome not in SCHEMI:
         raise ValueError("tabella sconosciuta")
     f = PERSONALE / (nome + ".csv")
     if f.exists():
-        f.replace(f.with_suffix(".bak"))
+        copia_dati(f)
+        f.unlink()
+    if (PARTENZA() / f.name).exists():
+        (PARTENZA() / f.name).unlink()
     carica_regole()
 
 
@@ -2320,7 +2494,7 @@ class Controllo:
                 elenchi.add(p.i)
             elif titolo and any(pagine_plc.MODULO.search(s.tipo_file) for s in nostri):
                 riepiloghi.add(p.i)
-            elif pulita and any("/alimentazione." in s.tipo_file for s in nostri):        # only supply terminals: the module is in the title
+            elif pulita and any(pagine_plc.ALIMENTAZIONE.search(s.tipo_file) for s in nostri):        # only supply terminals: the module is in the title
                 m = next((m for m in moduli if p.titolo.startswith(m + " ")), None)
                 if m:
                     canali[p.i] = m
@@ -2329,8 +2503,8 @@ class Controllo:
             if not pulita or any(len(p.xml.findall(k)) for k in ("shapes/*", "images/*", "tables/*")):
                 toccate.add(p.i)
             elif firme and p.i in canali:
-                v = {s.info.get(pagine_plc.DISEGNO) for s in pagine_plc.portatori(self, p.i)} - {None, ""}       # pages of earlier versions have none
-                if v and v != {pagine_plc.firma(self, p.i, num, testo_html)}:
+                v = {s.info.get(pagine_plc.DISEGNO) for s in pagine_plc.portatori(self, p.i)} - {None, ""}       # a page made in a separate file has none
+                if pagine_plc.di_prima(self, p.i) or v and v != {pagine_plc.firma(self, p.i, num, testo_html)}:
                     toccate.add(p.i)
         tutte = elenchi | riepiloghi | set(canali)
         bobine = collections.Counter(s.sigla for i in canali for s in di[i] if s.tipo_file.endswith(BOBINE_PLC))
@@ -2392,6 +2566,7 @@ class Controllo:
         chiave = lambda s: (s.sigla, chi[s.uuid]["tipo"], chi[s.uuid]["ad"])
         disegnati = {i: {chiave(s): s for s in di[i] if s.uuid in chi} for i in canali}
         ferme = {i for i in canali if i in toccate}
+        vecchie_ = {i for i in ferme if pagine_plc.di_prima(self, i)}
 
         # which of the new pages are not needed, because their channels are on a touched page
         fogli = crea(moduli, set(), lambda k, c=None: "").pag
@@ -2401,11 +2576,15 @@ class Controllo:
             if not v:
                 break
             ferme |= v
+        alim_ = {i: pagine_plc.morsetti_alim(self, i) for i in ferme}
         posto, messe, manca = [], set(), []           # the pages in their order: ("nuova", k) or ("ferma", i)
         for k, f in enumerate(fogli):
             su = set(f.get("canali", ()))
-            if "modulo" in f and not su:                # a page with the supply terminals only
-                v = [i for i in sorted(ferme) if canali[i] == f["modulo"] and not disegnati[i] and i not in messe][:1]
+            if "modulo" in f and not su:                # a page with the supply terminals only: not needed if they are on a page that stays
+                ali = {frozenset(z) for z in f["alim"]}
+                v = [i for i in sorted(ferme) if canali[i] == f["modulo"] and ali & alim_[i]]
+                if v:
+                    manca += [(f["modulo"], "ALIM", " ".join(sorted(z))) for z in sorted(ali - set().union(*(alim_[i] for i in ferme)), key=sorted)]
             else:
                 v = [i for i in sorted(ferme) if su & set(disegnati[i])]
             if v:
@@ -2551,6 +2730,8 @@ class Controllo:
             if t == "nuova":
                 continue
             simboli = {s.uuid: s for s in di[i]}
+            xs = sorted({s.x for s in di[i] if s.uuid in chi})
+            largo = min([114] + [b - a - 6 for a, b in zip(xs, xs[1:])])
             for e in d.findall("elements/element"):
                 s = simboli.get(e.get("uuid"))
                 if s is None or s.tipo in RIMANDI:
@@ -2563,7 +2744,7 @@ class Controllo:
                     if lk is None:
                         lk = ET.SubElement(e, "links_uuids")
                     ET.SubElement(lk, "link_uuid", uuid=legati[s.uuid])
-                if s.uuid in testi and not pagine_plc.descrizione(d, s.x, s.y, testi[s.uuid], chi[s.uuid]["des"] or T("RISERVA"), testo_html, campi):
+                if s.uuid in testi and not pagine_plc.descrizione(d, s.x, s.y, testi[s.uuid], chi[s.uuid]["des"] or T("RISERVA"), testo_html, campi, largo):
                     resta[s.uuid].append(T("descrizione") + " " + (chi[s.uuid]["des"] or T("RISERVA")))
             # title of the page and heading: new addresses, new part number
             ind = {vecchi[s.uuid]: chi[s.uuid]["ad"] for s in di[i] if s.uuid in chi and vecchi[s.uuid]}
@@ -2735,7 +2916,8 @@ class Controllo:
                     fare.append("%s pag. %s: %s" % (chi[s.uuid]["ad"] if s.uuid in chi else s.sigla, ora_[i], ", ".join(v)))
         fare += ["%s %s: %s" % (k[0], k[2], T("da disegnare")) for k in manca]
         return dati, dict(nuove=len(rifatte), collegate=len(legami), persi=persi, sostituite=len(nostre - ferme), da_fare=fare,
-                          ritoccate=["%s (pag. %s)" % (canali[i], ora_[i]) for t, i in posto if t == "ferma"])
+                          ritoccate=["%s (pag. %s)" % (canali[i], ora_[i]) for t, i in posto if t == "ferma" and i not in vecchie_],
+                          di_prima=list(dict.fromkeys(canali[i] for t, i in posto if t == "ferma" and i in vecchie_)))
 
     @staticmethod
     def uuid_doppi(pagine):
@@ -2946,6 +3128,7 @@ class Controllo:
 
 
 CSS = stile.BASE + """
+body{max-width:none}.spi{max-width:80rem}
 section.c h2.tit{margin-top:14px}#vb .att:has(>#x_m:empty):has(>#x_ok[hidden]){display:none}td.d{width:16%}td.g{width:6.5rem;font-weight:600}
 fieldset{border:0;padding:0;margin:0 0 14px;display:flex;gap:10px;flex-wrap:wrap}fieldset label{background:var(--c2);border-radius:99px;padding:5px 14px 5px 11px;font-weight:600}fieldset input{margin-right:5px}
 body.no-errore tr.r-errore,body.no-attenzione tr.r-attenzione,body.no-info tr.r-info{display:none}
@@ -2972,7 +3155,7 @@ q('.tutte').forEach(b=>b.onclick=()=>{const v=q('tr[data-id]',b.closest('section
 // every request goes to the local server; X-Versione tells which version of the file the page shows
 async function invia(p,d){const r=await fetch('/'+T+'/'+p,{method:'POST',headers:{'Content-Type':'application/json','X-Versione':M?D.v:''},body:JSON.stringify(d)});return r.json()}
 // "It is correct": adds the word to the personal dictionary
-q('.diz').forEach(b=>b.onclick=async()=>{const r=b.closest('tr');const x=await invia('parola',{parola:r.dataset.w});if(x.ok){r.remove();conta()}else document.getElementById('msg').textContent=x.errore});
+q('.diz').forEach(b=>b.onclick=async()=>{const r=b.closest('tr');const x=await invia('parola',{parola:r.dataset.w});if(x.ok){D.giro=x.giro;r.remove();conta()}else document.getElementById('msg').textContent=x.errore});
 document.body.classList.add('app');
 // result box of a tab: tone (v fine, a to be checked, e errors), title, text; and the number next to the name of the tab
 function esito(id,tono,titolo,testo){const e=document.getElementById(id);e.className='esito '+tono;q('b',e)[0].textContent=titolo;q('.tx span',e)[0].textContent=testo||''}
@@ -2983,7 +3166,7 @@ const chiave=r=>[1,2].map(i=>r.cells[i].textContent).join('|');
 // after a change the page is loaded again with the updated diagram: the message and the ticks not applied yet are kept
 function rifatto(x,applicate){try{sessionStorage.msg=[x.messaggio,...(x.avvisi||[])].join('\\n');
  sessionStorage.spunte=applicate?'':JSON.stringify(righe().map(r=>[chiave(r),q('.k',r)[0].checked,q('.t',r)[0].value]))}catch(_){}
- location.reload()}
+ window.ricarico=true;location.reload()}
 // after the reload: show the message again and restore the ticks
 try{if(sessionStorage.msg)dimmi(sessionStorage.msg);if(sessionStorage.spunte){const S=new Map(JSON.parse(sessionStorage.spunte).map(x=>[x[0],x]));righe().forEach(r=>{const x=S.get(chiave(r));if(x){q('.k',r)[0].checked=x[1];q('.t',r)[0].value=x[2]}})}
  sessionStorage.removeItem('msg');sessionStorage.removeItem('spunte')}catch(_){}
@@ -3096,13 +3279,29 @@ el('cf_p').onclick=()=>print()})();
 """
 
 HTML_DATI = """<div id=vg hidden>
-<p class=spi>Tabelle e regole usate dal programma. Le modifiche finiscono nella cartella <b>personale</b> e valgono per tutti gli schemi; i valori di partenza nella cartella <b>dati</b> non cambiano.</p>
+<p class=spi>Tabelle e regole usate dal programma. Le modifiche valgono per tutti gli schemi.<br>Cartella dei tuoi dati: <b id=gcart translate=no></b></p>
 """ + stile.esito("", "dati", "", "", id_="es_tg") + """
-<div class="att azioni"><button class="p i i-salva" id=gs>Salva</button><button id=gp>+ Riga</button><button id=gr>Torna ai valori di partenza</button><button id=ga>Apri la cartella</button></div>
-<p id=gm role=status></p><div class=nomi id=gn role=group aria-label="Tabelle"></div>
-<details id=gd open><summary>A cosa serve e come si compila</summary><div id=gde></div></details>
-<div class=att><label>Cerca <input type=text id=gc style="width:12rem"></label></div>
-<div class="riq largo"><table id=gt></table></div></div>"""
+<div class=nomi id=gn role=group aria-label="Tabelle"></div>
+<div class="att azioni"><button class="p i i-salva" id=gs disabled>Salva</button><button id=gu disabled>Annulla modifica</button><button id=gp>+ Riga</button><button id=gd>Duplica riga</button><select id=gw aria-label="Versioni precedenti"></select><button id=gcs>Confronta con un CSV</button><input type=file id=gcsf accept=".csv,.txt,.tsv" hidden><button id=gr>Torna ai valori di partenza</button><button id=ga>Apri la cartella</button><button id=gtu>Tutte le tabelle</button></div>
+<p id=gm role=status></p>
+<details><summary>A cosa serve e come si compila</summary><div id=gde></div><p>Si usa come un foglio di calcolo. Clic su una casella e scrivi; doppio clic o Invio per correggere quello che c'è. Canc svuota, Ctrl+C e Ctrl+V copiano e incollano anche da Excel, Ctrl+Z annulla. Per prendere più caselle trascina, oppure Maiusc e le frecce. Clic sul titolo di una colonna per ordinare.</p></details>
+<div class="att gri"><label>Cerca <input type=text id=gc></label><span id=gq class=spi></span></div>
+<div id=gf><b id=gfc></b> <span id=gfv translate=no></span><p id=gfh></p></div>
+<div id=gg tabindex=0 role=group aria-label="Tabella"><table><thead id=gth></thead><tbody id=gt></tbody></table></div>
+<dialog id=gcfd><h2>Confronto con <span id=gcfn translate=no></span></h2><p id=gcfq></p><p class=spi>La tua tabella resta com'è. Spunta solo quello che vuoi prendere dal CSV.</p><div class=largo><table id=gcft></table></div><div class=att><button class=p id=gcfok disabled>Prendi le righe spuntate</button><button id=gcfa>Spunta tutte</button><button id=gcfno>Chiudi</button></div></dialog>
+<dialog id=gmod><h2 id=gmt translate=no></h2><div id=gmc></div><datalist id=gpot><option value="+"><option value="-"><option value="PE"><option value="L1"><option value="N"></datalist><p id=gme class=err role=status></p><div class=att><button class=p id=gmok>Fatto</button><button id=gmno>Lascia com'era</button></div></dialog></div>"""
+
+CSS += """
+#gg{max-height:78vh;overflow:auto;border:1px solid var(--b);border-radius:10px;background:var(--f);outline-offset:0}#gg table{width:max-content;min-width:100%;border-collapse:separate;border-spacing:0;font-size:.9rem}
+#gg td,#gg th{padding:5px 8px;border-bottom:1px solid var(--b);border-right:1px solid var(--b);overflow-wrap:normal;vertical-align:middle}#gg td[data-k]{max-width:max(21rem,26vw);min-width:3.5rem;height:1.3rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:cell;user-select:none}
+#gth{position:sticky;top:0;z-index:3}#gth th{background:var(--c2);color:var(--t);font-weight:600}#gth th[data-o]{cursor:pointer;white-space:nowrap}#gth i{font-style:normal;color:var(--v)}#gth input{min-width:3.5rem;padding:3px 7px;font-size:.85rem;font-weight:400}
+#gg .gn_{position:sticky;left:0;z-index:1;background:var(--c1);color:var(--s);text-align:right;border-left:4px solid transparent;font-variant-numeric:tabular-nums}#gth .gn_{background:var(--c2)}
+#gt td.gm_{background:color-mix(in srgb,#d08700 24%,var(--f))}.nomi button.gns,.nomi button.gns[aria-pressed=true]{background:color-mix(in srgb,#d08700 30%,var(--f));box-shadow:inset 0 0 0 1.5px #d08700}#gt td{scroll-margin:80px 12px 12px 60px}#gt td.gfi{color:var(--s);cursor:default}#gt td.ge{background:color-mix(in srgb,var(--e) 20%,var(--f))!important;box-shadow:inset 0 0 0 1.5px var(--e)}
+#gt td.gse{background:color-mix(in srgb,var(--i) 20%,var(--f))!important}#gt td.gat{box-shadow:inset 0 0 0 2px var(--i)}#gt td.ged{padding:0;overflow:visible;position:relative}#gt td.ged>*{min-width:100%;padding:4px 7px;font:inherit;border-radius:0;position:relative;z-index:2}
+.gaz{white-space:nowrap}.gaz button.m{padding:2px 9px;font-size:.8rem}.gri{align-items:center;gap:8px 18px}.gri #gc{width:14rem}.gri span{margin:0}
+#gf{margin:10px 0 8px;padding:8px 12px;border-radius:10px;background:var(--c1);min-height:3.1rem;overflow-wrap:anywhere}#gf p{margin:3px 0 0;color:var(--s);font-size:.85rem}#gf p.err,#gme,#gm.err{color:var(--e)}
+#gmod,#gcfd{border:0;border-radius:16px;padding:22px 26px;background:var(--f);color:var(--t);width:min(1050px,94vw);max-height:90vh}#gcfd{width:min(1400px,94vw)}#gmod::backdrop,#gcfd::backdrop{background:#0008}#gcfd h2{margin:0 0 4px}#gcfd td{vertical-align:middle}#gcfd td:first-child{width:2rem}#gcfd td:nth-child(2){white-space:nowrap}#gmc{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2.4fr);gap:18px;align-items:start}#gmod fieldset{display:block;margin:0 0 14px;min-width:0}#gmod legend{font-weight:650;padding:0}#gmod input{min-width:4rem}#gmod td{padding:3px 6px 3px 0;vertical-align:middle}#gmod td button,#gmod th,#gmod td:last-child{white-space:nowrap}#gmod td:last-child{width:1%}#gmod>.att,#gcfd>.att{position:sticky;bottom:-22px;margin:0 -26px -22px;padding:14px 26px;background:var(--f);border-top:1px solid var(--b)}
+@media(max-width:800px){#gmc{grid-template-columns:1fr}}"""
 
 CSS += """
 .plc td{padding:3px 6px 3px 0;vertical-align:middle}.plc td:nth-child(2){white-space:nowrap;font-variant-numeric:tabular-nums;font-weight:600}.plc tr.nod td:not(:first-child){opacity:.4}.plc tr.ris td:nth-child(2){font-weight:400;color:var(--s)}
@@ -3155,7 +3354,7 @@ function mostra(){i=Math.max(0,Math.min(i,S.length-1));nomi();riassunto();const 
  el('pl_t').innerHTML=`<div class=att><label>Sigla <input type=text id=pl_sig value="${esc(m.sigla)}" style="width:7rem"></label><span>${breve(m)}${esc(m.codice)}</span>${voce(m)?stella(voce(m)):''}${/^6ES713\d-6/.test(m.codice)?`<label>Basetta <select id=pl_bas><option value="">nessuna</option>${BA.map(([k,t])=>`<option value="${k}"${m.bas===k?' selected':''}>${k.slice(-4)} ${esc(_t(t))}</option>`).join('')}</select></label>`:''}${tipi(m).filter(t=>!m.gruppi.some(g=>g.tipo===t)).map(t=>`<button class=m data-piu=${t}>+ ${TI[t]}</button>`).join('')}<button class=m data-via=1>Togli modulo</button></div><div id=pl_al></div>`+
  m.gruppi.map((g,n)=>`<div class=riq>${g.tipo==='MOD'?`<h2>${TI.MOD}</h2><p class=spi>Niente da compilare: nelle pagine vanno la sigla, il codice e i morsetti di alimentazione, se ne ha.</p></div>`:g.tipo==='NET'||g.tipo==='ENC'?`<h2>${TI[g.tipo]}</h2>`:`<h2>${TI[g.tipo]}, dal primo indirizzo <input type=text data-p=${n} aria-label="Primo indirizzo, ${TI[g.tipo]}" value="${esc(g.partenza)}"></h2>`}${g.tipo==='MOD'?'':`<div class=largo><table class=plc><tr><th><label title="Disegna tutti o nessuno"><input type=checkbox data-tutti=${n}${g.canali.every(c=>c.dis!=='no')?' checked':''}> Disegna</label><th>Indirizzo<th>Pin${col(g).map(c=>c[0]==='mors'?`<th title="Nome della morsettiera, RIMANDO per la freccia verso un'altra pagina, RELAY per la bobina di un relè (solo uscite). Vuoto = nessun filo">${c[1]}`:'<th>'+c[1]).join('')}</tr>${g.canali.map((c,k)=>`<tr data-g=${n} data-k=${k} class="${stile_(c)}"><td><input type=checkbox data-dis=1 aria-label="Disegna ${esc(c.ad)}"${c.dis==='no'?'':' checked'}><td>${esc(c.ad)}<td>${esc(c.pin)}${col(g).map(([x,t])=>`<td><input type=text data-c=${x}${x==='mors'?' list=pl_term':''} aria-label="${t} ${esc(c.ad)}" value="${esc(c[x])}" placeholder="${x==='des'?_t('riserva'):x==='com'?esc(CO[g.tipo]||''):x==='campo'&&g.tipo==='DO'&&/^(relay|rel[eèé]'?)$/i.test((c.mors||'').trim())?'KA'+esc(c.ad.replace(/^%?Q?/,'')):''}">`).join('')}</tr>`).join('')}</table></div></div>`}`).join('');morsetti()}
 // supply terminals of the module, each with its tick
-function morsetti(){const v=(S[i]||{}).alim||[];if(el('pl_al'))el('pl_al').innerHTML=v.length?`<div class=riq><h2>Morsetti di alimentazione da disegnare</h2><p>${v.map((a,n)=>`<label><input type=checkbox data-al=${n}${a.dis==='no'?'':' checked'}> <b>${esc(a.pin)}</b>${a.nome!==a.pin?' '+esc(a.nome):''} (${esc(a.pot)})</label>`).join(' ')}</p></div>`:''}
+function morsetti(){const v=(S[i]||{}).alim||[];if(el('pl_al'))el('pl_al').innerHTML=[['Alimentazioni del modulo da disegnare',0],['Comuni dei canali da disegnare',1]].map(([t,k])=>v.some(a=>!!a.comune==k)?`<div class=riq><h2>${t}</h2><p>${v.map((a,n)=>!!a.comune!=k?'':`<label><input type=checkbox data-al=${n}${a.dis==='no'?'':' checked'}> <b>${esc(a.pin)}</b>${a.nome!==a.pin?' '+esc(a.nome):''} (${esc(a.pot)})</label>`).join(' ')}</p></div>`:'').join('')}
 async function chiedi(p,d){try{return await invia(p,d)}catch(e){return{ok:false,errore:'Il programma non risponde: riavvialo.'}}}
 // addresses and errors come from the server; an answer older than the last request is ignored
 async function controlla(){const n=++giro,r=await chiedi('plc_controlla',{m:S});if(n!==giro)return;if(!r.ok)return dico('',[r.errore]);
@@ -3275,6 +3474,125 @@ el('b_ok').onclick=async()=>{clearTimeout(tc);giro++;const b=el('b_ok');b.disabl
 B.insertAdjacentHTML('afterend','<datalist id=b_col>'+D.testi.colori.map(x=>`<option value=${x}>`).join('')+'</datalist>');riga()})();
 """
 
+JS_DATI = r"""
+// ---- Data tab: the tables as a spreadsheet. A row is {v: values, s: values already saved, or null if the row is new}
+const GD=D.dati;let gi=Object.keys(GD)[0],gx=false,GR=[],gv=[],gs_={r:0,c:0,r2:0,c2:0},gst=[],gpiu=false,gord=null,gflt={},gerr=new Map(),gtm=0,gmod=null;
+const gmsg=(t,e)=>{el('gm').textContent=t;el('gm').className=e?'err':''},gG=()=>GD[gi],gcop=()=>GR.map(x=>({v:{...x.v},s:x.s}));
+const grighe=r=>r.map(v=>({v:{...v},s:v}));
+const gpos=()=>{const s=gs_;return{r1:Math.min(s.r,s.r2),r2:Math.max(s.r,s.r2),c1:Math.min(s.c,s.c2),c2:Math.max(s.c,s.c2)}};
+const gfissa=c=>gG().fisse.includes(gG().colonne[c]);
+const gcella=(r,c)=>el('gt').querySelector(`td[data-r="${r}"][data-k="${c}"]`);
+// changes not saved yet stay here while another table is open: {name: {GR, gst, gpiu, altro}}. They also survive when the page is loaded again
+const GS=new Map(),gtieni=()=>{gx?GS.set(gi,{GR,gst,gpiu}):GS.delete(gi)},gaperte=()=>gx||[...GS.keys()].some(k=>k!==gi);
+try{for(const[k,r,b]of JSON.parse(sessionStorage.gsosp||'[]'))if(GD[k])GS.set(k,{GR:r,gst:[grighe(GD[k].righe)],gpiu:false,altro:b!==JSON.stringify(GD[k].righe)})}catch(_){}
+addEventListener('pagehide',()=>{gtieni();try{sessionStorage.gsosp=JSON.stringify([...GS].map(([k,x])=>[k,x.GR,JSON.stringify(GD[k].righe)]))}catch(_){}});
+// open a table
+function gtab(){const g=gG(),z=GS.get(gi);clearTimeout(gtm);gx=!!z;GR=z?z.GR:grighe(g.righe);gst=z?z.gst:[];gpiu=z?z.gpiu:false;gord=null;gflt={};gerr=new Map();gs_={r:0,c:0,r2:0,c2:0};
+ el('gn').innerHTML=Object.keys(GD).map(k=>`<button class="m${GS.has(k)?' gns':''}" data-k="${k}" aria-pressed=${k===gi}>${esc(GD[k].titolo)}${GS.has(k)?' *':''}</button>`).join('');
+ el('gde').innerHTML=g.spiega.testo.slice(0,1).map(x=>`<p>${esc(x)}</p>`).join('')+'<dl>'+g.colonne.filter(c=>g.spiega.colonne[c]).map(c=>`<dt>${esc(c)}<dd>${esc(g.spiega.colonne[c])}`).join('')+'</dl>'+g.spiega.testo.slice(1).map(x=>`<p>${esc(x)}</p>`).join('');
+ el('gp').hidden=el('gd').hidden=g.fisse.length>0;el('gr').disabled=!g.mio;el('gw').innerHTML='<option value="">Versioni precedenti</option>'+g.versioni.map(v=>`<option value="${esc(v.file)}">${esc(v.quando)}</option>`).join('');el('gw').disabled=!g.versioni.length;
+ gmsg('');el('gc').value='';
+ el('gth').innerHTML='<tr><th class=gn_>'+g.colonne.map((c,i)=>`<th data-o=${i} title="${esc(g.spiega.colonne[c]||'')}" tabindex=0>${esc(c)}<i></i>`).join('')+'<th></tr><tr class=gfl><th class=gn_>'+g.colonne.map((c,i)=>`<th><input type=text size=5 data-f=${i} placeholder="${esc(_t('filtra'))}" aria-label="Filtra ${esc(c)}">`).join('')+'<th></tr>';
+ gdis();if(z){gcontr();if(z.altro)gmsg('Questa tabella è stata salvata in un\'altra pagina dopo le tue modifiche: controllale prima di salvare.',1)}}
+// rows to show: search, filters, order
+function gvista(){const g=gG(),t=el('gc').value.toLowerCase(),f=Object.entries(gflt).filter(x=>x[1]);
+ gv=GR.map((_,i)=>i).filter(i=>{const x=GR[i];return(!t||Object.values(x.v).join(' ').toLowerCase().includes(t))&&f.every(([c,w])=>(x.v[g.colonne[c]]||'').toLowerCase().includes(w.toLowerCase()))});
+ if(gord){const c=g.colonne[gord.c],cf=(a,b)=>String(a).localeCompare(String(b),'it',{numeric:true,sensitivity:'base'});gv.sort((a,b)=>gord.v*cf(GR[a].v[c]||'',GR[b].v[c]||'')||a-b)}}
+const griga=(i,r)=>{const g=gG(),x=GR[i],e=gerr.get(i)||{};
+ return `<tr><td class=gn_>${i+1}`+g.colonne.map((c,k)=>{const w=x.v[c]||'',m=e[c]||'',d=!x.s||(x.s[c]||'')!==w;
+  return `<td data-r=${r} data-k=${k} translate=no class="${e[c]?'ge':d?'gm_':''}${gfissa(k)?' gfi':''}"${m?` title="${esc(m)}"`:''}>${esc(w)}`}).join('')+
+  `<td class=gaz>${gi==='moduli_plc'?'<button class="m gsch">Scheda</button>':''}${g.fisse.length?'':'<button class="m gel" aria-label="Elimina riga">×</button>'}`};
+function gdis(){gvista();el('gt').innerHTML=gv.map((i,r)=>griga(i,r)).join('');
+ el('gq').textContent='Righe: '+(gv.length<GR.length?`${gv.length} su ${GR.length}`:GR.length);
+ {const b=el('gn').querySelector('[aria-pressed=true]'),t=gG().titolo;b.textContent=t+(gx?' *':'');b.classList.toggle('gns',gx);esito('es_tg',gx?'a':'v',t+(gx?' *':''),gx?'Modifiche non salvate: le caselle cambiate sono colorate.':'Tutto salvato.')}
+ el('gu').disabled=!gst.length;el('gs').disabled=!gx||gerr.size>0;q('#gth th[data-o]').forEach(h=>h.lastElementChild.textContent=gord&&gord.c==h.dataset.o?(gord.v>0?' ▲':' ▼'):'');gsel()}
+// selection
+function gsel(vai){const p=gpos();q('#gt .gse').forEach(x=>x.classList.remove('gse'));q('#gt .gat').forEach(x=>x.classList.remove('gat'));
+ for(let r=p.r1;r<=Math.min(p.r2,gv.length-1);r++)for(let c=p.c1;c<=p.c2;c++)gcella(r,c)?.classList.add('gse');
+ const a=gcella(gs_.r,gs_.c),g=gG(),c=g.colonne[gs_.c],x=GR[gv[gs_.r]];if(a){a.classList.add('gat');if(vai){const z=gcella(gs_.r2,gs_.c2)||a;z.scrollIntoView({block:'nearest',inline:'nearest'})}}
+ el('gfc').textContent=c||'';el('gfv').textContent=x?x.v[c]||'':'';const e=x&&gerr.get(gv[gs_.r]);el('gfh').textContent=e&&e[c]||g.spiega.colonne[c]||'';el('gfh').className=e&&e[c]?'err':''}
+function gva(r,c,est){r=Math.max(0,Math.min(gv.length-1,r));c=Math.max(0,Math.min(gG().colonne.length-1,c));if(est){gs_.r2=r;gs_.c2=c}else gs_={r,c,r2:r,c2:c};gsel(true)}
+// every change goes through here: it can be undone
+function gfa(f,msg){const prima=gcop();if(f()===false)return;gst.push(prima);if(gst.length>100){gst.shift();gpiu=true}gx=true;gdopo(msg)}
+function gdopo(msg){gerr=new Map();gdis();gmsg(msg||'Modifiche da salvare.');clearTimeout(gtm);gtm=setTimeout(gcontr,350)}
+async function gcontr(){const n=gi,r=await invia('controlla_dati',{nome:n,righe:GR.map(x=>x.v)});if(!r.ok||n!==gi)return;gerr=new Map();r.errori.forEach(([i,c,t])=>{const e=gerr.get(i)||{};e[c]=e[c]||t;gerr.set(i,e)});if(el('gt').querySelector('.ged'))return;gdis();if(r.errori.length)gmsg('Da correggere prima di salvare: '+r.errori[0][2],1);else if(el('gm').className)gmsg(gx?'Modifiche da salvare.':'')}
+const gscr=(r,c,w)=>{const g=gG(),k=g.colonne[c];if(r>=gv.length||c>=g.colonne.length||gfissa(c))return;w=String(w).replace(/\s+/g,' ').trim();const o=g.scelte[k];if(o){const z=o.find(x=>x.toLowerCase()===w.toLowerCase());if(z)w=z}GR[gv[r]].v[k]=w};
+const gvuota=()=>Object.fromEntries(gG().colonne.map(c=>[c,gG().scelte[c]?gG().scelte[c][0]:'']));
+// writing in a cell
+function gedit(testo){const{r,c}=gs_,td=gcella(r,c),g=gG(),k=g.colonne[c];if(!td||gfissa(c)||td.classList.contains('ged'))return;const x=GR[gv[r]],o=g.scelte[k],w=x.v[k]||'';td.classList.add('ged');
+ td.innerHTML=o?`<select>${(o.includes(w)?o:[w,...o]).map(v=>`<option${v===w?' selected':''}>${esc(v)}</option>`).join('')}</select>`:'<input type=text>';const i=td.firstElementChild;if(!o){i.value=testo??w;i.style.width=Math.max(td.offsetWidth,Math.min(700,i.value.length*8+40))+'px'}i.setAttribute('aria-label',k);i.focus();let fine=false;
+ const chiudi=(salva,dr,dc)=>{if(fine)return;fine=true;const v=i.value;td.classList.remove('ged');if(salva&&v!==w)gfa(()=>gscr(r,c,v));else gdis();if(dr||dc)gva(r+dr,c+dc);el('gg').focus({preventScroll:true})};
+ i.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter'){e.preventDefault();chiudi(true,e.shiftKey?-1:1,0)}else if(e.key==='Tab'){e.preventDefault();chiudi(true,0,e.shiftKey?-1:1)}else if(e.key==='Escape'){e.preventDefault();chiudi(false,0,0)}};
+ if(o)i.onchange=()=>chiudi(true,0,0);i.onblur=()=>{if(document.hasFocus())chiudi(true,0,0)};i.onpaste=i.oncopy=i.oncut=e=>e.stopPropagation()}
+const gblocco=()=>{const p=gpos(),r=[];for(let a=p.r1;a<=p.r2&&a<gv.length;a++)r.push(gG().colonne.slice(p.c1,p.c2+1).map(c=>GR[gv[a]].v[c]||'').join('\t'));return r.join('\n')};
+const gcanc=()=>gfa(()=>{const p=gpos();for(let r=p.r1;r<=p.r2;r++)for(let c=p.c1;c<=p.c2;c++)if(!gG().scelte[gG().colonne[c]])gscr(r,c,'')});
+el('gg').onkeydown=e=>{if(e.target!==el('gg'))return;const s=gs_,k=e.key,m=e.ctrlKey||e.metaKey,su=e.shiftKey,a=su?[s.r2,s.c2]:[s.r,s.c];
+ const go=(r,c)=>{e.preventDefault();gva(r,c,su)};
+ if(m&&k.toLowerCase()==='z'){e.preventDefault();return el('gu').click()}if(m&&k.toLowerCase()==='a'){e.preventDefault();gs_={r:0,c:0,r2:gv.length-1,c2:gG().colonne.length-1};return gsel()}if(m&&k.toLowerCase()==='s'){e.preventDefault();return el('gs').disabled||el('gs').click()}
+ if(k==='ArrowDown')return go(m?gv.length-1:a[0]+1,a[1]);if(k==='ArrowUp')return go(m?0:a[0]-1,a[1]);if(k==='ArrowRight')return go(a[0],a[1]+1);if(k==='ArrowLeft')return go(a[0],a[1]-1);if(k==='PageDown')return go(a[0]+15,a[1]);if(k==='PageUp')return go(a[0]-15,a[1]);if(k==='Home')return go(a[0],0);if(k==='End')return go(a[0],99);
+ if(m||e.altKey)return;if(k==='Tab'){const f=su?s.c>0:s.c<gG().colonne.length-1;if(!f)return;e.preventDefault();return gva(s.r,s.c+(su?-1:1))}
+ if(k==='Enter'||k==='F2'){e.preventDefault();return gedit()}if(k==='Delete'||k==='Backspace'){e.preventDefault();return gcanc()}
+ if(k.length===1){e.preventDefault();gedit(k)}};
+el('gg').oncopy=e=>{if(e.target.closest('input'))return;e.preventDefault();e.clipboardData.setData('text/plain',gblocco());gmsg('Copiato: si può incollare anche in Excel.')};
+el('gg').oncut=e=>{if(e.target.closest('input'))return;e.preventDefault();e.clipboardData.setData('text/plain',gblocco());gcanc()};
+el('gg').onpaste=e=>{if(e.target.closest('input'))return;e.preventDefault();const t=e.clipboardData.getData('text').replace(/\r/g,'').replace(/\n$/,'');const b=t.split('\n').map(x=>x.split('\t')),p=gpos(),g=gG();
+ gfa(()=>{const uno=b.length===1&&b[0].length===1;if(uno){for(let r=p.r1;r<=p.r2;r++)for(let c=p.c1;c<=p.c2;c++)gscr(r,c,b[0][0]);return}
+  b.forEach((riga,n)=>{const r=p.r1+n;if(r>=gv.length){if(g.fisse.length)return;GR.push({v:gvuota(),s:null});gv.push(GR.length-1)}riga.forEach((w,k)=>gscr(r,p.c1+k,w))});gs_={r:p.r1,c:p.c1,r2:p.r1+b.length-1,c2:Math.min(g.colonne.length-1,p.c1+Math.max(...b.map(x=>x.length))-1)}},`Incollato: ${b.length} righe. Modifiche da salvare.`)};
+let gtr=false;el('gt').onmousedown=e=>{const t=e.target.closest('td[data-k]');if(!t||e.button||t.classList.contains('ged'))return;e.preventDefault();const i=el('gt').querySelector('.ged>*');if(i)i.blur();el('gg').focus({preventScroll:true});gva(+t.dataset.r,+t.dataset.k,e.shiftKey);gtr=true};
+el('gt').onmouseover=e=>{const t=gtr&&e.buttons===1&&e.target.closest('td[data-k]');if(t)gva(+t.dataset.r,+t.dataset.k,true)};addEventListener('mouseup',()=>{gtr=false});
+el('gt').ondblclick=e=>{if(e.target.closest('td[data-k]'))gedit()};
+el('gt').onclick=e=>{const b=e.target.closest('button');if(!b)return;const i=gv[b.closest('tr').querySelector('td[data-r]').dataset.r],x=GR[i];if(b.classList.contains('gel'))gfa(()=>{GR.splice(i,1)},'Riga tolta. Modifiche da salvare.');else gscheda(i)};
+el('gth').onclick=e=>{const h=e.target.closest('th[data-o]');if(!h)return;const c=+h.dataset.o;gord=!gord||gord.c!==c?{c,v:1}:gord.v>0?{c,v:-1}:null;gdis()};
+el('gth').onkeydown=e=>{if(e.target.matches('th')&&e.key==='Enter')e.target.click()};
+el('gth').oninput=e=>{gflt[e.target.dataset.f]=e.target.value;gs_={r:0,c:gs_.c,r2:0,c2:gs_.c};gdis()};
+el('gc').oninput=()=>{gs_={r:0,c:gs_.c,r2:0,c2:gs_.c};gdis()};
+el('gu').onclick=()=>{if(gst.length){GR=gst.pop();gx=gst.length>0||gpiu;gdopo('Annullato.')}};
+const gnuova=(v,b)=>{let i=gv.length?gv[gs_.r]+1:GR.length;if(v===null){i=GR.length;v=gvuota()}gfa(()=>{GR.splice(i,0,{v,s:null})},b);let r=gv.indexOf(i);if(r<0){el('gc').value='';gflt={};q('#gth input').forEach(x=>x.value='');gdis();r=gv.indexOf(i)}gva(r,0);el('gg').focus({preventScroll:true})};
+el('gp').onclick=()=>gnuova(null,'Riga aggiunta in fondo: compilala e premi Salva.');
+el('gd').onclick=()=>{if(gv.length)gnuova({...GR[gv[gs_.r]].v},'Riga copiata sotto a quella scelta: cambia quello che serve e premi Salva.')};
+el('gn').onclick=e=>{const b=e.target.closest('button');if(!b)return;gtieni();gi=b.dataset.k;try{sessionStorage.gi=gi}catch(_){}gtab()};
+el('gw').onchange=async()=>{const f=el('gw').value,n=gi;if(!f)return;const r=await invia('versione_dati',{nome:gi,file:f});if(n!==gi)return;if(!r.ok)return gmsg(r.errore,1);gfa(()=>{const S=new Map(gG().righe.map(v=>[JSON.stringify(gG().colonne.map(c=>v[c]||'')),v]));GR=r.righe.map(v=>({v:{...v},s:S.get(JSON.stringify(gG().colonne.map(c=>v[c]||'')))||null}))},'Questa è la versione scelta: se va bene premi Salva, altrimenti Annulla modifica.')};
+// ---- comparison of the table in use with a CSV chosen by the user: nothing changes until rows are ticked
+let gcfv=[];
+el('gcs').onclick=()=>el('gcsf').click();
+el('gcsf').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const l=new FileReader();l.onload=async()=>{const n=gi,r=await invia('confronta_csv',{nome:n,dati:l.result.split(',')[1]||''});if(n!==gi)return;if(!r.ok)return gmsg(r.errore,1);gconf(f.name,r)};l.readAsDataURL(f)};
+function gconf(file,r){const g=gG(),k=v=>g.chiave.map(c=>(v[c]||'').toUpperCase().replaceAll(',','.')).join('\u0001'),M=new Map(),visti=new Set();GR.forEach((x,i)=>{if(!M.has(k(x.v)))M.set(k(x.v),i)});gcfv=[];let uguali=0,fuori=0;
+ for(const v of r.righe){const i=M.get(k(v));if(i===undefined){g.fisse.length?fuori++:gcfv.push({v,i:-1});continue}visti.add(k(v));const d=r.colonne.filter(c=>!g.chiave.includes(c)&&!g.fisse.includes(c)&&(GR[i].v[c]||'')!==v[c]);d.length?gcfv.push({v,i,d}):uguali++}
+ const nuove=gcfv.filter(x=>x.i<0).length,solo=GR.filter(x=>!visti.has(k(x.v))).length;el('gcfn').textContent=file;
+ el('gcfq').textContent=`Righe diverse: ${gcfv.length-nuove}. Righe che non hai: ${nuove}. Righe uguali: ${uguali}. Righe solo nella tua tabella: ${solo}.`+(fuori?` Voci sconosciute, non considerate: ${fuori}.`:'')+(r.ignorate.length?` Colonne non considerate: ${r.ignorate.join(', ')}.`:'');
+ const ordine=gcfv.map((x,n)=>n).sort((a,b)=>(gcfv[a].i<0)-(gcfv[b].i<0)||a-b);
+ el('gcft').innerHTML=gcfv.length?'<tr><th><th>Riga<th>Colonna<th>Nella tua tabella<th>Nel CSV</tr>'+ordine.map(n=>{const x=gcfv[n],nome=g.chiave.map(c=>x.v[c]).filter(Boolean).join(' · ');
+  return x.i<0?`<tr><td><input type=checkbox data-n=${n} aria-label="Prendi dal CSV"><td translate=no>${esc(nome)}<td colspan=2>Riga che non hai<td translate=no>${esc(r.colonne.filter(c=>!g.chiave.includes(c)).map(c=>x.v[c]).filter(Boolean).join(' · '))}`:
+   x.d.map((c,j)=>`<tr>${j?'<td><td>':`<td><input type=checkbox data-n=${n} aria-label="Prendi dal CSV"><td translate=no>${esc(nome)}`}<td>${esc(c)}<td translate=no>${esc(GR[x.i].v[c]||'')||'-'}<td translate=no>${esc(x.v[c])||'-'}`).join('')}).join(''):'';
+ el('gcfa').hidden=el('gcfok').hidden=!gcfv.length;gcfc();el('gcfd').showModal()}
+const gcfs=()=>q('#gcft input'),gcfc=()=>{el('gcfok').disabled=!gcfs().some(x=>x.checked)};
+el('gcft').onchange=gcfc;el('gcfa').onclick=()=>{const on=gcfs().some(x=>!x.checked);gcfs().forEach(x=>x.checked=on);gcfc()};el('gcfno').onclick=()=>el('gcfd').close();
+el('gcfok').onclick=()=>{const P=gcfs().filter(x=>x.checked).map(x=>gcfv[x.dataset.n]);el('gcfd').close();gfa(()=>{for(const x of P)if(x.i<0)GR.push({v:{...gvuota(),...x.v},s:null});else for(const c of x.d)GR[x.i].v[c]=x.v[c]},`Righe prese dal CSV: ${P.length}. Modifiche da salvare.`)};
+// ---- card of a PLC module: one line per terminal
+const gvoci=t=>(t||'').split(' ').filter(Boolean).map(z=>z.split(':'));
+function gscheda(i){gmod={i,v:{...GR[i].v}};const x=gmod.v;el('gmt').textContent=(x.Codice||'Modulo nuovo')+' '+x.Tipo;gmod.pin=(x.Pin||'').split(' ').filter(Boolean);gmod.A=gvoci(x.Alimentazioni);gmod.C=gvoci(x.Comuni);el('gmod').showModal();gsdis()}
+function gsdis(){const m=gmod,al=(k,t,altro)=>`<fieldset class=riq><legend>${t}</legend><table><tr><th>Morsetto<th>Nome<th>Potenziale<th></tr>${m[k].map((z,n)=>`<tr data-g=${k} data-n=${n}>${[0,1,2].map(j=>`<td><input type=text data-j=${j} value="${esc(z[j]||'')}"${j===2?' list=gpot':''}>`).join('')}<td><button class="m gsp">${altro}</button> <button class="m gst" aria-label="Elimina morsetto">×</button>`).join('')}</table><button class="m gag" data-g=${k}>+ Morsetto</button></fieldset>`;
+ el('gmc').innerHTML=`<fieldset class=riq><legend>Canali: ${m.pin.length}</legend><table><tr><th>Canale<th>Morsetto<th></tr>${m.pin.map((p,n)=>`<tr data-g=pin data-n=${n}><td>${n}<td><input type=text value="${esc(p)}"><td><button class="m gst" aria-label="Elimina morsetto">×</button>`).join('')}</table><button class="m gag" data-g=pin>+ Canale</button></fieldset><div>`+al('A','Alimentazioni del modulo','Sposta nei comuni')+al('C','Comuni dei canali','Sposta nelle alimentazioni')+'</div>'}
+el('gmc').oninput=e=>{const r=e.target.closest('tr'),n=+r.dataset.n;const w=e.target.value.trim();r.dataset.g==='pin'?gmod.pin[n]=w:gmod[r.dataset.g][n][e.target.dataset.j]=w};
+el('gmc').onclick=e=>{const b=e.target.closest('button');if(!b)return;e.preventDefault();const g=b.dataset.g||b.closest('tr').dataset.g,n=+(b.closest('tr')?.dataset.n||0),m=gmod;if(b.classList.contains('gag')){m[g].push(g==='pin'?'':['','','+']);gsdis();q(`tr[data-g=${g}] input`,el('gmc')).slice(g==='pin'?-1:-3)[0].focus();return}
+ if(b.classList.contains('gst'))m[g].splice(n,1);else m[g==='A'?'C':'A'].push(m[g].splice(n,1)[0]);gsdis()};
+el('gmok').onclick=()=>{const m=gmod,ko=t=>{el('gme').textContent=t};if([...m.pin,...m.A.flat(),...m.C.flat()].some(x=>/\s/.test(x)))return ko('I nomi dei morsetti si scrivono senza spazi.');if(m.pin.some(x=>!x))return ko('Un canale è senza morsetto: scrivilo o togli il canale.');if([...m.A,...m.C].some(z=>z.length!==3||z.some(x=>!x||x.includes(':'))))return ko('Ogni alimentazione e ogni comune vuole morsetto, nome e potenziale, senza i due punti.');
+ ko('');el('gmod').close();gfa(()=>{Object.assign(GR[m.i].v,{Pin:m.pin.join(' '),Canali:String(m.pin.length),Alimentazioni:m.A.map(z=>z.join(':')).join(' '),Comuni:m.C.map(z=>z.join(':')).join(' ')})})};
+el('gmno').onclick=()=>{el('gme').textContent='';el('gmod').close()};
+// saved: the page is made again because the checks may change
+const gfatto=r=>{if(!r.ok){gmsg(r.errore,1);return}gx=false;window.ricarico=true;history.replaceState(null,'','#dati');if(typeof rifatto==='function')rifatto({messaggio:'Dati salvati. Schema ricontrollato.'});else location.reload()};
+el('gs').onclick=async()=>gfatto(await invia('salva_dati',{nome:gi,righe:GR.map(x=>x.v)}));
+el('gr').onclick=async()=>{if(confirm('Rimetto i valori di partenza di questa tabella? La tua resta tra le versioni precedenti.'))gfatto(await invia('ripristina_dati',{nome:gi}))};
+el('gcart').textContent=D.cartella;el('gtu').hidden=typeof rifatto!=='function';el('gtu').onclick=()=>open('/'+T+'/dati');
+el('ga').onclick=async()=>{const r=await invia('apri_dati',{});gmsg(r.ok?'Cartella: '+r.cartella:r.errore)};
+addEventListener('beforeunload',e=>{if(gaperte()&&!window.ricarico)e.preventDefault()});
+try{if(GD[sessionStorage.gi])gi=sessionStorage.gi}catch(_){}
+gtab();
+// the tables were changed in another page of the program: show the new values, unless something here is still to be saved
+addEventListener('focus',async()=>{let r;try{r=await invia('vivo',{})}catch(_){return}if(!('giro' in r)||r.giro===D.giro)return;const t='Le tabelle dei dati sono state cambiate in un\'altra pagina.';
+ if(typeof rifatto==='function'){if(perse())dimmi(t+' Salva o annulla qui, poi ricarica la pagina.');else rifatto({messaggio:t+' Schema ricontrollato.'})}else if(gaperte())gmsg(t+' Salva o annulla qui, poi ricarica la pagina.');else location.reload()});
+"""
+
 JS_MORS = r"""
 // D = data of the page, P = terminal points {uuid: number, components, strip}, M = arrangement of the strips; cur = strip shown, sel = wire picked, storia = undo
 const D=__DATI__,P=D.punti;M=D.m;let cur=0,sel=null,storia=[],mosso=false;const el=i=>document.getElementById(i);
@@ -3369,31 +3687,7 @@ el('cs').onclick=()=>{const c=x=>'"'+String(/^[=@]/.test(x)?"'"+x:x).replace(/"/
 // write the strips into the diagram: this one, all, or only the moved wires
 el('st').onclick=()=>print();const inserisci=n=>applica({scelte:{},m:M,disegna:n});
 el('mi1').onclick=()=>inserisci([M[cur].nome]);el('mit').onclick=()=>inserisci(M.map(x=>x.nome).filter(x=>x!==D.senza));el('mis').onclick=()=>inserisci([]);
-// ---- Data tab
-const GD=D.dati;let gi=Object.keys(GD)[0],gx=false;
-const gmsg=t=>{el('gm').textContent=t};
-// table of the chosen data file, with the explanation of its columns
-function gtab(){const g=GD[gi];
- el('gn').innerHTML=Object.keys(GD).map(k=>`<button class=m data-k="${k}" aria-pressed=${k===gi}>${esc(GD[k].titolo)}${GD[k].mio?' *':''}</button>`).join('');
- el('gt').innerHTML='<tr>'+g.colonne.map(c=>`<th title="${esc(g.spiega.colonne[c]||'')}">${esc(c)}`).join('')+'<th></tr>'+g.righe.map((x,i)=>`<tr data-i=${i}>`+g.colonne.map(c=>{const o=g.scelte[c],a=`data-c="${esc(c)}" aria-label="${esc(c)}"`;
-  return '<td>'+(o?`<select ${a}>${(o.includes(x[c])?o:[x[c],...o]).map(v=>`<option${v===x[c]?' selected':''}>${esc(v)}</option>`).join('')}</select>`:g.fisse.includes(c)?esc(x[c]):`<input type=text ${a} value="${esc(x[c])}">`)}).join('')+(g.fisse.length?'<td>':'<td><button class="m gd" aria-label="Elimina riga">×</button>')+'</tr>').join('');
- el('gde').innerHTML=g.spiega.testo.slice(0,1).map(x=>`<p>${esc(x)}</p>`).join('')+'<dl>'+g.colonne.filter(c=>g.spiega.colonne[c]).map(c=>`<dt>${esc(c)}<dd>${esc(g.spiega.colonne[c])}`).join('')+'</dl>'+g.spiega.testo.slice(1).map(x=>`<p>${esc(x)}</p>`).join('');
- el('gp').hidden=g.fisse.length>0;el('gr').disabled=!g.mio;gmsg('');esito('es_tg',g.mio?'v':'',g.titolo,g.mio?'Stai usando la tua versione (*).':'Stai usando i valori di partenza.');el('gc').value=''}
-// search in the table
-function gfil(){const t=el('gc').value.toLowerCase();q('tr[data-i]',el('gt')).forEach(r=>r.hidden=t&&!Object.values(GD[gi].righe[r.dataset.i]).join(' ').toLowerCase().includes(t))}
-el('gc').oninput=gfil;
-el('gn').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(gx&&!confirm('Hai modifiche non salvate in questa tabella. Le perdi?'))return;if(gx)return location.reload();gi=b.dataset.k;try{sessionStorage.gi=gi}catch(_){}gtab()};
-el('gt').oninput=e=>{const c=e.target.dataset.c;if(!c)return;GD[gi].righe[e.target.closest('tr').dataset.i][c]=e.target.value;gx=true;gmsg('Modifiche da salvare.')};
-el('gt').onclick=e=>{if(e.target.classList.contains('gd')){GD[gi].righe.splice(e.target.closest('tr').dataset.i,1);gx=true;gtab();gmsg('Riga tolta: premi Salva.')}};
-el('gp').onclick=()=>{const g=GD[gi];g.righe.push(Object.fromEntries(g.colonne.map(c=>[c,g.scelte[c]?g.scelte[c][0]:''])));gx=true;gtab();gmsg('Riga aggiunta in fondo: compilala e premi Salva.');const v=q('tr[data-i] input',el('gt'));v.length&&q('input',q('tr[data-i]',el('gt')).pop())[0].focus()};
-// saved: the page is made again because the checks may change
-const gfatto=r=>{if(!r.ok){gmsg(r.errore);return}gx=false;history.replaceState(null,'','#dati');location.reload()};
-el('gs').onclick=async()=>gfatto(await invia('salva_dati',{nome:gi,righe:GD[gi].righe}));
-el('gr').onclick=async()=>{if(confirm('Rimetto i valori di partenza di questa tabella? La tua versione resta come file .bak.'))gfatto(await invia('ripristina_dati',{nome:gi}))};
-el('ga').onclick=async()=>{const r=await invia('apri_dati',{});gmsg(r.ok?'Cartella: '+r.cartella:r.errore)};
-addEventListener('beforeunload',e=>{if(gx)e.preventDefault()});
-try{if(GD[sessionStorage.gi])gi=sessionStorage.gi}catch(_){}
-gtab();
+__JS_DATI__
 // ---- Parts list tab
 let VO=[],vs=null,vt=null;const adatto=(v,c)=>{const p=(v.simbolo||'').toLowerCase().split(',').map(x=>x.trim()).filter(Boolean);return!p.length||p.some(x=>(c.nome+' '+c.tipo).toLowerCase().includes(x))};
 // search in the catalogue; an answer to an older search is ignored
@@ -3578,18 +3872,36 @@ def rapporto(c, nome, gettone=None, mors=None, copia=("", "", "")):
         o.append(piede)
     if gettone:
         o.append("</div>" + piede + "<div class=barra><p id=msg role=status></p></div>")
-        o.append("<script>%s</script>" % (JS % json.dumps(gettone) + JS_MORS.replace("__DATI__", json.dumps(mors).replace("<", "\\u003c")) + JS_PLC + JS_BLOCCO + JS_CONFRONTO))
+        o.append("<script>%s</script>" % (JS % json.dumps(gettone) + JS_MORS.replace("__JS_DATI__", JS_DATI).replace("__DATI__", json.dumps(mors).replace("<", "\\u003c")) + JS_PLC + JS_BLOCCO + JS_CONFRONTO))
     return "\n".join(o)
 
 
-def dati_pagina():
-    """Data tab: rows, explanations and allowed values of every table."""
+FUORI = ("moduli_plc", "indirizzi_plc", "copertina")      # tables that do not depend on the diagram being checked: only in the Data page, not in the tab
+
+
+def dati_pagina(tutte=True):
+    """Data tab: rows, explanations and allowed values of every table. tutte: also those in FUORI."""
     r = {}
     for n, (titolo, col, tipi) in SCHEMI.items():
         k = col.split(";")
-        r[n] = dict(titolo=titolo, colonne=k, righe=tabella(n), spiega=spiegazioni(n), mio=(PERSONALE / (n + ".csv")).exists(),
-                    scelte={c: v for c, v in tipi.items() if isinstance(v, list)}, fisse=[k[0], k[2]] if n in A_RIGHE else [])
-    return r
+        mio = (PERSONALE / (n + ".csv")).exists()
+        r[n] = dict(titolo=titolo, colonne=k, righe=tabella(n), spiega=spiegazioni(n), mio=mio, versioni=versioni(n),
+                    scelte={c: v for c, v in tipi.items() if isinstance(v, list)}, fisse=[k[0], k[2]] if n in A_RIGHE else [], chiave=chiave_dati(n))
+    for n, (titolo, col, fisse) in SPECIALI.items():
+        mio = file_speciale(n).exists()
+        r[n] = dict(titolo=titolo, colonne=col, righe=righe_speciali(n), spiega=dict(testo=SPIEGA_SPECIALI[n], colonne={}), mio=mio, versioni=versioni(n),
+                    scelte={}, fisse=fisse, chiave=chiave_dati(n))
+    return {n: x for n, x in r.items() if tutte or n not in FUORI}
+
+
+def chiave_dati(nome):
+    return CHIAVI.get(nome, (SPECIALI[nome][1] if nome in SPECIALI else SCHEMI[nome][1].split(";"))[:1])
+
+
+SPIEGA_SPECIALI = {
+    "copertina": ["A cosa serve: i valori già scritti quando crei un progetto nuovo. Nel modulo li puoi sempre cambiare.",
+                  "Tra graffe il campo da copiare, es. {cliente}. Data e anno vuoti sono quelli di oggi."],
+    "parole_personali": ["A cosa serve: le parole che il controllo ortografico considera giuste. Si aggiungono da sole quando premi \"È giusta\" nella scheda Controllo."]}
 
 
 def file_tabella_io(f):
@@ -3837,12 +4149,14 @@ def plc(cosa, x, f, c=None):
             r.append("Sostituite %d pagine PLC create in precedenza." % n["sostituite"])
         if n["ritoccate"]:
             r.append("Pagine ritoccate a mano, tenute e aggiornate solo nei testi: %s." % ", ".join(n["ritoccate"]))
+        if n["di_prima"]:
+            r.append("Moduli già disegnati con la disposizione di prima: pagine lasciate com'erano, aggiornate solo nei testi (%s). Per averli con quella nuova cancella le loro pagine in QElectroTech e inserisci di nuovo." % ", ".join(n["di_prima"]))
         r.append("Segnalazioni: errori da %d a %d, da verificare da %d a %d." % (a[ERR], b[ERR], a[ATT], b[ATT]))
         if n["collegate"]:
             r.append("Frecce di alimentazione collegate a quelle dello schema: %d." % n["collegate"])
         avvisi = []
         if n["da_fare"]:
-            avvisi.append("Da sistemare a mano nelle pagine ritoccate: %s." % "; ".join(n["da_fare"]))
+            avvisi.append("Da sistemare a mano nelle pagine lasciate com'erano: %s." % "; ".join(n["da_fare"]))
         if n["rinumerati"] and any(GENERATA.match(z.titolo) for z in d.pagine):
             avvisi.append("Sono cambiati i numeri di alcuni fili: inserisci di nuovo le morsettiere.")
         if n["persi"]:
@@ -4151,14 +4465,91 @@ ALTRE = {}      # pages of the other programs started from here: {name: (address
 
 
 def vai_a(risposta, nome):
-    """Starts, the first time, the "catalogo" or "nuovo" page and sends the browser there."""
+    """Starts, the first time, the "catalogo", "dati" or "nuovo" page and sends the browser there."""
     if nome not in ALTRE:
-        ALTRE[nome] = archivio.avvia() if nome == "catalogo" else nuovo_progetto.avvia(nuovo_progetto.cartella_documenti())
+        ALTRE[nome] = archivio.avvia() if nome == "catalogo" else avvia_dati() if nome == "dati" else nuovo_progetto.avvia(nuovo_progetto.cartella_documenti())
     risposta.send_response(302)
     risposta.send_header("Location", ALTRE[nome][0])
     risposta.send_header("Cache-Control", "no-store")
     risposta.send_header("Content-Length", "0")
     risposta.end_headers()
+
+
+AZIONI_DATI = ("confronta_csv", "controlla_dati", "versione_dati", "salva_dati", "ripristina_dati", "apri_dati")
+
+
+def azione_dati(cosa, x):
+    """Requests of the tables editor, the same for the tab of a diagram and for the Data page."""
+    if cosa == "confronta_csv":
+        return dict(csv_da_confrontare(x["nome"], base64.b64decode(x["dati"])), ok=True)
+    if cosa == "controlla_dati":
+        return {"ok": True, "errori": errori_righe(x["nome"], x["righe"], 1) if x["nome"] in SCHEMI else []}
+    if cosa == "versione_dati":
+        return {"ok": True, "righe": versione_dati(x["nome"], x["file"])}
+    if cosa == "apri_dati":
+        PERSONALE.mkdir(exist_ok=True)
+        apri_cartella(PERSONALE)
+        return {"ok": True, "cartella": str(PERSONALE)}
+    if cosa == "salva_dati":
+        salva_tabella(x["nome"], x["righe"])
+    else:
+        ripristina_tabella(x["nome"])
+    GIRO[0] += 1
+    return {"ok": True}
+
+
+PAGINA_DATI = """<!DOCTYPE html><html lang=it><meta charset=utf-8><meta name=viewport content='width=device-width'><title>Gestione dati</title>__LINGUA__
+<link rel=icon href='__ICONA__'><style>__CSS__</style>__TESTATA____CORPO__<script>const T=__T__,D=__DATI__,el=i=>document.getElementById(i),q=(s,e=document)=>[...e.querySelectorAll(s)];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+async function invia(p,d){try{return await(await fetch('/'+T+'/'+p,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)})).json()}catch(_){return{ok:false,errore:'Il programma non risponde: riavvialo.'}}}
+function esito(id,tono,titolo,testo){const e=el(id);e.className='esito '+tono;q('b',e)[0].textContent=titolo;q('.tx span',e)[0].textContent=testo||''}
+setInterval(()=>invia('vivo',{}),20000);
+__JS_DATI__</script></html>"""
+
+
+def avvia_dati():
+    """Starts the page with all the tables. Returns (address, [time of the last request])."""
+    gettone, ultimo = secrets.token_urlsafe(16), [time.time()]
+
+    class Pagina_dati(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def _ok(self):
+            return self.headers.get("Host") == "127.0.0.1:%d" % self.server.server_port and self.path.startswith("/" + gettone + "/")
+
+        def _invia(self, corpo, tipo, stato=200):
+            corpo = corpo.encode("utf-8")
+            self.send_response(stato)
+            self.send_header("Content-Type", tipo + "; charset=utf-8")
+            self.send_header("Content-Length", str(len(corpo)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(corpo)
+
+        def do_GET(self):
+            if not self._ok():
+                return self._invia("Non trovato", "text/plain", 404)
+            ultimo[0] = time.time()
+            pezzi = dict(LINGUA=lingua.script(), ICONA=stile.icona(), CSS=CSS, TESTATA=stile.testata("Gestione dati", "Tabelle e regole del programma, valide per tutti gli schemi."), T=json.dumps(gettone),
+                         CORPO=HTML_DATI.replace("<div id=vg hidden>", "<div id=vg>"), JS_DATI=JS_DATI, DATI=json.dumps({"giro": GIRO[0], "cartella": str(PERSONALE), "dati": dati_pagina()}).replace("<", "\\u003c"))
+            self._invia(re.sub("__(%s)__" % "|".join(pezzi), lambda m: pezzi[m.group(1)], PAGINA_DATI), "text/html")
+
+        def do_POST(self):
+            if not self._ok():
+                return self._invia("Non trovato", "text/plain", 404)
+            ultimo[0] = time.time()
+            cosa = self.path.rsplit("/", 1)[1]
+            try:
+                x = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+                r = {"ok": True, "giro": GIRO[0]} if cosa == "vivo" else azione_dati(cosa, x) if cosa in AZIONI_DATI else {"ok": False, "errore": "richiesta sconosciuta"}
+            except Exception as e:
+                r = {"ok": False, "errore": str(e)}
+            self._invia(json.dumps(r), "application/json")
+
+    s = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Pagina_dati)
+    threading.Thread(target=s.serve_forever, daemon=True).start()
+    return "http://127.0.0.1:%d/%s/" % (s.server_port, gettone), ultimo
 
 
 def cambia_lingua(corpo):
@@ -4174,12 +4565,13 @@ def in_uso(ultimo):
 
 PAGINA_AVVIO = """<!DOCTYPE html><html lang=it><meta charset=utf-8><meta name=viewport content='width=device-width'><title>QET Toolkit</title>__LINGUA__
 <link rel=icon href='__ICONA__'><style>__CSS__
-body{max-width:1000px}.avvio{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;margin:18px 0}.avvio .riq{margin:0;padding:22px}.avvio button{font-size:1.125rem;padding:14px 20px;width:100%}#m:not(:empty){background:var(--es);color:var(--t);border-radius:12px;padding:14px 20px}#m.errore{color:var(--e)}</style>
+body{max-width:1000px}.avvio{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px;margin:18px 0}.avvio .riq{margin:0;padding:22px}.avvio button{font-size:1.125rem;padding:14px 20px;width:100%}#m:not(:empty){background:var(--es);color:var(--t);border-radius:12px;padding:14px 20px}#m.errore{color:var(--e)}</style>
 __TESTATA__<h2 class=tit>Da dove vuoi partire?</h2>
 <div class=avvio><div class=riq><button class="p i i-schema" id=s>Apri uno schema</button><p>PLC, morsettiere, parametri, distinta, controllo. Una copia dell'originale resta sempre da parte.</p></div>
 <div class=riq><button class="i i-piu" id=n>Nuovo progetto</button><p>Crea uno schema nuovo con la copertina già compilata.</p></div>
-<div class=riq><button class="i i-distinta" id=k>Apri il catalogo</button><p>Cerca, modifica e aggiungi i codici dei materiali.</p></div></div><p id=m role=status></p>
-<script>const el=i=>document.getElementById(i);el('n').onclick=()=>open('nuovo');el('k').onclick=()=>open('catalogo');
+<div class=riq><button class="i i-distinta" id=k>Apri il catalogo</button><p>Cerca, modifica e aggiungi i codici dei materiali.</p></div>
+<div class=riq><button class="i i-dati" id=g>Gestione dati</button><p>Moduli PLC, termiche, fusibili, impostazioni, copertina e le altre tabelle del programma.</p></div></div><p id=m role=status></p>
+<script>const el=i=>document.getElementById(i);el('n').onclick=()=>open('nuovo');el('k').onclick=()=>open('catalogo');el('g').onclick=()=>open('dati');
 el('s').onclick=async()=>{el('s').disabled=true;el('m').className='';el('m').textContent='Scegli il file nella finestra che si è aperta. Se non la vedi, è dietro al browser.';
  try{const r=await(await fetch('scegli',{method:'POST'})).json();if(r.url){el('m').textContent='Apro lo schema...';location.href=r.url;return}el('m').className=r.errore?'errore':'';el('m').textContent=r.errore||'Nessuno schema scelto.'}
  catch(e){el('m').className='errore';el('m').textContent='Il programma non risponde: riavvialo.'}el('s').disabled=false};
@@ -4216,7 +4608,7 @@ def avvio(standard=False):
                 return self._invia("Non trovato", "text/plain", 404)
             ultimo[0] = time.time()
             nome = self.path.rsplit("/", 1)[1]
-            if nome in ("nuovo", "catalogo"):
+            if nome in ("nuovo", "catalogo", "dati"):
                 return vai_a(self, nome)
             self._invia(PAGINA_AVVIO.replace("__CSS__", CSS).replace("__TESTATA__", stile.testata(NOME, VERSIONE)).replace("__ICONA__", stile.icona()).replace("__LINGUA__", lingua.script(True)), "text/html")
 
@@ -4302,9 +4694,9 @@ def servi(c, f, mostra=webbrowser.open):
         """Everything the script of the page needs, sent as JSON."""
         zero = c.morsettiere_iniziali()
         mors, campi = leggi_mors()
-        return dict(punti=c.punti, pos=c.posizioni(), zero=zero, m=c.morsettiere_iniziali(mors), senza=SENZA_NOME, dist=c.componenti(), quanti=[len(c.pagine), len(c.simboli), len(c.fili)], dati=dati_pagina(), quadro=REGOLE["posizioni_quadro"], plc=plc_pagina(f), testi=dict(par=blocco.PARAMETRI, ora=blocco.attuali(c), colori=[T(x) for x in blocco.COLORI]), v=versione(c),
+        return dict(punti=c.punti, pos=c.posizioni(), zero=zero, m=c.morsettiere_iniziali(mors), senza=SENZA_NOME, dist=c.componenti(), quanti=[len(c.pagine), len(c.simboli), len(c.fili)], dati=dati_pagina(False), giro=GIRO[0], cartella=str(PERSONALE), quadro=REGOLE["posizioni_quadro"], plc=plc_pagina(f), testi=dict(par=blocco.PARAMETRI, ora=blocco.attuali(c), colori=[T(x) for x in blocco.COLORI]), v=versione(c),
                     campi=resta_campi(c, campi))
-    stato = {"c": c}
+    stato = {"c": c, "giro": GIRO[0]}
 
     class Pagina_web(http.server.BaseHTTPRequestHandler):
         """Local web server of the main page: GET gives the page, POST does one action and answers {"ok": ..., "errore": ...}."""
@@ -4329,19 +4721,21 @@ def servi(c, f, mostra=webbrowser.open):
             if not self._ok():
                 return self._invia("Non trovato", "text/plain", 404)
             ultimo[0] = time.time()
-            if self.path.endswith("/catalogo"):
-                return vai_a(self, "catalogo")
+            nome = self.path.rsplit("/", 1)[1]
+            if nome in ("catalogo", "dati"):
+                return vai_a(self, nome)
             vuole = self.path.endswith("?standard=1")
             try:
                 cambiato = stato["c"].file != attivo(f) or attivo(f).read_bytes() != stato["c"].dati
             except OSError:
                 cambiato = True
             # read the file again only when needed: checking a large diagram takes a second or two
-            if cambiato or stato["c"].con_standard != vuole or stato.pop("rifai", False):
+            if cambiato or stato["c"].con_standard != vuole or stato["giro"] != GIRO[0]:
                 try:
+                    giro = GIRO[0]
                     n = Controllo(attivo(f), vuole)
                     n.esegui()
-                    stato["c"] = n
+                    stato["c"], stato["giro"] = n, giro
                 except (OSError, ET.ParseError, ValueError) as e:
                     return self._invia("Non riesco a rileggere lo schema: %s" % e, "text/plain", 500)
             self._invia(rapporto(stato["c"], f.stem, gettone, dati_mors(stato["c"]), striscia(f, not non_ordinare())), "text/html")
@@ -4359,7 +4753,7 @@ def servi(c, f, mostra=webbrowser.open):
                 if cosa in ("applica", "blocco_prova", "blocco_scrivi", "numeri_prova", "numeri_scrivi", "plc_inserisci", "excel_esporta", "excel_leggi", "excel_scrivi") and self.headers.get("X-Versione") != versione(stato["c"]):
                     raise ValueError("questa pagina non è aggiornata: ricaricala e riprova")
                 if cosa == "vivo":
-                    r = {}
+                    r = {"giro": GIRO[0]}
                 elif cosa == "lingua":
                     r = cambia_lingua(corpo)
                 elif cosa in ("annulla", "riparti"):
@@ -4384,7 +4778,8 @@ def servi(c, f, mostra=webbrowser.open):
                     PERSONALE.mkdir(exist_ok=True)
                     with open(file_personale("parole_personali.txt"), "a", encoding="utf-8") as d:
                         d.write(w + "\n")
-                    r = {"ok": True}
+                    GIRO[0] += 1
+                    r = {"ok": True, "giro": GIRO[0]}
                 elif cosa == "applica":
                     x = json.loads(corpo)
                     r = {"ok": True, "messaggio": applica(stato["c"], f, x)}
@@ -4402,26 +4797,17 @@ def servi(c, f, mostra=webbrowser.open):
                     r = {"ok": True}
                 elif cosa == "cataloga":
                     r = {"ok": True, "aggiunte": aggiungi_catalogo(json.loads(corpo)["righe"])}
-                elif cosa in ("salva_dati", "ripristina_dati"):
-                    x = json.loads(corpo)
-                    if cosa == "salva_dati":
-                        salva_tabella(x["nome"], x["righe"])
-                    else:
-                        ripristina_tabella(x["nome"])
-                    stato["rifai"] = True
-                    r = {"ok": True}
+                elif cosa in AZIONI_DATI:
+                    r = azione_dati(cosa, json.loads(corpo))
                 elif cosa == "posizione_quadro":
                     r = {"ok": True, "messaggio": posizione_quadro(json.loads(corpo)["p"])}
-                    stato["rifai"] = True
+                    GIRO[0] += 1
                 elif cosa == "chiudi_qet":
                     apri_qet(attivo(f))
                     stato["fine"] = True
                     r = {"ok": True, "messaggio": "Apro %s in QElectroTech." % attivo(f).name}
                 elif cosa in ("confronta", "confronto_excel"):
                     r = dict(confronta(cosa, json.loads(corpo), stato, f), ok=True)
-                elif cosa == "apri_dati":
-                    apri_cartella(PERSONALE)
-                    r = {"ok": True, "cartella": str(PERSONALE)}
                 elif cosa in ("plc_preferito", "plc_preferiti", "plc_leggi", "plc_nuovo", "plc_controlla", "plc_testo", "plc_excel", "plc_excel_leggi", "plc_salva", "plc_crea", "plc_inserisci"):
                     r = dict(plc(cosa, json.loads(corpo), f, stato["c"]), ok=True)
                 elif cosa in ("blocco_prova", "blocco_scrivi"):
@@ -4526,8 +4912,42 @@ def applica(c, f, richiesta):
     return r + " Segnalazioni: errori da %d a %d, da verificare da %d a %d." % (v[ERR], n[ERR], v[ATT], n[ATT]) + in_tabella
 
 
+def scegli_windows(titolo):
+    """The file dialog of Windows, which needs no tkinter: the reduced Python of the ready-to-use folder has none."""
+    import ctypes
+    from ctypes import wintypes as w
+
+    class Richiesta(ctypes.Structure):      # OPENFILENAMEW
+        _fields_ = [("lStructSize", w.DWORD), ("hwndOwner", w.HWND), ("hInstance", w.HINSTANCE), ("lpstrFilter", w.LPCWSTR),
+                    ("lpstrCustomFilter", w.LPWSTR), ("nMaxCustFilter", w.DWORD), ("nFilterIndex", w.DWORD), ("lpstrFile", w.LPWSTR),
+                    ("nMaxFile", w.DWORD), ("lpstrFileTitle", w.LPWSTR), ("nMaxFileTitle", w.DWORD), ("lpstrInitialDir", w.LPCWSTR),
+                    ("lpstrTitle", w.LPCWSTR), ("Flags", w.DWORD), ("nFileOffset", w.WORD), ("nFileExtension", w.WORD),
+                    ("lpstrDefExt", w.LPCWSTR), ("lCustData", w.LPARAM), ("lpfnHook", w.LPVOID), ("lpTemplateName", w.LPCWSTR),
+                    ("pvReserved", w.LPVOID), ("dwReserved", w.DWORD), ("FlagsEx", w.DWORD)]
+    u, c = ctypes.WinDLL("user32"), ctypes.WinDLL("comdlg32")
+    u.CreateWindowExW.argtypes = [w.DWORD, w.LPCWSTR, w.LPCWSTR, w.DWORD] + [ctypes.c_int] * 4 + [w.HWND, w.HMENU, w.HINSTANCE, w.LPVOID]
+    u.CreateWindowExW.restype, u.DestroyWindow.argtypes, u.SetForegroundWindow.argtypes = w.HWND, [w.HWND], [w.HWND]
+    c.GetOpenFileNameW.argtypes, c.GetOpenFileNameW.restype = [ctypes.POINTER(Richiesta)], w.BOOL
+    # hidden owner kept on top, or the dialog opens behind the browser
+    sopra = u.CreateWindowExW(0x8, "STATIC", titolo, 0x80000000, 0, 0, 0, 0, None, None, None, None)
+    u.SetForegroundWindow(sopra)
+    nome = ctypes.create_unicode_buffer(32768)
+    r = Richiesta(lStructSize=ctypes.sizeof(Richiesta), hwndOwner=sopra, lpstrFilter="QElectroTech (*.qet)\0*.qet\0",
+                  lpstrFile=ctypes.cast(nome, w.LPWSTR), nMaxFile=len(nome), lpstrTitle=titolo,
+                  Flags=0x81808)            # explorer style, the file and its folder exist, the current folder does not change
+    try:
+        return nome.value if c.GetOpenFileNameW(ctypes.byref(r)) else ""
+    finally:
+        u.DestroyWindow(sopra)
+
+
 def scegli():
-    """Dialog to choose the diagram: zenity on Linux, tkinter elsewhere. "" if nothing is chosen."""
+    """Dialog to choose the diagram: zenity on Linux, the one of Windows, tkinter elsewhere. "" if nothing is chosen."""
+    if sys.platform == "win32":
+        try:
+            return scegli_windows(T("Scegli lo schema"))
+        except (AttributeError, OSError):
+            pass
     try:
         r = subprocess.run(["zenity", "--file-selection", "--title=" + T("Scegli lo schema"), "--file-filter=*.qet"], capture_output=True, text=True)
         return r.stdout.strip()
@@ -4565,7 +4985,7 @@ def installa():
     print(T("Fatto: cerca \"QET Toolkit\" tra le applicazioni. Se sposti la cartella, ripeti questo comando."))
 
 
-VERSIONE = "2.6.0"      # also the name of the release on GitHub
+VERSIONE = "2.7.0"      # also the name of the release on GitHub
 AIUTO_IT = """Controllo e correzione di uno schema QElectroTech (.qet). Linux e Windows.
 
 Uso:   python3 controlla_qet.py schema.qet
@@ -4611,6 +5031,7 @@ def main():
         carica_regole()
     except ValueError as e:
         errore("Dati non validi in %s. Correggi il file, oppure toglilo dalla cartella personale per tornare ai valori di partenza." % e)
+    segna_partenza()
     if (QUI / "regole.json").exists():
         print(T("Nota: regole.json non è più usato, i valori ora stanno nelle cartelle dati e personale."))
     nomi = [a for a in sys.argv[1:] if not a.startswith("--")]

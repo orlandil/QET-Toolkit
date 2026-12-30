@@ -15,7 +15,9 @@ from lingua import t as T
 
 CANALE = re.compile(r"import/plc(?:_\d+)?/canale_(di|do|ai|ao|net|enc)(?:_pin_lungo)?\.elmt$")
 MODULO = re.compile(r"import/plc(?:_\d+)?/modulo_\w+\.elmt$")
+ALIMENTAZIONE = re.compile(r"import/plc(?:_\d+)?/alimentazione(?:_alto)?(?:_larga)?\.elmt$")
 DISEGNO = "plc_disegno"        # fingerprint of the page, see firma
+DISPOSIZIONE = "2."            # first characters of the fingerprint: how the pages are laid out. 2 = inputs wired from above (nothing before 2.7.0)
 RIMANDI = ("next_report", "previous_report")
 TABELLA = "plc_tabella"        # written by genera_plc.riga_tabella
 
@@ -38,13 +40,31 @@ def firma(c, i, num, testo):
         if f[0].i == i:
             v.append("f %s %s" % (num(f[1]), " ".join(sorted(map(capo, f[2:4])))))
     v += ["t " + re.sub(r"\s+", "", testo(x.get("text"))) for x in c.pagine[i].xml.findall("inputs/input")]
-    return hashlib.sha1("\n".join(sorted(v)).encode("utf-8")).hexdigest()[:16]
+    return DISPOSIZIONE + hashlib.sha1("\n".join(sorted(v)).encode("utf-8")).hexdigest()[:16]
+
+
+def di_prima(c, i):
+    """Was page i drawn by a version with another layout? It is kept as it is: only its texts follow the table."""
+    v = {s.info.get(DISEGNO) for s in portatori(c, i)} - {None, ""}
+    if v:
+        return not any(x.startswith(DISPOSIZIONE) for x in v)
+    # pages without fingerprint: the first versions, or made in a separate file. The boxes were 90 px high, the supply terminals 80 wide
+    for s in c.simboli.values():
+        d = c.defs.get(s.tipo_file) if s.pag.i == i else None
+        if d is not None and (re.search(r"/canale_(di|do|ai)\.elmt$", s.tipo_file) and d.get("height") == "90" or s.tipo_file.endswith("/alimentazione.elmt") and d.get("width") == "80"):
+            return True
+    return False
+
+
+def morsetti_alim(c, i):
+    """{name and terminal} of the supply terminals drawn on page i."""
+    return {frozenset((getattr(scritta(c, s, n), "text", None) or "").strip() for n in (0, 1)) for s in c.simboli.values() if s.pag.i == i and ALIMENTAZIONE.search(s.tipo_file)}
 
 
 def portatori(c, i):
     """Symbols of page i that keep its fingerprint: the channels, or the supply terminals of a page without channels."""
     v = [s for s in c.simboli.values() if s.pag.i == i]
-    return [s for s in v if CANALE.search(s.tipo_file)] or [s for s in v if s.tipo_file.endswith("/alimentazione.elmt")]
+    return [s for s in v if CANALE.search(s.tipo_file)] or [s for s in v if ALIMENTAZIONE.search(s.tipo_file)]
 
 
 def voci(riga):
@@ -213,16 +233,17 @@ def aggiorna(c, moduli, num, prima=None):
     return mod, chi, testi, resta, vecchi
 
 
-def descrizione(pagina, x, y, vecchia, nuova, testo, crea):
+def descrizione(pagina, x, y, vecchia, nuova, testo, crea, largo=114):
     """Writes the new description of the channel drawn in x, y on the <diagram>. False if the old one cannot be found (moved or deleted by hand).
-    testo: plain text of an <input>; crea: function(x, y, size, text) that makes one.
+    largo: room for it; testo: plain text of an <input>; crea: function(x, y, size, text) that makes one.
     """
     v = [(float(i.get("y") or 0), float(i.get("x") or 0), i, testo(i.get("text"))) for i in pagina.findall("inputs/input")]
     centro = lambda p: p[1] + 4 + g.preciso(p[3], float((i_font(p[2]) or "8"))) / 2
     sopra = sorted((p for p in v if y - 125 <= p[0] <= y - 62 and abs(centro(p) - x) <= 12), key=lambda p: p[0])
+    entra = sorted((p for p in v if y + 50 <= p[0] <= y + 100 and abs(centro(p) - x) <= 12), key=lambda p: p[0])      # under the inputs
     sotto = sorted((p for p in v if p[0] > y and abs(p[1] + 40 - x) < 20), key=lambda p: p[0])     # where the first versions wrote it
     piatto = lambda s: re.sub(r"\W+", "", s).upper()
-    for gruppo in (sopra, sotto):
+    for gruppo in (sopra, entra, sotto):
         if not gruppo:
             continue
         ora = piatto("".join(p[3] for p in gruppo))
@@ -233,10 +254,10 @@ def descrizione(pagina, x, y, vecchia, nuova, testo, crea):
         padre = pagina.find("inputs")
         for p in gruppo:
             padre.remove(p[2])
-        if gruppo is sopra:
-            r, pt, passo = g.sopra(nuova)
+        if gruppo is not sotto:
+            r, pt, passo = g.sopra(nuova, largo)
             for h, w in enumerate(r):
-                padre.append(crea(round(x - g.preciso(w, pt) / 2 - 4), y - 70 - (len(r) - 1 - h) * passo, pt, w))
+                padre.append(crea(round(x - g.preciso(w, pt) / 2 - 4), y - 70 - (len(r) - 1 - h) * passo if gruppo is sopra else y + 54 + h * passo, pt, w))
         else:
             for h, w in enumerate(g.a_capo(nuova, 8, 118)):
                 padre.append(crea(x - 40, gruppo[0][0] + h * 20, 8, w))

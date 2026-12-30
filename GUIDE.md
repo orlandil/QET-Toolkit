@@ -47,7 +47,7 @@ You use it in the browser, but everything stays on your computer: no connection 
 | Link the reference arrows between pages | **Check**, Page references |
 | Find duplicate labels, wires without a number, open references, spelling mistakes | **Check** |
 | Know what changed since the previous revision | **Compare** |
-| Change tables, rules and initial values | **Data** |
+| Change tables, rules and initial values | Start page, **Manage data**, or the **Data** tab |
 
 ---
 
@@ -72,6 +72,7 @@ The start page opens:
 - **Open a diagram**: choose a `.qet` file and the work tabs open.
 - **New project**: creates a diagram with the cover page filled in ([chapter 5](#5-new-project)).
 - **Open the catalogue**: the archive of your materials ([chapter 9](#9-catalogue-and-bill-of-materials-tab)).
+- **Manage data**: the tables of the program, from PLC modules to overload relays ([chapter 13](#13-data-tab-adapting-it-to-the-way-you-work)).
 
 You can change the language, English or Italian, at the top right. It also applies to the Excel tables and to the pages drawn in the diagram. The names of files and folders, and of the items in the settings, are in Italian in both languages.
 
@@ -133,7 +134,7 @@ You fill in the data only once. They go into the cover page, the title block of 
 - The **title block** is chosen, with a preview, from the ones installed with QElectroTech and your own. To always have yours in the list, put the `.titleblock` file in `personale/cartigli/`.
 - In your own title block you can use `%{cliente}` (customer), `%{commessa}` (job), `%{quadro}` (panel) and the other fields of the form.
 - You can leave installed power and rated current empty: when the diagram is finished, the Check tab proposes them.
-- To change the values already written when the form opens, copy `dati/copertina.csv` to `personale/` and edit the copy.
+- To change the values already written when the form opens, use **Manage data**, *Cover*.
 
 If the file already exists it is not overwritten: the new one is called `_2`, `_3` and so on.
 
@@ -159,7 +160,7 @@ You fill in a table of inputs and outputs, and the program draws the pages.
 - **Omron**: CP1E, CP1L, CP1W, CP2E, CJ1, CJ2, NJ, NX, NX1P2, NX102.
 - **Wago**: 750-430 and 750-530.
 
-They include digital, analogue, temperature and safety modules, CPUs with their network ports, and power supplies. If a module is missing, add it in **Data**, *PLC modules*, copying the pins from the manual. The *Pin source* column says where the pins come from and which ones to verify: read it before wiring.
+They include digital, analogue, temperature and safety modules, CPUs with their network ports, and power supplies. If a module is missing, add it in **Manage data**, *PLC modules*, copying the pins from the manual. The *Pin source* column says where the pins come from and which ones to verify: read it before wiring.
 
 For CP1L and CP2E choose the full part number on the label (e.g. `CP2E-N40DR-A`), because the terminals change with the power supply and the type of output.
 
@@ -182,7 +183,7 @@ Enter moves to the row below, Shift+Enter to the one above. You can paste a bloc
 | Termination | Component | Result |
 |---|---|---|
 | name, e.g. `X` or `XA30` | filled in | Wire, terminal, component, terminal and return to the common |
-| name, e.g. `X` or `XA30` | empty | Numbered wire down to the terminal, free below it: ready for the machine wiring or for spares |
+| name, e.g. `X` or `XA30` | empty | Numbered wire up to the terminal, free on the other side: ready for the machine wiring or for spares |
 | `REFERENCE` | ignored | Wire with the page reference arrow: the component is drawn on another page |
 | `RELAY` (outputs only) | empty or filled in | Wire straight to the coil of an interface relay, with return to the common. The label is `KA` + output number, e.g. `KA4.0` for Q4.0, unless you write another one |
 | empty | filled in | Wire straight to the component, without terminals (inside the panel) |
@@ -198,7 +199,9 @@ The `RELAY` coil is a normal QElectroTech symbol: link its contacts as usual. Wh
 
 ### Power supply lines
 
-- Every page with digital inputs or outputs always has the positive and the negative line, **at the same height on every page**. The other potentials have a fixed height too.
+- Every page with digital inputs or outputs always has the positive and the negative line: **on top for the inputs, at the bottom for the outputs**, always at the same height. The other potentials have a fixed height too.
+- On the inputs the wire comes down from the line to the component and enters the channel from above. If the channel has a terminal, there is one between the line and the component too.
+- The **supply** terminals of the module (L+, M, 24V, PE...) and the **commons** of the channels (1M, 1L, COM...) are on the left, before the channels. If there is no room beside 8 channels, they go on a page of their own, before the channels. In **Manage data**, *PLC modules*, they are two separate columns.
 - The lines are linked from one PLC page to the next with reference arrows. The first arrow is linked automatically if the diagram has only one free arrow with the same wire number; otherwise link it in QElectroTech.
 - The last arrow stays free: link it if the line goes on, otherwise delete it. As long as it is free, the Check tab reports it.
 - If a channel uses another potential, write it in the **Common** column: its line appears automatically.
@@ -213,7 +216,7 @@ The BaseUnit goes into the bill of materials as an auxiliary article of the modu
 
 - **PLC part numbers**: label, part number and description of all the modules, with the BaseUnit indented below its module.
 - **PLC summary**: all the channels of each module, with the page where they are.
-- **Module pages**: up to 8 channels per page. Small groups of the same module are put together, to use fewer pages.
+- **Module pages**: up to 8 channels per page, without splitting those of the same byte (e.g. I1.0 - I1.7). Inputs and outputs are always on different pages.
 
 ![PLC part numbers](immagini/guide/qet_elenco_codici.png)
 
@@ -232,6 +235,8 @@ LibreOffice works too. If you later add modules or change labels, export again.
 ### Redoing the pages
 
 Change the table and press **Insert in the diagram** again: the PLC pages are replaced, without duplicates.
+
+Pages made with version 2.6.0 or earlier, which had the input wires below, keep their drawing: only the texts follow the table. To get the new layout, delete them in QElectroTech and insert again.
 
 The PLC pages are always in the same order: part numbers, summary, then the modules as in the table.
 
@@ -434,7 +439,12 @@ It shows what changed between two revisions: components, wires, terminals, PLC c
 
 ## 13. Data tab: adapting it to the way you work
 
-All the tables and rules of the program can be changed here. Above each table you find what it is for and how to fill in each column.
+The tables and rules of the program can be changed in two places:
+
+- **Manage data**, on the start page: all the tables, without opening a diagram.
+- The **Data** tab of an open diagram: the tables used by the check. **All tables** opens the complete page.
+
+When you save a table, the open diagram is checked again with the new values.
 
 ![Data tab](immagini/guide/dati.png)
 
@@ -448,10 +458,25 @@ All the tables and rules of the program can be changed here. Above each table yo
 | Words | Correct words, preferred terms, phrases to correct, brands |
 | Pages | Pages excluded from the checks, fields required on the cover page |
 | Standard labels | The label rules of your own standard |
-| PLC modules | Pins and supplies of the modules |
+| PLC modules | Pins, supplies and commons of the modules |
 | PLC addresses | Your own numbering of inputs and outputs, if it differs from the usual one. It starts empty |
+| Cover | The values already filled in when you create a new project |
+| Personal words | The words accepted with "It is correct" in the Check tab |
 
-Your changes go to the `personale/` folder and apply to all diagrams. The initial values, in `dati/`, do not change: **Back to the initial values** restores them.
+PLC modules, PLC addresses and Cover are only in Manage data.
+
+**How to use it**
+
+- Click a cell and type. Double click or Enter to correct, Del to empty, Ctrl+Z to undo.
+- Ctrl+C and Ctrl+V copy and paste several cells at once, from and to Excel too. Drag to select them, or use Shift and the arrows.
+- Click a column title to sort; type in the box under the title to filter.
+- While there are unsaved changes, the name of the table has an asterisk and the changed cells are coloured. You can open other tables and come back: the changes wait until you save or undo them.
+- A wrong cell turns red and shows the reason. The table cannot be saved while there is an error.
+- In PLC modules, **Card** shows the module with its channels, supplies and commons, one terminal per line.
+- **Compare with a CSV** shows the differences between the open table and a file you choose. You tick only the rows you want to take; the rest of the table does not change.
+- At every save the previous version is kept, the last 20 of each table: get it back from **Previous versions**.
+
+Your changes go to the `personale/` folder and apply to all diagrams. The initial values, in `dati/`, do not change: **Back to the initial values** restores them. If you changed a table, the new rows of a later version of the program are added to yours. The values you wrote and the rows you removed stay as you left them.
 
 **The settings to look at first**
 
@@ -494,8 +519,8 @@ The initial values are indicative: verify them before using them.
 | The import from Excel finds no changes | Save the table in Excel, in `.xlsx` format, then import it |
 | The import from Excel stops | The rows were sorted without all their columns: use "Expand the selection", or export again |
 | "Page reference arrow not linked" on the PLC pages | It is the start or the end of a supply line, or a channel with REFERENCE: link it in QElectroTech, or delete it if you do not need it |
-| A PLC module is not redone | One of its pages was edited by hand: only the texts change. To get a new one, delete it in the diagram and insert again |
-| The part number of the module is unknown | Add it in Data, PLC modules, with the pins taken from the manual |
+| A PLC module is not redone | One of its pages was edited by hand, or made with version 2.6.0 or earlier: only the texts change. To get a new one, delete it in the diagram and insert again |
+| The part number of the module is unknown | Add it in Manage data, PLC modules, with the pins taken from the manual |
 
 To report a bug, open an issue on [GitHub](https://github.com/orlandil/QET-Toolkit/issues), with a made-up diagram and no customer data.
 

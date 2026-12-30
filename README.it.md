@@ -31,9 +31,9 @@ La pagina si apre nel browser, con una scheda per ogni lavoro:
 | **Distinta** | Dati per la distinta di QElectroTech, con un catalogo proprio |
 | **Confronto** | Cosa è cambiato tra due revisioni di uno schema: componenti, fili, morsetti, canali PLC, testi e cartiglio. L'elenco si stampa o si esporta in Excel |
 | **Controllo** | Sigle, rimandi, fili, morsetti e indirizzi PLC; fusibili e termiche rispetto a fili, carico e tabelle; ortografia e termini non uniformi |
-| **Dati** | Le tabelle e le regole usate dal programma |
+| **Dati** | Le tabelle e le regole usate dal programma, modificabili come in un foglio di calcolo |
 
-Avviato senza un file, il programma mostra tre pulsanti: apri uno schema, crea un progetto nuovo con la copertina già compilata, apri il catalogo dei materiali. Il progetto nuovo ha già compilati anche il cartiglio (scelto tra quelli installati con QElectroTech o i tuoi, con l'anteprima) e le proprietà del progetto, con gli stessi dati. Il catalogo si esporta in Excel e si reimporta; finché non ne hai uno tuo ne vedi uno piccolo di esempio.
+Avviato senza un file, il programma mostra quattro pulsanti: apri uno schema, crea un progetto nuovo con la copertina già compilata, apri il catalogo dei materiali, gestisci tutte le tabelle dei dati. Il progetto nuovo ha già compilati anche il cartiglio (scelto tra quelli installati con QElectroTech o i tuoi, con l'anteprima) e le proprietà del progetto, con gli stessi dati. Il catalogo si esporta in Excel e si reimporta; finché non ne hai uno tuo ne vedi uno piccolo di esempio.
 
 Prima della prima modifica lo schema originale viene messo nella cartella `TOOLKIT_DATA` e non viene più toccato; l'ultima modifica si può annullare. Nella stessa cartella ci sono tabelle, rapporti e backup: accanto resta solo lo schema, sempre all'ultima versione. "Chiudi e apri in QET" chiude il programma e lo apre in QElectroTech.
 
@@ -55,6 +55,7 @@ Prendi lo zip dall'[ultima versione](https://github.com/orlandil/QET-Toolkit/rel
 
 | Versione | Funzioni nuove |
 |---|---|
+| **2.7.0** | Pagine PLC: negli ingressi il filo entra dall'alto, con positivo e negativo in alto; alimentazioni del modulo e comuni dei canali separati, prima dei canali; ingressi e uscite su pagine diverse · Gestione dati: tutte le tabelle si cambiano come in un foglio di calcolo, con controllo degli errori, versioni precedenti e confronto con un CSV · Pagine a tutta larghezza · Windows: la scelta del file funziona anche senza tkinter |
 | **2.6.0** | Archivio materiali nel formato dell'elenco materiali di QElectroTech: lo stesso file vale nei due programmi · Più articoli insieme: elimina, preferiti, stesso valore in una colonna · Misure, montaggio, asse DIN, dati elettrici, numero d'ordine · Accessori legati al loro articolo principale |
 | **2.5.0** | Un comando solo per i numeri di filo: nasconde i doppi, rimette visibili quelli che mancano, scrive ognuno accanto al suo filo · Il lato parte da quello impostato nel progetto di QElectroTech |
 | **2.4.0** | Lato dei numeri di filo: a sinistra o a destra dei fili verticali, sopra o sotto quelli orizzontali, su tutto lo schema o su alcune pagine |
@@ -83,7 +84,7 @@ Su Windows fai doppio clic su `avvia_windows.bat` o trascinaci sopra lo schema `
 
 ## Dati modificabili
 
-Tabelle e regole sono file CSV nella cartella `dati/`. Le righe che iniziano con `#`, in cima a ogni file, spiegano a cosa serve e come si compila ogni colonna. Si cambiano dalla scheda "Dati": le modifiche vanno in `personale/`, che ha la precedenza.
+Tabelle e regole sono file CSV nella cartella `dati/`. Le righe che iniziano con `#`, in cima a ogni file, spiegano a cosa serve e come si compila ogni colonna. Si cambiano da "Gestione dati", nella pagina di avvio, o dalla scheda "Dati" di uno schema: le modifiche vanno in `personale/`, che ha la precedenza. Una versione nuova del programma può aggiungere righe alle tue tabelle, ma non cambia e non toglie le tue.
 
 I valori in `dati/` sono punti di partenza da verificare. Nei moduli PLC la colonna "Fonte pin" dice da dove arrivano i pin e quali sono da controllare.
 

@@ -177,7 +177,7 @@ def fogli(c):
     return r
 
 
-TIPI_PLC = {"DI": "Ingresso", "DO": "Uscita", "AI": "Ingresso analogico", "AO": "Uscita analogica", "NET": "Porta di rete", "ENC": "Segnale encoder", "MOD": "Senza canali", "ALIM": "Alimentazione"}
+TIPI_PLC = {"DI": "Ingresso", "DO": "Uscita", "AI": "Ingresso analogico", "AO": "Uscita analogica", "NET": "Porta di rete", "ENC": "Segnale encoder", "MOD": "Senza canali", "ALIM": "Alimentazione", "COM": "Comune"}
 CANALI = (("des", "Descrizione"), ("campo", "Componente"), ("mors", "Terminazione"), ("com", "Comune"), ("dis", "Disegna"))
 
 
@@ -216,7 +216,7 @@ def fogli_plc(M):
     """The I/O table of the PLC tab: a single sheet, one row per channel. M: the modules of genera_plc.moduli."""
     voci = collections.OrderedDict()
     for chiave, (m, g, x) in canali_plc(M).items():
-        voci[chiave] = ([m["sigla"], m["codice"], T(TIPI_PLC[g["tipo"]]), x["ad"], x["pin"]] + [T("no" if x["dis"] == "no" else "sì") if p == "dis" else x[p] for p, _ in CANALI], "%s, %s" % (m["sigla"], x["ad"]), "canale " + x["ad"],
+        voci[chiave] = ([m["sigla"], m["codice"], T(TIPI_PLC["COM" if g["tipo"] == "ALIM" and x.vero.get("comune") else g["tipo"]]), x["ad"], x["pin"]] + [T("no" if x["dis"] == "no" else "sì") if p == "dis" else x[p] for p, _ in CANALI], "%s, %s" % (m["sigla"], x["ad"]), "canale " + x["ad"],
                         lambda p, v, chiave=chiave: [((chiave, "plc", p), _disegna(v) if p == "dis" else " ".join(v.split()))], ("des", "campo", "mors", "com") if g["tipo"] == "ALIM" else ("campo", "mors", "com") if g["tipo"] in ("AI", "AO", "NET", "ENC") else ())
     return [("PLC", [(t, None) for t in ("Modulo", "Codice", "Tipo", "Indirizzo", "Pin")] + [(t, p) for p, t in CANALI], voci)]
 

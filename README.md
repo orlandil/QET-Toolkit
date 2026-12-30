@@ -31,9 +31,9 @@ The page opens in your browser, with one tab per job:
 | **Bill of materials** | Data for the QElectroTech bill of materials, with your own catalogue |
 | **Compare** | What changed between two revisions of a project: components, wires, terminals, PLC channels, texts and title block. The list can be printed or exported to Excel |
 | **Check** | Labels, cross-references, wires, terminals and PLC addresses; fuses and overload relays against wires, load and tables; spelling and inconsistent terms |
-| **Data** | The tables and rules used by the program |
+| **Data** | The tables and rules used by the program, edited like a spreadsheet |
 
-Started without a file, the program shows three buttons: open a project, create a new one with the cover page already filled in, or open the materials catalogue. A new project also gets its title block (chosen from the ones installed with QElectroTech or your own, with a preview) and its project properties filled in from the same data. The catalogue can be exported to Excel and imported back; until you have your own you see a small sample one.
+Started without a file, the program shows four buttons: open a project, create a new one with the cover page already filled in, open the materials catalogue, or manage all the data tables. A new project also gets its title block (chosen from the ones installed with QElectroTech or your own, with a preview) and its project properties filled in from the same data. The catalogue can be exported to Excel and imported back; until you have your own you see a small sample one.
 
 Before the first change the original project is put aside in the `TOOLKIT_DATA` folder and never touched again; the last change can be undone. Tables, reports and backups are in the same folder, so next to you there is only the project, always at its latest version. "Close and open in QET" ends the program and opens it in QElectroTech.
 
@@ -55,6 +55,7 @@ Take the zip from the [latest release](https://github.com/orlandil/QET-Toolkit/r
 
 | Version | New features |
 |---|---|
+| **2.7.0** | PLC pages: the wire enters the inputs from above, with positive and negative at the top; module supplies and channel commons kept apart, before the channels; inputs and outputs on different pages · Manage data: all the tables are edited like a spreadsheet, with error checking, previous versions and comparison with a CSV · Pages use the full width of the window · Windows: choosing the file works without tkinter too |
 | **2.6.0** | Materials catalogue in the format of the QElectroTech materials list: the same file works in both programs · Several articles at once: delete, favourites, same value in a column · Sizes, mounting, DIN axis, electrical ratings, order number · Accessories tied to their main article |
 | **2.5.0** | One command for the wire numbers: hides the repeated ones, shows again the missing ones, puts each one beside its wire · The side starts from the one set in the QElectroTech project |
 | **2.4.0** | Side of the wire numbers: left or right of vertical wires, above or below horizontal ones, on the whole project or on some pages |
@@ -83,7 +84,7 @@ On Windows, double-click `avvia_windows.bat` or drop the `.qet` file on it. Ever
 
 ## Editable data
 
-Tables and rules are CSV files in the `dati/` folder. The lines starting with `#` at the top of each file explain what it is for and how to fill in each column. You can edit them from the "Data" tab: your changes go to `personale/`, which takes precedence.
+Tables and rules are CSV files in the `dati/` folder. The lines starting with `#` at the top of each file explain what it is for and how to fill in each column. You can edit them from "Manage data", on the start page, or from the "Data" tab of a project: your changes go to `personale/`, which takes precedence. A new version of the program can add rows to your tables, but it does not change or remove yours.
 
 The values in `dati/` are starting points to be verified. For PLC modules, the "Fonte pin" column says where the pins come from and which ones still need checking.
 
