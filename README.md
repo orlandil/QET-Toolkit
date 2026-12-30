@@ -14,7 +14,7 @@ The interface is in English and Italian. It follows the language of your compute
 
 ## Open project, looking for maintainers
 
-The author does not have time to manage it alone. Fixes and improvements are welcome as pull requests; for a bug, an issue is enough. English and Italian are both fine. If you would like to look after the project over time, say so in an issue: you can become a collaborator.
+The author does not have time to manage it alone. Fixes and improvements are welcome as pull requests; for a bug, an issue is enough. English and Italian are both fine. If you would like to look after the project over time, say so in an issue: you can become a collaborator. What the program does, file by file, and where help is useful: [list of functions](FUNCTIONS.md).
 
 `controlla_qet.py` starts with an overview of the code and a glossary of the Italian names. Before proposing a change, run the tests: `python3 -m unittest discover -s test`. For PLC module pins, give the manual and the page.
 

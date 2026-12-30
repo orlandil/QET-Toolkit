@@ -14,7 +14,7 @@ La pagina è in italiano e in inglese: segue la lingua del computer e si cambia 
 
 ## Progetto aperto, cerca chi lo segua
 
-Chi lo ha creato non ha tempo di gestirlo da solo. Correzioni e miglioramenti sono benvenuti con una *pull request*; per un errore basta una *issue*. Vanno bene sia l'italiano sia l'inglese. Se vuoi occuparti del progetto con continuità, scrivilo in una *issue*: si può diventare collaboratori.
+Chi lo ha creato non ha tempo di gestirlo da solo. Correzioni e miglioramenti sono benvenuti con una *pull request*; per un errore basta una *issue*. Vanno bene sia l'italiano sia l'inglese. Se vuoi occuparti del progetto con continuità, scrivilo in una *issue*: si può diventare collaboratori. Cosa fa il programma, file per file, e dove serve aiuto: [elenco delle funzioni](FUNCTIONS.md) (in inglese).
 
 `controlla_qet.py` comincia con una guida al codice e un glossario dei nomi. Prima di proporre una modifica lancia le prove: `python3 -m unittest discover -s test`. Per i pin dei moduli PLC indica manuale e pagina.
 
