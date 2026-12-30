@@ -162,7 +162,7 @@ Compili una tabella di ingressi e uscite, e il programma disegna le pagine.
 
 Comprendono digitali, analogici, temperatura, sicurezza, CPU con porte di rete e alimentatori. Un modulo che manca si aggiunge in **Gestione dati**, *Moduli PLC*, copiando i pin dal manuale. La colonna *Fonte pin* dice da dove arrivano i pin e quali verificare: leggila prima di cablare.
 
-Per CP1L e CP2E scegli il codice completo dell'etichetta (es. `CP2E-N40DR-A`), perché i morsetti cambiano con l'alimentazione e il tipo di uscita.
+Per CP1L e CP2E scegli il codice completo dell'etichetta (es. `CP2E-N40DR-A`), perché i pin cambiano con l'alimentazione e il tipo di uscita.
 
 **★ Preferiti** apre l'elenco dei moduli che usi di più. La stella li porta in cima alla ricerca.
 
@@ -208,7 +208,9 @@ La bobina di `RELAY` è un simbolo normale di QElectroTech: ci colleghi i contat
 
 ### Basette ET 200SP
 
-Accanto alla sigla scegli la basetta. La **chiara** (`…0DA0`) porta l'alimentazione e ha i morsetti L+ e M disegnati. La **scura** (`…0BA0`) prende l'alimentazione da quella alla sua sinistra, quindi L+ e M partono senza spunta. Il primo modulo nasce con la chiara, gli altri con la scura: metti una chiara dove inizia un nuovo gruppo di alimentazione.
+Accanto alla sigla scegli la basetta. La **chiara** (`…0DA0`) porta l'alimentazione e ha i pin L+ e M disegnati. La **scura** (`…0BA0`) prende l'alimentazione da quella alla sua sinistra, quindi L+ e M partono senza spunta. Il primo modulo nasce con la chiara, gli altri con la scura: metti una chiara dove inizia un nuovo gruppo di alimentazione.
+
+Alcuni moduli ET200SP hanno anche pin che danno il +24 V ai sensori, o lo 0 V ai carichi (per esempio i pin 9-16 di `6ES7131-6BF01-0BA0`). Sono tra i **comuni** e partono senza spunta: se li usi, spunta quelli che servono. Il +24 V che esce dal modulo ha un filo suo, per esempio `+24V-A7.1`: scrivilo in *Comune* nei canali che lo usano.
 
 La basetta entra nella distinta come articolo ausiliario del modulo.
 
@@ -474,7 +476,7 @@ Moduli PLC, Indirizzi PLC e Copertina sono solo in Gestione dati.
 - Clic sul titolo di una colonna per ordinare; nella casella sotto il titolo scrivi per filtrare.
 - Finché ci sono modifiche non salvate, accanto al nome della tabella c'è un asterisco e le caselle cambiate sono colorate. Puoi aprire altre tabelle e tornare: le modifiche restano in sospeso finché non salvi o annulli.
 - Una casella sbagliata diventa rossa, con il motivo. Finché c'è un errore non si salva.
-- In Moduli PLC, **Scheda** mostra il modulo con canali, alimentazioni e comuni, un morsetto per riga.
+- In Moduli PLC, **Scheda** mostra il modulo con canali, alimentazioni e comuni, un pin per riga.
 - **Confronta con un CSV** mostra le differenze tra la tabella aperta e un file scelto da te. Spunti solo le righe che vuoi prendere; il resto della tabella non cambia.
 - A ogni salvataggio la versione di prima resta da parte, le ultime 20 per tabella: si riprende da **Versioni precedenti**.
 

@@ -401,17 +401,17 @@ A cosa serve: i numeri e le abitudini usati nei calcoli, nei controlli e nelle p
 il nome dell'impostazione, fisso;the name of the setting, fixed
 il valore da usare. I decimali si scrivono con la virgola. Quando servono più valori si separano con uno spazio;the value to use. Decimals are written with a comma (a point works too). When several values are needed separate them with a space
 a cosa serve la voce, fissa;what the item is for, fixed
-A cosa serve: i moduli che puoi aggiungere nella scheda PLC, con i loro morsetti. Da qui vengono indirizzi, pin e alimentazioni delle pagine PLC.;What it is for: the modules you can add in the PLC tab, with their terminals. Addresses, pins and supplies of the PLC pages come from here.
+A cosa serve: i moduli che puoi aggiungere nella scheda PLC, con i loro pin. Da qui vengono indirizzi, pin e alimentazioni delle pagine PLC.;What it is for: the modules you can add in the PLC tab, with their pins. Addresses, pins and supplies of the PLC pages come from here.
 Una riga per ogni tipo di canale: una CPU con ingressi e uscite ha due righe con lo stesso codice. I pin vanno copiati dal manuale, non a memoria.;One row per channel type: a CPU with inputs and outputs has two rows with the same part number. Copy the pins from the manual, not from memory.
 il codice del costruttore. Con * in fondo vale per tutta la serie, es. CP2E-N40*;the manufacturer's part number. With * at the end it applies to the whole series, e.g. CP2E-N40*
 il costruttore, es. OMRON;the manufacturer, e.g. OMRON
 cosa si legge nel riepilogo, es. CPU 24 ingressi / 16 uscite;what the summary shows, e.g. CPU 24 inputs / 16 outputs
 DI = ingressi digitali, DO = uscite digitali, AI = ingressi analogici, AO = uscite analogiche, NET = porte di rete (CPU e bus adapter), ENC = segnali di un encoder, MOD = modulo senza canali, con la sola alimentazione o niente;DI = digital inputs, DO = digital outputs, AI = analogue inputs, AO = analogue outputs, NET = network ports (CPUs and bus adapters), ENC = signals of an encoder, MOD = module without channels, with only the supply or nothing
 quanti canali di quel tipo. Deve essere uguale al numero dei pin. Per NET quante porte, per ENC quanti segnali, per MOD 0;how many channels of that type. It must be equal to the number of pins. For NET the number of ports, for ENC the number of signals, for MOD 0
-i morsetti dei canali in ordine, separati da uno spazio. Per gli analogici la coppia più/meno con la barra, es. X11.2/X11.1. Per NET porta:connettore, es. X1.P3:RJ45. Per ENC segnale:morsetto, es. A:1. Per MOD vuoto;the terminals of the channels in order, separated by a space. For analogue ones the plus/minus pair with a slash, e.g. X11.2/X11.1. For NET port:connector, e.g. X1.P3:RJ45. For ENC signal:terminal, e.g. A:1. Empty for MOD
+i pin dei canali in ordine, separati da uno spazio. Per gli analogici la coppia più/meno con la barra, es. X11.2/X11.1. Per NET porta:connettore, es. X1.P3:RJ45. Per ENC segnale:pin, es. A:1. Per MOD vuoto;the pins of the channels in order, separated by a space. For analogue ones the plus/minus pair with a slash, e.g. X11.2/X11.1. For NET port:connector, e.g. X1.P3:RJ45. For ENC signal:pin, e.g. A:1. Empty for MOD
 solo per gli indirizzi Omron tipo 0.00: dopo quanti canali cambia il numero prima del punto. Vuoto o 0 = 16;only for Omron addresses like 0.00: after how many channels the number before the point changes. Empty or 0 = 16
-i morsetti che alimentano il modulo (es. L+, M, 24V, 0V, L1, N, PE), separati da uno spazio. Ognuno è morsetto:nome:potenziale, es. X10.1:L+:+ oppure X10.3:PE:PE. Il + e il - diventano plc_positivo e plc_negativo delle Impostazioni;the terminals that supply the module (e.g. L+, M, 24V, 0V, L1, N, PE), separated by a space. Each one is terminal:name:potential, e.g. X10.1:L+:+ or X10.3:PE:PE. + and - become plc_positivo and plc_negativo of the Settings
-i morsetti comuni a un gruppo di canali (es. Siemens 1M, 1L, 3L+, Omron COM), scritti allo stesso modo, es. X10.6:1M:- oppure COM:04-07:+;the terminals shared by a group of channels (e.g. Siemens 1M, 1L, 3L+, Omron COM), written the same way, e.g. X10.6:1M:- or COM:04-07:+
+i pin che alimentano il modulo (es. L+, M, 24V, 0V, L1, N, PE), separati da uno spazio. Ognuno è pin:nome:potenziale, es. X10.1:L+:+ oppure X10.3:PE:PE. Il + e il - diventano plc_positivo e plc_negativo delle Impostazioni;the pins that supply the module (e.g. L+, M, 24V, 0V, L1, N, PE), separated by a space. Each one is pin:name:potential, e.g. X10.1:L+:+ or X10.3:PE:PE. + and - become plc_positivo and plc_negativo of the Settings
+i pin comuni a un gruppo di canali (es. Siemens 1M, 1L, 3L+, Omron COM), scritti allo stesso modo, es. X10.6:1M:- oppure COM:04-07:+. Qui stanno anche i pin per sensori e carichi dei moduli ET200SP, che partono senza spunta. Nel potenziale % diventa la sigla del modulo, es. +24V-%.1 = +24V-A7.1;the pins shared by a group of channels (e.g. Siemens 1M, 1L, 3L+, Omron COM), written the same way, e.g. X10.6:1M:- or COM:04-07:+. The pins for sensors and loads of the ET200SP modules are here too, and start without a tick. In the potential, % becomes the label of the module, e.g. +24V-%.1 = +24V-A7.1
 manuale e pagina da cui vengono i pin. Se contiene VERIF il programma avvisa che sono da verificare;manual and page the pins come from. If it contains VERIF the program warns that they must be verified
 A cosa serve: spiega al programma che pagine sono, guardando il titolo della pagina nel cartiglio.;What it is for: tells the program what the pages are, from the page title in the title block.
 "esclusa = i simboli di quella pagina non vengono controllati (sigle, morsetti, protezioni, distinta). morsettiere = la pagina è il disegno di una morsettiera. copertina = campo che deve essere compilato sulla prima pagina. ordine = ordine delle pagine nel tuo standard: conta la posizione delle righe, dall'alto in basso, e si controlla solo con la casella ""standard aziendale""";"excluded = the symbols of that page are not checked (labels, terminals, protections, bill of materials). terminal strips = the page is the drawing of a terminal strip. cover = field that must be filled in on the first page. order = page order in your standard: the position of the rows counts, from top to bottom, and it is checked only with the ""company standard"" box"
@@ -1365,7 +1365,7 @@ scura, senza alimentazione;dark, without supply
 BaseUnit chiara, con alimentazione;Light BaseUnit, with supply
 BaseUnit scura, senza alimentazione;Dark BaseUnit, without supply
 MODULO;MODULE
-Niente da compilare: nelle pagine vanno la sigla, il codice e i morsetti di alimentazione, se ne ha.;Nothing to fill in: the pages show the label, the part number and the supply terminals, if any.
+Niente da compilare: nelle pagine vanno la sigla, il codice e i pin di alimentazione, se ne ha.;Nothing to fill in: the pages show the label, the part number and the supply pins, if any.
 CPU CJ2M con EtherNet/IP;CJ2M CPU with EtherNet/IP
 CPU CJ2H con EtherNet/IP;CJ2H CPU with EtherNet/IP
 Alimentatore NJ 100-240 Vac;NJ power supply 100-240 Vac
@@ -1522,17 +1522,17 @@ Rimetto i valori di partenza di questa tabella? La tua resta tra le versioni pre
 Modulo nuovo;New module
 Canali: {1};Channels: {1}
 Nome;Name
-+ Morsetto;+ Terminal
++ Pin;+ Pin
 + Canale;+ Channel
-Elimina morsetto;Delete terminal
+Elimina pin;Delete pin
 Alimentazioni del modulo;Module supplies
 Comuni dei canali;Channel commons
 Sposta nei comuni;Move to commons
 Sposta nelle alimentazioni;Move to supplies
-I nomi dei morsetti si scrivono senza spazi.;Terminal names are written without spaces.
-Un canale è senza morsetto: scrivilo o togli il canale.;A channel has no terminal: write it or remove the channel.
-Ogni alimentazione e ogni comune vuole morsetto, nome e potenziale, senza i due punti.;Every supply and every common needs terminal, name and potential, without colons.
-"riga {1n}, {2}: ""{3}"" va scritto come morsetto:nome:potenziale";"row {1}, {2t}: ""{3}"" must be written as terminal:name:potential"
+I nomi dei pin si scrivono senza spazi.;Pin names are written without spaces.
+Un canale è senza pin: scrivilo o togli il canale.;A channel has no pin: write it or remove the channel.
+Ogni alimentazione e ogni comune vuole pin, nome e potenziale, senza i due punti.;Every supply and every common needs pin, name and potential, without colons.
+"riga {1n}, {2}: ""{3}"" va scritto come pin:nome:potenziale";"row {1}, {2t}: ""{3}"" must be written as pin:name:potential"
 non salvato. riga {1n}: scrivi una parola sola;not saved. row {1}: write a single word
 copia non trovata;copy not found
 A cosa serve: i valori già scritti quando crei un progetto nuovo. Nel modulo li puoi sempre cambiare.;What it is for: the values already filled in when you create a new project. You can always change them in the form.

@@ -82,6 +82,9 @@ def trova(cat,codice,t):
 def della_serie(codice,serie):
     """CP1E-N30DR* also matches part numbers written without dashes (CP1EN30DR-D)."""
     return serie.endswith('*') and codice.replace('-','').startswith(serie[:-1].replace('-',''))
+def spento(codice,bas,pin,comune):
+    """'no' if the supply terminal starts without its tick: L+ and M of a dark base (fed by the one on its left), and the terminals for sensors and loads of the ET200SP modules."""
+    return 'no' if bas==SCURA and pin in ('L+','M') or comune and con_basetta(codice) else ''
 def prepara(righe,mod,imp=None,altri=()):
     """From table rows to modules with all their channels. A row may have '_dove': where to report its errors.
     altri: part numbers of other modules of the same PLC, for the rules of the addresses.
@@ -132,8 +135,10 @@ def prepara(righe,mod,imp=None,altri=()):
     for s,g in M.items():
         for b in g.values():
             b['bas']=bas.get(s,'');b['pm']=ruolo['+'],ruolo['-']        # names of the usual positive and negative
-            solito=lambda pin:'no' if b['bas']==SCURA and pin in ('L+','M') else ''       # the dark base is fed by the one on its left
-            b['alim']=[dict(pin=a,nome=n,pot=v,comune=(a,n,v) in b['c']['comuni'],dis={'si':'','no':'no'}[scelte[s,a]] if (s,a) in scelte else solito(a)) for a,n,v in b['c']['alim']]
+            qui=lambda z:(z[0],z[1],z[2].replace('%',s))        # % = label of the module: a potential of this module only
+            b['propri']=[z[2].replace('%',s) for z in b['c']['alim'] if '%' in z[2]]
+            b['c'].update(alim=[qui(z) for z in b['c']['alim']],comuni={qui(z) for z in b['c']['comuni']})
+            b['alim']=[dict(pin=a,nome=n,pot=v,comune=(a,n,v) in b['c']['comuni'],dis={'si':'','no':'no'}[scelte[s,a]] if (s,a) in scelte else spento(b['c']['Codice'],b['bas'],a,(a,n,v) in b['c']['comuni'])) for a,n,v in b['c']['alim']]
             b['c']['alim']=[z for z,a in zip(b['c']['alim'],b['alim']) if a['dis']!='no']
     return M
 # --- I/O table edited on screen (PLC tab of controlla_qet.py): list of modules, each with all its channels
@@ -161,7 +166,7 @@ def righe(M):
     v=[]
     for i,m in enumerate(M,1):
         s=str(m.get('sigla','')).strip()
-        al=' '.join(f"{a['pin']}={'no' if a.get('dis')=='no' else 'si'}" for a in m.get('alim') or [] if (a.get('dis')=='no')!=(m.get('bas')==SCURA and a['pin'] in ('L+','M')))
+        al=' '.join(f"{a['pin']}={'no' if a.get('dis')=='no' else 'si'}" for a in m.get('alim') or [] if (a.get('dis')=='no')!=bool(spento(m['codice'].strip(),m.get('bas'),a['pin'],a.get('comune'))))
         for g in m['gruppi']:
             if not g['canali']:v.append(dict({c:'' for c in COLONNE},Modulo=s,Codice=m['codice'].strip(),Tipo=g['tipo'],Basetta=m.get('bas') or '',Morsetti=al,_dove=f"modulo {s or i}"))
             for k,c in enumerate(g['canali']):
@@ -363,16 +368,19 @@ ALTEZZE=(580,600,620)      # lines of the usual positive, of the usual negative 
 def ordine(v):
     """Lines from top to bottom: mains, positives, negative, earth."""
     return (3 if v.upper()=='PE' else 2 if v.startswith('-') or v.upper() in ('0V','M') else 1 if v.startswith('+') or '24' in v else 0)
-def altezze(nomi,pm):
-    """{potential: height of its line}: a potential keeps the same height on every page."""
-    r=dict(zip(pm,ALTEZZE));altri=sorted((v for v in dict.fromkeys(nomi) if v not in r and ordine(v)<3),key=lambda v:-ordine(v))
-    passo=20 if len(altri)<3 else 10
-    return dict({v:ALTEZZE[2] for v in nomi if v not in r and ordine(v)==3},**r,**{v:ALTEZZE[0]-passo*k for k,v in enumerate(altri,1)})
-def linee_alimentazione(P,usi,pm,uscite=()):
+def altezze(nomi,pm,propri=(),su=False):
+    """{potential: height of its line}: a potential keeps the same height on every page.
+    propri: for each module, the potentials that only it has. Two modules use the same heights for them. su: inputs, where only 4 lines fit above the positive: the others go below the earth."""
+    nomi=list(dict.fromkeys(nomi));miei=[[v for v in dict.fromkeys(L) if v in nomi] for L in propri];tolti={v for L in miei for v in L}
+    r=dict(zip(pm,ALTEZZE));altri=sorted((v for v in nomi if v not in r and v not in tolti and ordine(v)<3),key=lambda v:-ordine(v))
+    posto=dict({v:k for k,v in enumerate(altri,1)},**{v:len(altri)+k for L in miei for k,v in enumerate(L,1)});n=max(posto.values(),default=0)
+    passo=20 if n<3 else 10
+    return dict({v:ALTEZZE[2] for v in nomi if v not in r and ordine(v)==3},**r,**{v:ALTEZZE[2]+10*(k-3) if su and tolti and k>4 else ALTEZZE[0]-passo*k for v,k in posto.items()})
+def linee_alimentazione(P,usi,pm,uscite=(),propri=()):
     """One horizontal line per potential at the bottom of every page, from arrow to arrow, linked page after page.
     usi: [(page, {potential: [(element, terminal)]})]; pm: usual positive and negative; uscite: potentials that go on after the last page.
     """
-    catene={};alte,alto=(altezze([k for p,v in usi if bool(p['su'])==su for k in v],pm) for su in (False,True))      # inputs: the same lines, 480 px higher
+    catene={};alte,alto=(altezze([k for p,v in usi if bool(p['su'])==su for k in v],pm,propri,su) for su in (False,True))      # inputs: the same lines, 480 px higher
     for p,v in usi:
         for pot in sorted(v,key=ordine):catene.setdefault(pot,[]).append((p,alto[pot]-480 if p['su'] else alte[pot],v[pot]))
     for pot,L in catene.items():
@@ -587,7 +595,7 @@ def genera(M,nat,frecce=True,uscite=(),numero=lambda k,c=None:str(k),basi=None,e
                         if len(r)>2 or largo('\n'.join(r),c)>w:c=5;r=a_capo(t,c,w)
                         t='<br/>'.join(X(z) for z in r)
                     p0['i'].append((x0+bl*500+dx,y0+30+i*20-(4 if '<br/>' in t else 0),c,t))
-    if frecce and usi:linee_alimentazione(P,usi,next(b['pm'] for g in M.values() for b in g.values()),uscite)
+    if frecce and usi:linee_alimentazione(P,usi,next(b['pm'] for g in M.values() for b in g.values()),uscite,[[v for b in g.values() for v in b['propri']] for g in M.values()])
     return P
 AIUTO_IT = """Genera pagine PLC per QElectroTech da una tabella I/O.
 uso: python3 genera_plc.py tabella.csv uscita.qet [--stabile]

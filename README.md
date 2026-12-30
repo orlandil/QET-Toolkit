@@ -57,6 +57,7 @@ Open the [latest release](https://github.com/orlandil/QET-Toolkit/releases/lates
 
 | Version | New features |
 |---|---|
+| **2.7.2** | PLC pages: ET200SP module pins that supply sensors and loads, to be ticked if you use them |
 | **2.7.1** | PLC pages: if a module is already drawn on a page made by hand, the program asks whether to insert it anyway or skip it |
 | **2.7.0** | PLC pages: the wire enters the inputs from above, with positive and negative at the top; module supplies and channel commons kept apart, before the channels; inputs and outputs on different pages · Manage data: all the tables are edited like a spreadsheet, with error checking, previous versions and comparison with a CSV · Pages use the full width of the window · Windows: choosing the file works without tkinter too |
 | **2.6.0** | Materials catalogue in the format of the QElectroTech materials list: the same file works in both programs · Several articles at once: delete, favourites, same value in a column · Sizes, mounting, DIN axis, electrical ratings, order number · Accessories tied to their main article |

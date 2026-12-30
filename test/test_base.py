@@ -633,6 +633,43 @@ class Prove(unittest.TestCase):
         M[1]["bas"] = "6ES7193-XXXX"
         self.assertIn("non riconosciuta", q.plc("plc_controlla", {"m": M}, f)["errori"][0])
 
+    def test_morsetti_sensori_et200sp(self):
+        """The terminals for sensors and loads start without tick; when ticked they have a potential of their own module, that a channel can use."""
+        f = Path(self.tmp.name) / "vuoto.qet"
+        f.write_text('<project title="x" version="0.100.0"><diagram order="1" title="A" cols="17" colsize="60" rows="8" rowsize="80" height="640"><elements/><conductors/></diagram><collection/></project>', encoding="utf-8")
+        M = []
+        for k in ("6ES7131-6BF01-0BA0", "6ES7131-6BF01-0BA0", "6ES7136-6BA00-0CA0", "6ES7132-6BF01-0BA0", "6ES7138-6AA01-0BA0"):
+            M.append(q.plc("plc_nuovo", {"m": M, "codice": k}, f)["modulo"])
+        for m in M:
+            self.assertEqual({a["dis"] for a in m["alim"] if a["comune"]}, {"no"})
+        self.assertNotIn("9=", q.plc_testo(M))
+        self.assertEqual([a["pot"] for a in M[1]["alim"] if a["pin"] in ("9", "10", "11")], ["+24V-A2.1", "+24V-A2.2", "+24V-A2.1"])
+        prima = self._inserisci(f, M, True)[0].read_bytes()
+        self.assertFalse([w for w in (b"+24V-A", b"+VS0-A3") if w in prima])
+        for m in M:
+            for a in m["alim"]:
+                if a["pin"] in ("9", "10", "12"):
+                    a["dis"] = ""
+        M[1]["gruppi"][0]["canali"][0].update(des="SENSORE", campo="B1", com="+24V-A2.1")
+        self.assertEqual(M, q.plc_leggi(q.plc_testo(M)))
+        for stabile in (True, False):
+            out, _ = self._inserisci(f, M, stabile)
+            n = [x.get("num") for x in ET.fromstring(out.read_bytes()).iter("conductor")]
+            for w in ("+24V-A1.1", "+24V-A1.2", "+24V-A2.1", "+24V-A2.2", "+VS0-A3", "+VS1-A3"):
+                self.assertIn(w, n)
+            self.assertGreater(n.count("+24V-A2.1"), n.count("+24V-A1.1"))
+            self.assertFalse([w for w in n if "%" in w])
+            c = q.Controllo(out)
+            c.esegui()
+            self.assertEqual([e for e in c.esiti if e[0] == q.ERR and "Freccia di rimando" not in e[3]], [])
+        for m in M:         # with every tick the lines stay on the page, between the title and the first terminals
+            for x in m["alim"]:
+                x["dis"] = ""
+        P = g.genera(g.prepara(g.righe(M), q.tabella("moduli_plc"), q.REGOLE), False)
+        for p in P.pag:
+            y = [e["y"] for e in p["e"] if e["n"] in (g.ARRIVA, g.PARTE)]
+            self.assertTrue(all(60 <= v <= 210 if p.get("su") else 390 < v <= 620 for v in y), (p["t"], y))
+
     def test_elenco_codici_plc(self):
         """The list has every module with its BaseUnit, goes on to a second page, and is made again without copies."""
         f = Path(self.tmp.name) / "vuoto.qet"

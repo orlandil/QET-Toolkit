@@ -162,7 +162,7 @@ You fill in a table of inputs and outputs, and the program draws the pages.
 
 They include digital, analogue, temperature and safety modules, CPUs with their network ports, and power supplies. If a module is missing, add it in **Manage data**, *PLC modules*, copying the pins from the manual. The *Pin source* column says where the pins come from and which ones to verify: read it before wiring.
 
-For CP1L and CP2E choose the full part number on the label (e.g. `CP2E-N40DR-A`), because the terminals change with the power supply and the type of output.
+For CP1L and CP2E choose the full part number on the label (e.g. `CP2E-N40DR-A`), because the pins change with the power supply and the type of output.
 
 **★ Favourites** opens the list of the modules you use most. The star puts them first in the search.
 
@@ -201,14 +201,16 @@ The `RELAY` coil is a normal QElectroTech symbol: link its contacts as usual. Wh
 
 - Every page with digital inputs or outputs always has the positive and the negative line: **on top for the inputs, at the bottom for the outputs**, always at the same height. The other potentials have a fixed height too.
 - On the inputs the wire comes down from the line to the component and enters the channel from above. If the channel has a terminal, there is one between the line and the component too.
-- The **supply** terminals of the module (L+, M, 24V, PE...) and the **commons** of the channels (1M, 1L, COM...) are on the left, before the channels. If there is no room beside 8 channels, they go on a page of their own, before the channels. In **Manage data**, *PLC modules*, they are two separate columns.
+- The **supply** pins of the module (L+, M, 24V, PE...) and the **commons** of the channels (1M, 1L, COM...) are on the left, before the channels. If there is no room beside 8 channels, they go on a page of their own, before the channels. In **Manage data**, *PLC modules*, they are two separate columns.
 - The lines are linked from one PLC page to the next with reference arrows. The first arrow is linked automatically if the diagram has only one free arrow with the same wire number; otherwise link it in QElectroTech.
 - The last arrow stays free: link it if the line goes on, otherwise delete it. As long as it is free, the Check tab reports it.
 - If a channel uses another potential, write it in the **Common** column: its line appears automatically.
 
 ### ET 200SP BaseUnits
 
-Choose the BaseUnit next to the label. The **light** one (`…0DA0`) brings in the supply and has its L+ and M terminals drawn. The **dark** one (`…0BA0`) takes the supply from the unit on its left, so L+ and M start without a tick. The first module gets a light one, the others a dark one: set a light one where a new supply group begins.
+Choose the BaseUnit next to the label. The **light** one (`…0DA0`) brings in the supply and has its L+ and M pins drawn. The **dark** one (`…0BA0`) takes the supply from the unit on its left, so L+ and M start without a tick. The first module gets a light one, the others a dark one: set a light one where a new supply group begins.
+
+Some ET200SP modules also have pins that give +24 V to the sensors, or 0 V to the loads (for example pins 9-16 of `6ES7131-6BF01-0BA0`). They are among the **commons** and start without a tick: if you use them, tick the ones you need. The +24 V that comes out of the module has its own wire, for example `+24V-A7.1`: write it in *Common* on the channels that use it.
 
 The BaseUnit goes into the bill of materials as an auxiliary article of the module.
 
@@ -474,7 +476,7 @@ PLC modules, PLC addresses and Cover are only in Manage data.
 - Click a column title to sort; type in the box under the title to filter.
 - While there are unsaved changes, the name of the table has an asterisk and the changed cells are coloured. You can open other tables and come back: the changes wait until you save or undo them.
 - A wrong cell turns red and shows the reason. The table cannot be saved while there is an error.
-- In PLC modules, **Card** shows the module with its channels, supplies and commons, one terminal per line.
+- In PLC modules, **Card** shows the module with its channels, supplies and commons, one pin per line.
 - **Compare with a CSV** shows the differences between the open table and a file you choose. You tick only the rows you want to take; the rest of the table does not change.
 - At every save the previous version is kept, the last 20 of each table: get it back from **Previous versions**.
 
