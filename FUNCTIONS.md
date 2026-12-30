@@ -29,7 +29,7 @@ The program is written in Python 3.8 or later, standard library only, and works 
 | Function | State |
 |---|---|
 | Title block fields and empty folios in the Check panel | In the development version ([#2333](https://github.com/qelectrotech/qelectrotech-source-mirror/pull/2333)) |
-| Open folio reports linked by wire number | Under review ([#2352](https://github.com/qelectrotech/qelectrotech-source-mirror/pull/2352)) |
+| Open folio reports linked by wire number | In the development version ([#2352](https://github.com/qelectrotech/qelectrotech-source-mirror/pull/2352)) |
 | All the findings of a check corrected in one step | Under review ([#2353](https://github.com/qelectrotech/qelectrotech-source-mirror/pull/2353)) |
 
 The others are discussed in [#2310](https://github.com/qelectrotech/qelectrotech-source-mirror/discussions/2310). The one that matters most is drawing the complete PLC folios from a table.
