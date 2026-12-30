@@ -37,6 +37,8 @@ Avviato senza un file, il programma mostra quattro pulsanti: apri uno schema, cr
 
 Prima della prima modifica lo schema originale viene messo nella cartella `TOOLKIT_DATA` e non viene più toccato; l'ultima modifica si può annullare. Nella stessa cartella ci sono tabelle, rapporti e backup: accanto resta solo lo schema, sempre all'ultima versione. "Chiudi e apri in QET" chiude il programma e lo apre in QElectroTech.
 
+<p align="center"><a href="https://github.com/orlandil/QET-Toolkit/blob/video/video_it.mp4"><img src="https://raw.githubusercontent.com/orlandil/QET-Toolkit/video/video_it.png" alt="Il controllo di uno schema: i valori corretti sono cerchiati" width="640"></a><br>▶ <a href="https://github.com/orlandil/QET-Toolkit/blob/video/video_it.mp4">Guarda il video: 81 secondi</a></p>
+
 ## Schermate
 
 ![Scheda Controllo: errori trovati e correzioni pronte](immagini/check.png)

@@ -37,6 +37,8 @@ Started without a file, the program shows four buttons: open a project, create a
 
 Before the first change the original project is put aside in the `TOOLKIT_DATA` folder and never touched again; the last change can be undone. Tables, reports and backups are in the same folder, so next to you there is only the project, always at its latest version. "Close and open in QET" ends the program and opens it in QElectroTech.
 
+<p align="center"><a href="https://github.com/orlandil/QET-Toolkit/blob/video/video_it.mp4"><img src="https://raw.githubusercontent.com/orlandil/QET-Toolkit/video/video_it.png" alt="Checking a diagram: the corrected values are circled" width="640"></a><br>▶ <a href="https://github.com/orlandil/QET-Toolkit/blob/video/video_it.mp4">Watch the video: 81 seconds, in Italian</a></p>
+
 ## Screenshots
 
 ![Check tab: errors found and corrections ready to apply](immagini/check.png)
