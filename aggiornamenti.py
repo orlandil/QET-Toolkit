@@ -37,7 +37,9 @@ import lingua
 import stile
 from lingua import t as T
 
-API = "https://api.github.com/repos/qelectrotech/qelectrotech-source-mirror/releases"
+REPO = "https://api.github.com/repos/qelectrotech/qelectrotech-source-mirror"
+REPO_FLATPAK = "https://api.github.com/repos/flathub/org.qelectrotech.QElectroTech"
+API = REPO + "/releases"
 APP = "org.qelectrotech.QElectroTech"
 WINDOWS = sys.platform == "win32"
 DISPONIBILE = WINDOWS or sys.platform.startswith("linux")
@@ -103,10 +105,64 @@ def scarica(scelto, nuovo, avanza):
         raise
 
 
-def _riga(nome, qui, disponibile, nuova, tolta=False, scelto=None):
-    """What is known about one version. stato: uguale, nuova, tolta (removed by the user), manca (not installed)."""
-    return {"nome": nome, "qui": qui, "disponibile": disponibile, "file": scelto,
+def _riga(nome, qui, disponibile, nuova, tolta=False, scelto=None, date=("", ""), commit=("", ""), novita=""):
+    """What is known about one version. stato: uguale, nuova, tolta (removed by the user), manca (not installed).
+    date, commit: of the installed package and of the available one, "" when unknown; novita: release notes, if it has them."""
+    return {"nome": nome, "qui": qui, "disponibile": disponibile, "file": scelto, "data_qui": date[0] if qui else "", "data": date[1], "commit": commit, "novita": novita,
             "stato": "manca" if not qui else "uguale" if not nuova else "tolta" if tolta else "nuova"}
+
+
+def _giorno(testo):
+    """"2027-01-01T10:00:48Z" as 01/01/2027."""
+    m = re.search(r"(\d{4})-(\d\d)-(\d\d)", testo or "")
+    return "%s/%s/%s" % m.groups()[::-1] if m else ""
+
+
+def _pubblicate():
+    """File with the date and the commit of the versions seen here: GitHub keeps only the latest beta."""
+    return (RADICE if WINDOWS else CARTELLA) / ".pubblicate.json"
+
+
+def _ricorda(versione, data, commit):
+    """Notes the version available now and returns {version: [date, commit]} of those seen so far."""
+    file = _pubblicate()
+    try:
+        viste = json.loads(leggi(file) or "{}")
+    except ValueError:
+        viste = {}
+    if viste.get(versione) != [data, commit] and file.parent.is_dir():
+        viste[versione] = [data, commit]
+        file.write_text(json.dumps(viste), encoding="utf-8")
+        _visibile(file, False)
+    return viste
+
+
+def _principali(commit, ultimo):
+    """The steps of the main line, the newest first: what a pull request brought counts once, with its title."""
+    per_nome, r = {c["sha"]: c for c in commit}, []
+    c = next((c for c in commit if c["sha"].startswith(ultimo)), None)
+    while c:
+        testa, _, resto = c["commit"]["message"].partition("\n")
+        testo = " ".join(resto.split()) if testa.startswith("Merge pull request") and resto.strip() else testa
+        if not testo.startswith("Merge "):
+            r.append({"data": _giorno(c["commit"]["committer"]["date"]), "testo": testo[:200]})
+        c = per_nome.get(c["parents"][0]["sha"]) if c["parents"] else None
+    return r
+
+
+def novita(v):
+    """What changed: from the installed version to the available one or, if that is not known, the latest changes."""
+    if v["novita"]:
+        voci = [re.sub(r"[*`]", "", m).strip()[:200] for m in re.findall(r"^\s*[-*]\s+(.+)$", v["novita"], re.M)]
+        return {"da": "", "voci": [{"data": "", "testo": x} for x in voci[:40]]}
+    prima, dopo = v["commit"]
+    repo = REPO_FLATPAK if v["nome"] == "ufficiale" else REPO
+    if not dopo:
+        return {"da": "", "voci": []}
+    confronto = bool(prima) and prima != dopo
+    with collega(repo + ("/compare/%s...%s?per_page=250" % (prima, dopo) if confronto else "/commits?sha=%s&per_page=60" % dopo)) as x:
+        d = json.loads(x.read().decode("utf-8"))
+    return {"da": v["qui"] if confronto else "", "voci": _principali(d["commits"] if confronto else d, dopo)[:60 if confronto else 15]}
 
 
 # ---- Linux
@@ -130,21 +186,30 @@ def _cerca_ufficiale():
         raise ValueError("Flathub non risponde. Internet funziona?")
     m = versione.search(remota.stdout)
     disponibile = m.group(1) if m else "?"
+    date, fonti = [_giorno(x.stdout[x.stdout.find("Date:"):]) if "Date:" in x.stdout else "" for x in (info, remota)], [re.search(r"Subject:.*\(([0-9a-f]{7,40})\)", x.stdout) for x in (info, remota)]
     commit = [esegui("flatpak", *c).stdout.strip() for c in (("info", "--show-commit", APP), ("remote-info", "--show-commit", "flathub", APP))] if qui else ["", ""]
-    return _riga("ufficiale", qui, disponibile, bool(commit[1]) and commit[0] != commit[1])
+    return _riga("ufficiale", qui, disponibile, bool(commit[1]) and commit[0] != commit[1], date=date, commit=[m.group(1) if m else "" for m in fonti])
+
+
+def _date_beta(qui, disponibile, scelto, uscita):
+    """(dates, commits) of the installed beta and of the available one. The tag of the release is old: the commit is in its text."""
+    m = re.search(r"Commit\W+([0-9a-f]{40})", uscita.get("body") or "")
+    viste = _ricorda(disponibile, _giorno(scelto.get("updated_at")), m.group(1) if m else "")
+    return tuple(zip(viste.get(qui, ["", ""]), viste.get(disponibile, [_giorno(scelto.get("updated_at")), m.group(1) if m else ""])))
 
 
 def _cerca_beta():
     if platform.machine() not in ("x86_64", "AMD64"):
         raise ValueError("La beta per Linux esiste solo per PC a 64 bit Intel o AMD.")
     with collega(API + "/tags/nightly-qt6") as r:
-        file = [a for a in json.loads(r.read().decode("utf-8"))["assets"] if a["name"].endswith("x86_64.AppImage")]
+        uscita = json.loads(r.read().decode("utf-8"))
+    file = [a for a in uscita["assets"] if a["name"].endswith("x86_64.AppImage")]
     if not file:
         raise ValueError("Oggi la beta per questo sistema non c'è: riprova più tardi.")
     scelto = max(file, key=lambda a: numero(a["name"]))
     disponibile = re.sub(r"^QElectroTech_|-x86_64\.AppImage$", "", scelto["name"])
     qui = (leggi(VERSIONE) or "?") if PROGRAMMA.exists() else ""
-    return _riga("beta", qui, disponibile, qui != disponibile, disponibile == leggi(SCARTATA), scelto)
+    return _riga("beta", qui, disponibile, qui != disponibile, disponibile == leggi(SCARTATA), scelto, *_date_beta(qui, disponibile, scelto, uscita))
 
 
 def altre_copie():
@@ -330,7 +395,12 @@ def _cerca_windows(nome):
         versione = "%s-r%s" % m.groups()
     c = _cartella(nome)
     qui = (leggi(c / "versione.txt") or "?") if c.exists() else ""
-    return _riga(nome, qui, versione, qui != versione, leggi(c / "scartata.txt") == versione, scelto)
+    if nome == "beta":
+        date, commit = _date_beta(qui, versione, scelto, uscita)
+    else:
+        giorno = _giorno(uscita.get("published_at"))
+        date, commit = (_ricorda(versione, giorno, "").get(qui, [""])[0], giorno), ("", "")
+    return _riga(nome, qui, versione, qui != versione, leggi(c / "scartata.txt") == versione, scelto, date, commit, uscita.get("body") or "" if nome == "ufficiale" else "")
 
 
 def _estrai(archivio, dove):
@@ -493,18 +563,21 @@ HTML_PAGINA = """<p class=spi>La beta cambia quasi ogni giorno: ha le funzioni n
 <table><tbody id=w></tbody></table><p id=mw role=status></p></div>"""
 PAGINA = """<!DOCTYPE html><html lang=it><meta charset=utf-8><meta name=viewport content='width=device-width'><title>Aggiorna QElectroTech</title>__LINGUA__
 <link rel=icon href='__ICONA__'><style>__CSS__
-body{max-width:1000px}td{vertical-align:middle}td:last-child{text-align:right;white-space:nowrap}td b{font-weight:600}progress{width:170px;vertical-align:middle;accent-color:var(--v)}#m,#mw{min-height:1.4em}.ap{text-align:center}input[type=radio]{width:20px;height:20px;accent-color:var(--v)}</style>
+body{max-width:1000px}td{vertical-align:middle}td:last-child{text-align:right;white-space:nowrap}td b{font-weight:600}progress{width:170px;vertical-align:middle;accent-color:var(--v)}#m,#mw{min-height:1.4em}.ap{text-align:center}td small{display:block;color:var(--s);font-size:.8125rem}.nov{width:26px;height:26px;padding:0;margin-left:8px;border-radius:50%;font:italic 700 1rem/1 Georgia,serif}.elenco{white-space:normal;text-align:left!important}.elenco ul{margin:6px 0 10px;padding-left:20px;max-height:340px;overflow:auto}.elenco li{margin:4px 0}.elenco li small{display:inline;margin-right:8px}input[type=radio]{width:20px;height:20px;accent-color:var(--v)}</style>
 __TESTATA____CORPO__<script>const P=__P__,el=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-const STATI={uguale:['aggiornata','fatto'],nuova:['da aggiornare','attenzione'],tolta:['tolta da te',''],manca:['non installata','']};let V=[],W=null,apre='',lavora=false,chiede=null;
+const STATI={uguale:['aggiornata','fatto'],nuova:['da aggiornare','attenzione'],tolta:['tolta da te',''],manca:['non installata','']};let V=[],W=null,N={},apre='',lavora=false,chiede=null;
 async function invia(p,d){try{return await(await fetch(p,{method:'POST',body:JSON.stringify(d||{})})).json()}catch(_){return{ok:false,errore:'Il programma non risponde: riavvialo.'}}}
 function dice(i,t,c){el(i).className=c||'';el(i).textContent=t||''}
+function elenco(v){const n=N[v.nome];if(!n)return'';return`<tr><td colspan=6 class=elenco>`+(n.attesa?'Cerco...':n.errore?`<span class=errore>${esc(n.errore)}</span>`:!n.voci.length?'Nessuna novità trovata.':
+ `<b>${n.da?'Cosa cambia rispetto a quella che hai':'Ultime novità'}</b><ul translate=no>${n.voci.map(x=>`<li><small>${esc(x.data)}</small>${esc(x.testo)}`).join('')}</ul>`)}
+async function novita(n){if(N[n]){delete N[n];return mostra()}const q=N[n]={attesa:1};mostra();const r=await invia('novita',{nome:n});if(N[n]===q){N[n]=r.ok?r:{errore:r.errore};mostra()}}
 function mostra(){const f=lavora?' disabled':'';
  el('v').innerHTML=V.map((v,i)=>v.errore?`<tr><td><b translate=no>${esc(v.titolo)}</b><td colspan=5 class=attenzione>${esc(v.errore)}`:!v.stato?`<tr><td><b translate=no>${esc(v.titolo)}</b><td colspan=5>Cerco...`:
- `<tr><td><b translate=no>${esc(v.titolo)}</b><td translate=no>${esc(v.qui||'-')}<td translate=no>${esc(v.disponibile)}<td class="${STATI[v.stato][1]}">${STATI[v.stato][0]}<td class=ap>${P.scelta?`<input type=radio name=ap data-i=${i} aria-label="Apre i file .qet"${apre===v.nome?' checked':''}${v.qui&&!lavora?'':' disabled'}>`:''}<td>${v.stato==='uguale'?'':`<button class="${v.stato==='nuova'?'p ':''}i i-giu" data-a=${i}${f}>${v.stato==='manca'?'Installa':'Aggiorna'}</button>`}`).join('');
+ `<tr><td><b translate=no>${esc(v.titolo)}</b><td translate=no>${esc(v.qui||'-')}<small>${esc(v.data_qui)}</small><td translate=no>${esc(v.disponibile)}<small>${esc(v.data)}</small><td><span class="${STATI[v.stato][1]}">${STATI[v.stato][0]}</span><button class=nov data-n=${v.nome} title="Novità" aria-label="Novità" aria-expanded=${!!N[v.nome]} translate=no>i</button><td class=ap>${P.scelta?`<input type=radio name=ap data-i=${i} aria-label="Apre i file .qet"${apre===v.nome?' checked':''}${v.qui&&!lavora?'':' disabled'}>`:''}<td>${v.stato==='uguale'?'':`<button class="${v.stato==='nuova'?'p ':''}i i-giu" data-a=${i}${f}>${v.stato==='manca'?'Installa':'Aggiorna'}</button>`}`+elenco(v)).join('');
  el('w').innerHTML=W===null?'<tr><td>Provo le vecchie versioni...':!W.length?'<tr><td>Non ci sono vecchie versioni su questo PC.':W.map((x,i)=>`<tr><td><b translate=no>${esc(x.titolo)} ${esc(x.versione)}</b><td>${esc(x.data)}<td>${x.buona?'si può ripristinare':'non si avvia'}<td>`+(chiede&&chiede.i===i?
  `<button class=${chiede.c==='elimina'?'via':'p'} data-si=1${f}>${chiede.c==='elimina'?'Sì, elimina':'Sì, ripristina'}</button> <button data-no=1>No</button>`:`${x.buona?`<button class="i i-annulla" data-r=${i}${f}>Ripristina</button> `:''}<button data-e=${i}${f}>Elimina</button>`)).join('')}
 async function cerca(n){const i=V.findIndex(v=>v.nome===n),r=await invia('cerca',{nome:n});V[i]=Object.assign({nome:n,titolo:P.nomi[n]},r.ok?r.v:{errore:r.errore});if(r.ok)apre=r.apre;mostra()}
-async function carica(){V=Object.keys(P.nomi).map(n=>({nome:n,titolo:P.nomi[n]}));W=null;mostra();await Promise.all([...Object.keys(P.nomi).map(cerca),vecchie()])}
+async function carica(){N={};V=Object.keys(P.nomi).map(n=>({nome:n,titolo:P.nomi[n]}));W=null;mostra();await Promise.all([...Object.keys(P.nomi).map(cerca),vecchie()])}
 async function vecchie(){const r=await invia('vecchie');W=r.ok?r.righe:[];if(!r.ok)dice('mw',r.errore,'errore');mostra()}
 async function aspetta(m,fatto){for(;;){const r=await invia('avanzamento');if(!r.ok){dice(m,r.errore,'errore');break}
   if(r.finito){r.errore?dice(m,r.errore,'errore'):dice(m,fatto,'fatto');break}
@@ -513,7 +586,8 @@ async function aspetta(m,fatto){for(;;){const r=await invia('avanzamento');if(!r
   await new Promise(s=>setTimeout(s,500))}lavora=false;await carica()}
 async function avvia(c,d,m,fatto){lavora=true;dice('m');dice('mw');mostra();const r=await invia(c,d);if(!r.ok){lavora=false;dice(m,r.errore,'errore');return mostra()}await aspetta(m,fatto)}
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
- if(d.a)avvia('aggiorna',{nome:V[d.a].nome},'m','Fatto: la versione nuova è pronta.');
+ if(d.n)novita(d.n);
+ else if(d.a)avvia('aggiorna',{nome:V[d.a].nome},'m','Fatto: la versione nuova è pronta.');
  else if(d.r||d.e){chiede={i:+(d.r||d.e),c:d.r?'ripristina':'elimina'};dice('mw',d.r?'Quella in uso adesso viene cancellata. Da internet si riscarica solo l\\'ultima uscita.':'Viene cancellata dal disco.','attenzione');mostra()}
  else if(d.no){chiede=null;dice('mw');mostra()}
  else if(d.si){const x=W[chiede.i],c=chiede.c;chiede=null;avvia(c,{di:x.di,versione:x.versione},'mw',c==='elimina'?'Eliminata.':'Fatto: la vecchia versione è di nuovo in uso.')}});
@@ -554,7 +628,12 @@ def avvia():
                 v = trovate[x["nome"]] = cerca(x["nome"])
             except OSError:
                 raise ValueError("Nessuna risposta. Internet funziona?")
-            return {"v": {k: v[k] for k in ("qui", "disponibile", "stato")}, "apre": "" if WINDOWS else chi_apre()}
+            return {"v": {k: v[k] for k in ("qui", "disponibile", "stato", "data_qui", "data")}, "apre": "" if WINDOWS else chi_apre()}
+        if cosa == "novita":
+            try:
+                return novita(trovate[x["nome"]])
+            except OSError:
+                raise ValueError("Nessuna risposta. Internet funziona?")
         if cosa == "vecchie":
             return {"righe": [dict({k: v[k] for k in ("di", "versione", "data", "buona")}, titolo=NOMI[v["di"]]) for v in vecchie()]}
         if cosa == "aggiorna":

@@ -5011,7 +5011,7 @@ def installa():
     print(T("Fatto: cerca \"QET Toolkit\" tra le applicazioni. Se sposti la cartella, ripeti questo comando."))
 
 
-VERSIONE = "2.8.0"      # also the name of the release on GitHub
+VERSIONE = "2.8.1"      # also the name of the release on GitHub
 AIUTO_IT = """Controllo e correzione di uno schema QElectroTech (.qet). Linux e Windows.
 
 Uso:   python3 controlla_qet.py schema.qet

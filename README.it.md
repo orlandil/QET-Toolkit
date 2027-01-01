@@ -57,6 +57,7 @@ Apri l'[ultima versione](https://github.com/orlandil/QET-Toolkit/releases/latest
 
 | Versione | Funzioni nuove |
 |---|---|
+| **2.8.1** | Aggiorna QElectroTech: data di pubblicazione di ogni versione e pulsante **i** con le novità |
 | **2.8.0** | Aggiorna QElectroTech dalla pagina di avvio: versione ufficiale e beta, vecchie versioni, quale apre i file `.qet` |
 | **2.7.2** | Pagine PLC: pin dei moduli ET200SP che alimentano sensori e carichi, da spuntare se li usi |
 | **2.7.1** | Pagine PLC: se un modulo è già disegnato in una pagina fatta a mano, il programma chiede se inserirlo lo stesso o saltarlo |

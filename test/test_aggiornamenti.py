@@ -3,6 +3,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import sys
 import tempfile
 import time
@@ -39,7 +40,8 @@ class Base(unittest.TestCase):
     def pubblica(self, uscita, tag, nome, dati, impronta=None):
         self.rete["file"] = dati
         self.rete[a.API + uscita] = json.dumps({"tag_name": tag, "assets": [{
-            "name": nome, "size": len(dati), "browser_download_url": "file", "digest": "sha256:" + (impronta or hashlib.sha256(dati).hexdigest())}]}).encode()
+            "name": nome, "size": len(dati), "browser_download_url": "file", "digest": "sha256:" + (impronta or hashlib.sha256(dati).hexdigest()), "updated_at": "2027-01-%sT10:00:00Z" % (re.findall(r"\d+", nome)[3:] or ["10"])[0].zfill(2)}],
+            "published_at": "2026-01-25T11:54:55Z", "body": "| **Commit** | %s |\n\n- **Wires**: new\n* `Parts`: faster" % hashlib.sha1(nome.encode()).hexdigest()}).encode()
 
 
 @unittest.skipIf(sys.platform == "win32", "Linux")
@@ -74,6 +76,38 @@ class Linux(Base):
         self.assertEqual(a.vecchie(), [])
         with self.assertRaises(ValueError):
             a.elimina("beta", "../../x")
+
+    def test_date_e_novita(self):
+        """Date di pubblicazione delle due versioni e cosa cambia tra l'una e l'altra."""
+        v = self.beta(10)
+        self.assertEqual((v["data_qui"], v["data"]), ("", "10/01/2027"))
+        a.aggiorna(v)
+        self.assertEqual(self.beta(10)["data_qui"], "10/01/2027")
+        v = self.beta(12)
+        self.assertEqual((v["data_qui"], v["data"]), ("10/01/2027", "12/01/2027"))
+
+        def commit(sha, testo, *padri):
+            return {"sha": sha, "parents": [{"sha": p} for p in padri], "commit": {"message": testo, "committer": {"date": "2027-01-11T08:00:00Z"}}}
+        prima, dopo = v["commit"]
+        d = [commit("b", "Small step", "a"), commit("c", "Merge pull request #7 from x/y\n\nWires: new check", "a", "b"), commit(dopo, "Typo\n\nlong text", "c")]
+        self.rete[a.REPO + "/compare/%s...%s?per_page=250" % (prima, dopo)] = json.dumps({"commits": d}).encode()
+        r = a.novita(v)
+        self.assertEqual((r["da"], [x["testo"] for x in r["voci"]], r["voci"][0]["data"]), ("0.200.1-r10", ["Typo", "Wires: new check"], "11/01/2027"))
+        v["commit"] = ("", dopo)        # installed version unknown: the latest changes
+        self.rete[a.REPO + "/commits?sha=%s&per_page=60" % dopo] = json.dumps(d[::-1]).encode()
+        self.assertEqual((a.novita(v)["da"], len(a.novita(v)["voci"])), ("", 2))
+
+    def test_flatpak(self):
+        """Stesso numero di versione ma pacchetto nuovo: si distinguono dalla data."""
+        def risposta(*c, **k):
+            vecchio = c[1] == "info"
+            testo = ("a" if vecchio else "b") * 64 if "--show-commit" in c else "  Version: 0.100\n  Subject: Merge pull request #1 (%s)\n     Date: %s 08:49:04 +0000\n" % (
+                ("55c29344f1e5", "2026-08-09") if vecchio else ("bda1a48e7dcd", "2027-01-01"))
+            return mock.Mock(stdout=testo, returncode=0)
+        with mock.patch.object(a, "esegui", risposta), mock.patch.object(a.shutil, "which", lambda n: "/x/" + n):
+            v = a.cerca("ufficiale")
+        self.assertEqual((v["stato"], v["qui"], v["disponibile"], v["data_qui"], v["data"]), ("nuova", "0.100", "0.100", "09/08/2026", "01/01/2027"))
+        self.assertEqual(list(v["commit"]), ["55c29344f1e5", "bda1a48e7dcd"])
 
     def test_niente_cambia_se_va_male(self):
         a.aggiorna(self.beta(10))
@@ -154,7 +188,11 @@ class Windows(Base):
             a.aggiorna(self.versione(nome, 10))
             self.assertEqual((a.leggi(c / "versione.txt"), self.versione(nome, 10)["stato"]), (prima, "uguale"))
             (c / "conf/a.ini").write_text("mie")
-            a.aggiorna(self.versione(nome, 11))
+            v = self.versione(nome, 11)
+            self.assertEqual((v["data_qui"], v["data"]), ("10/01/2027", "11/01/2027") if nome == "beta" else ("25/01/2026",) * 2)
+            if nome == "ufficiale":
+                self.assertEqual([x["testo"] for x in a.novita(v)["voci"]], ["Wires: new", "Parts: faster"])
+            a.aggiorna(v)
             self.assertEqual(((c / "conf/a.ini").read_text(), (c / "bin/QElectroTech.exe").read_text()), ("mie", "11"))
             self.assertEqual([(x["di"], x["versione"], x["buona"]) for x in a.vecchie()], [(nome, prima, True)])
             (c / "conf/a.ini").write_text("nuove")
@@ -164,14 +202,14 @@ class Windows(Base):
             a.aggiorna(self.versione(nome, 12))
             a.elimina(nome, prima)
             self.assertEqual(a.vecchie(), [])
-        self.assertEqual(sorted(x.name for x in a.RADICE.iterdir()), ["QElectroTech", "QElectroTech-beta"])
+        self.assertEqual(sorted(x.name for x in a.RADICE.iterdir()), [".pubblicate.json", "QElectroTech", "QElectroTech-beta"])
 
     def test_pacchetto_incompleto(self):
         a.aggiorna(self.versione("beta", 10))
         with self.assertRaises(ValueError):
             a.aggiorna(self.versione("beta", 11, False))
         self.assertEqual(a.leggi(a._cartella("beta") / "versione.txt"), "0.200.1-r10")
-        self.assertEqual([x.name for x in a.RADICE.iterdir()], ["QElectroTech-beta"])
+        self.assertEqual([x.name for x in a.RADICE.iterdir() if x.is_dir()], ["QElectroTech-beta"])
 
 
 if __name__ == "__main__":
