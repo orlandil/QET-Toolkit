@@ -29,6 +29,7 @@ OTHER FILES
   pagine_plc.py       PLC pages touched by hand   numeri_fili.py    repeated wire numbers
   cartella_lavoro.py  where the files of a job are, renaming and tidying up
   nuovo_progetto.py   new project and cover   catalogo.py         page of the articles catalogue
+  aggiornamenti.py    updates QElectroTech itself, the only part that uses the internet
   lingua.py           translations: messages are written in Italian here, "lingue/en.csv" holds the English
 
 GLOSSARY (names are in Italian)
@@ -75,6 +76,10 @@ from pathlib import Path
 
 import blocco
 from cartella_lavoro import RAPPORTO, accanto, attivo, breve, copia_di, coppia, nome as nome_lavoro, piano, precedente, principale, rinomina, riordina, vecchio
+try:
+    import aggiornamenti
+except ImportError:      # the page can be left out where the program must never use the internet
+    aggiornamenti = None
 import catalogo as archivio
 import confronto
 import genera_plc
@@ -4485,9 +4490,9 @@ ALTRE = {}      # pages of the other programs started from here: {name: (address
 
 
 def vai_a(risposta, nome):
-    """Starts, the first time, the "catalogo", "dati" or "nuovo" page and sends the browser there."""
+    """Starts, the first time, the "catalogo", "dati", "aggiorna" or "nuovo" page and sends the browser there."""
     if nome not in ALTRE:
-        ALTRE[nome] = archivio.avvia() if nome == "catalogo" else avvia_dati() if nome == "dati" else nuovo_progetto.avvia(nuovo_progetto.cartella_documenti())
+        ALTRE[nome] = archivio.avvia() if nome == "catalogo" else avvia_dati() if nome == "dati" else aggiornamenti.avvia() if nome == "aggiorna" else nuovo_progetto.avvia(nuovo_progetto.cartella_documenti())
     risposta.send_response(302)
     risposta.send_header("Location", ALTRE[nome][0])
     risposta.send_header("Cache-Control", "no-store")
@@ -4583,15 +4588,16 @@ def in_uso(ultimo):
     return time.time() - max([ultimo[0]] + [u[0] for _, u in ALTRE.values()]) < 180
 
 
+HTML_RETE = "<div class=rete><small>Serve internet</small><button class='i i-giu' id=u title='Cerca e scarica le versioni nuove di QElectroTech'>Aggiorna QElectroTech</button></div>"
 PAGINA_AVVIO = """<!DOCTYPE html><html lang=it><meta charset=utf-8><meta name=viewport content='width=device-width'><title>QET Toolkit</title>__LINGUA__
 <link rel=icon href='__ICONA__'><style>__CSS__
-body{max-width:1000px}.avvio{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px;margin:18px 0}.avvio .riq{margin:0;padding:22px}.avvio button{font-size:1.125rem;padding:14px 20px;width:100%}#m:not(:empty){background:var(--es);color:var(--t);border-radius:12px;padding:14px 20px}#m.errore{color:var(--e)}</style>
+body{max-width:1000px}.avvio{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px;margin:18px 0}.avvio .riq{margin:0;padding:22px}.avvio button{font-size:1.125rem;padding:14px 20px;width:100%}#m:not(:empty){background:var(--es);color:var(--t);border-radius:12px;padding:14px 20px}#m.errore{color:var(--e)}.rete{display:grid;gap:4px;justify-items:center}.rete small{font-size:.75rem;color:#d5efec}</style>
 __TESTATA__<h2 class=tit>Da dove vuoi partire?</h2>
 <div class=avvio><div class=riq><button class="p i i-schema" id=s>Apri uno schema</button><p>PLC, morsettiere, parametri, distinta, controllo. Una copia dell'originale resta sempre da parte.</p></div>
 <div class=riq><button class="i i-piu" id=n>Nuovo progetto</button><p>Crea uno schema nuovo con la copertina già compilata.</p></div>
 <div class=riq><button class="i i-distinta" id=k>Apri il catalogo</button><p>Cerca, modifica e aggiungi i codici dei materiali.</p></div>
 <div class=riq><button class="i i-dati" id=g>Gestione dati</button><p>Moduli PLC, termiche, fusibili, impostazioni, copertina e le altre tabelle del programma.</p></div></div><p id=m role=status></p>
-<script>const el=i=>document.getElementById(i);el('n').onclick=()=>open('nuovo');el('k').onclick=()=>open('catalogo');el('g').onclick=()=>open('dati');
+<script>const el=i=>document.getElementById(i);el('n').onclick=()=>open('nuovo');el('k').onclick=()=>open('catalogo');el('g').onclick=()=>open('dati');if(el('u'))el('u').onclick=()=>open('aggiorna');
 el('s').onclick=async()=>{el('s').disabled=true;el('m').className='';el('m').textContent='Scegli il file nella finestra che si è aperta. Se non la vedi, è dietro al browser.';
  try{const r=await(await fetch('scegli',{method:'POST'})).json();if(r.url){el('m').textContent='Apro lo schema...';location.href=r.url;return}el('m').className=r.errore?'errore':'';el('m').textContent=r.errore||'Nessuno schema scelto.'}
  catch(e){el('m').className='errore';el('m').textContent='Il programma non risponde: riavvialo.'}el('s').disabled=false};
@@ -4628,9 +4634,9 @@ def avvio(standard=False):
                 return self._invia("Non trovato", "text/plain", 404)
             ultimo[0] = time.time()
             nome = self.path.rsplit("/", 1)[1]
-            if nome in ("nuovo", "catalogo", "dati"):
+            if nome in ("nuovo", "catalogo", "dati") or nome == "aggiorna" and aggiornamenti:
                 return vai_a(self, nome)
-            self._invia(PAGINA_AVVIO.replace("__CSS__", CSS).replace("__TESTATA__", stile.testata(NOME, VERSIONE)).replace("__ICONA__", stile.icona()).replace("__LINGUA__", lingua.script(True)), "text/html")
+            self._invia(PAGINA_AVVIO.replace("__CSS__", CSS).replace("__TESTATA__", stile.testata(NOME, VERSIONE, HTML_RETE if aggiornamenti and aggiornamenti.DISPONIBILE else "")).replace("__ICONA__", stile.icona()).replace("__LINGUA__", lingua.script(True)), "text/html")
 
         def do_POST(self):
             if not self._ok():
@@ -5005,7 +5011,7 @@ def installa():
     print(T("Fatto: cerca \"QET Toolkit\" tra le applicazioni. Se sposti la cartella, ripeti questo comando."))
 
 
-VERSIONE = "2.7.2"      # also the name of the release on GitHub
+VERSIONE = "2.8.0"      # also the name of the release on GitHub
 AIUTO_IT = """Controllo e correzione di uno schema QElectroTech (.qet). Linux e Windows.
 
 Uso:   python3 controlla_qet.py schema.qet

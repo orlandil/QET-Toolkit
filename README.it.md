@@ -6,7 +6,7 @@
 
 ### 📖 [Guida completa, con schermate](GUIDA.md)
 
-Strumenti per gli schemi [QElectroTech](https://qelectrotech.org) (`.qet`): pagine PLC, morsettiere, modifiche in blocco (anche con Excel), distinta, motori e carichi, controllo e correzione. Funziona su Linux e Windows, sul tuo computer, senza connessione. Serve solo Python 3.8 o successivo.
+Strumenti per gli schemi [QElectroTech](https://qelectrotech.org) (`.qet`): pagine PLC, morsettiere, modifiche in blocco (anche con Excel), distinta, motori e carichi, controllo e correzione. Funziona su Linux e Windows, sul tuo computer. Internet serve solo per aggiornare QElectroTech dalla pagina di avvio. Serve solo Python 3.8 o successivo.
 
 La pagina è in italiano e in inglese: segue la lingua del computer e si cambia in alto a destra. La guida è in tutte e due le lingue. I nomi nel codice e le intestazioni dei file dei dati sono in italiano; i commenti nel codice sono in inglese. Il progetto prima si chiamava ControllaQET.
 
@@ -57,6 +57,7 @@ Apri l'[ultima versione](https://github.com/orlandil/QET-Toolkit/releases/latest
 
 | Versione | Funzioni nuove |
 |---|---|
+| **2.8.0** | Aggiorna QElectroTech dalla pagina di avvio: versione ufficiale e beta, vecchie versioni, quale apre i file `.qet` |
 | **2.7.2** | Pagine PLC: pin dei moduli ET200SP che alimentano sensori e carichi, da spuntare se li usi |
 | **2.7.1** | Pagine PLC: se un modulo è già disegnato in una pagina fatta a mano, il programma chiede se inserirlo lo stesso o saltarlo |
 | **2.7.0** | Pagine PLC: negli ingressi il filo entra dall'alto, con positivo e negativo in alto; alimentazioni del modulo e comuni dei canali separati, prima dei canali; ingressi e uscite su pagine diverse · Gestione dati: tutte le tabelle si cambiano come in un foglio di calcolo, con controllo degli errori, versioni precedenti e confronto con un CSV · Pagine a tutta larghezza · Windows: la scelta del file funziona anche senza tkinter |

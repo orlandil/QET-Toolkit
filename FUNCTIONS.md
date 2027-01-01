@@ -16,6 +16,7 @@ The program is written in Python 3.8 or later, standard library only, and works 
 | Wire numbers | Hides the repeated ones, shows the missing ones and writes them beside their wire | `numeri_fili.py` |
 | Excel | Exports components, wires, folios and texts, then imports only what you changed | `tabella_excel.py` |
 | Materials catalogue | Articles, accessories, sizes and favourites, in the same format as the QElectroTech materials list | `catalogo.py` |
+| QElectroTech updates | Installs and updates the official version and the beta, keeps the old ones, chooses which one opens `.qet` files. The only part that uses the internet | `aggiornamenti.py` |
 | Bill of materials | Puts the articles of the catalogue on the components | `controlla_qet.py` |
 | Motors and loads | Protection, control, inverter, terminals and cable of each motor; load on each phase | `controlla_qet.py` |
 | Check | Labels, references, wires, terminals, PLC addresses, fuses and overload relays, inverters, part numbers, spelling, title blocks. Many findings come with a correction to apply | `controlla_qet.py` |

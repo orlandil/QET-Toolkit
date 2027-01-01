@@ -116,7 +116,7 @@ class Prove(unittest.TestCase):
             casi += [x[:1].upper() + x[1:] for x in casi]
             if " " in s.strip() and len(re.findall(r"[^\W\d_]{3,}", s)) > 1 and all(lingua.t(x) == x for x in casi):
                 manca.append("%s: %s" % (dove, s[:100]))
-        for f in ("controlla_qet.py", "blocco.py", "tabella_excel.py", "nuovo_progetto.py", "catalogo.py", "confronto.py", "stile.py", "numeri_fili.py", "cartella_lavoro.py"):
+        for f in ("controlla_qet.py", "blocco.py", "tabella_excel.py", "nuovo_progetto.py", "catalogo.py", "confronto.py", "stile.py", "numeri_fili.py", "cartella_lavoro.py", "aggiornamenti.py"):
             for n in ast.walk(ast.parse((BASE / f).read_text(encoding="utf-8"))):
                 if not isinstance(n, ast.Call):
                     continue
@@ -141,6 +141,8 @@ class Prove(unittest.TestCase):
         for nome in dir(q):
             if nome.startswith("HTML_"):
                 Testi().feed(getattr(q, nome))
+        if q.aggiornamenti:
+            Testi().feed(q.aggiornamenti.HTML_PAGINA)
         for n in q.SCHEMI:
             s = q.spiegazioni(n)
             for x in [q.SCHEMI[n][0]] + s["testo"] + list(s["colonne"].values()):

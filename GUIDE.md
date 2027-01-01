@@ -6,7 +6,7 @@
 
 QET Toolkit works on [QElectroTech](https://qelectrotech.org) diagrams (`.qet`). It draws PLC pages and terminal strips, changes many data at once, prepares the bill of materials and checks the diagram before you deliver it.
 
-You use it in the browser, but everything stays on your computer: no connection is needed and no file is sent anywhere.
+You use it in the browser, but everything stays on your computer: no file is sent anywhere. The internet is needed only if you press **Update QElectroTech**.
 
 **Contents**
 
@@ -33,6 +33,7 @@ You use it in the browser, but everything stays on your computer: no connection 
 
 | I want to... | Go to |
 |---|---|
+| Install or update QElectroTech, the beta version too | Start page, **Update QElectroTech** at the top right |
 | Start a diagram with the cover page and title block already filled in | Start page, **New project** |
 | Draw the PLC pages from a list of inputs and outputs | **PLC** |
 | Write the channel descriptions in Excel | **PLC**, Export to Excel |

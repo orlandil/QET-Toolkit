@@ -6,7 +6,7 @@
 
 ### 📖 [Full guide with screenshots](GUIDE.md)
 
-Local tools for [QElectroTech](https://qelectrotech.org) projects (`.qet`): PLC pages, terminal strips, bulk editing (also through Excel), BOM data, motors and loads, checks and fixes. It runs on Linux and Windows, on your own computer, without a connection. All it needs is Python 3.8 or later.
+Local tools for [QElectroTech](https://qelectrotech.org) projects (`.qet`): PLC pages, terminal strips, bulk editing (also through Excel), BOM data, motors and loads, checks and fixes. It runs on Linux and Windows, on your own computer. The internet is needed only to update QElectroTech from the start page. All it needs is Python 3.8 or later.
 
 The interface is in English and Italian. It follows the language of your computer, and you can change it at the top right of the page. The guide is available in both languages. The code identifiers and the headers of the data files are in Italian; the code comments are in English. The project was previously called ControllaQET.
 
@@ -57,6 +57,7 @@ Open the [latest release](https://github.com/orlandil/QET-Toolkit/releases/lates
 
 | Version | New features |
 |---|---|
+| **2.8.0** | Update QElectroTech from the start page: official version and beta, old versions, which one opens `.qet` files |
 | **2.7.2** | PLC pages: ET200SP module pins that supply sensors and loads, to be ticked if you use them |
 | **2.7.1** | PLC pages: if a module is already drawn on a page made by hand, the program asks whether to insert it anyway or skip it |
 | **2.7.0** | PLC pages: the wire enters the inputs from above, with positive and negative at the top; module supplies and channel commons kept apart, before the channels; inputs and outputs on different pages · Manage data: all the tables are edited like a spreadsheet, with error checking, previous versions and comparison with a CSV · Pages use the full width of the window · Windows: choosing the file works without tkinter too |

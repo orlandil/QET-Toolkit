@@ -1575,3 +1575,59 @@ Cartella dei tuoi dati:;Folder of your data:
 Tutto salvato.;All saved.
 Modifiche non salvate: le caselle cambiate sono colorate.;Unsaved changes: the changed cells are coloured.
 Questa tabella è stata salvata in un'altra pagina dopo le tue modifiche: controllale prima di salvare.;This table was saved in another page after your changes: check them before saving.
+Aggiorna QElectroTech;Update QElectroTech
+Serve internet;Needs internet
+Cerca e scarica le versioni nuove di QElectroTech;Finds and downloads the new versions of QElectroTech
+Per cercare le versioni nuove serve internet. I tuoi schemi restano su questo computer.;Looking for new versions needs the internet. Your diagrams stay on this computer.
+La beta cambia quasi ogni giorno: ha le funzioni nuove, ma può avere difetti. Aprici solo copie degli schemi.;The beta changes almost every day: it has the new features, but it may have defects. Open only copies of your diagrams with it.
+Su questo PC;On this PC
+Disponibile;Available
+Apre i file .qet;Opens .qet files
+Vecchie versioni;Old versions
+Restano nascoste sul disco dopo un aggiornamento. Se ne ripristini una, prende il posto di quella in uso, che viene cancellata.;They stay hidden on the disk after an update. If you restore one, it takes the place of the one in use, which is deleted.
+aggiornata;up to date
+da aggiornare;update available
+tolta da te;removed by you
+non installata;not installed
+Cerco...;Searching...
+Installa;Install
+Aggiorna;Update
+Provo le vecchie versioni...;Testing the old versions...
+Non ci sono vecchie versioni su questo PC.;There are no old versions on this PC.
+si può ripristinare;can be restored
+non si avvia;does not start
+Sì, elimina;Yes, delete
+Sì, ripristina;Yes, restore
+Ripristina;Restore
+Scarico: {1n}%;Downloading: {1}%
+Lavoro in corso...;Working...
+Fatto: la versione nuova è pronta.;Done: the new version is ready.
+Quella in uso adesso viene cancellata. Da internet si riscarica solo l'ultima uscita.;The one in use now is deleted. Only the latest release can be downloaded again.
+Viene cancellata dal disco.;It is deleted from the disk.
+Eliminata.;Deleted.
+Fatto: la vecchia versione è di nuovo in uso.;Done: the old version is in use again.
+Fatto: il doppio clic su un file .qet apre la versione scelta.;Done: a double click on a .qet file opens the chosen version.
+Versione di prova: usare copie degli schemi;Test version: use copies of your diagrams
+Non c'è abbastanza spazio libero sul disco.;There is not enough free space on the disk.
+GitHub non dà l'impronta del file: non posso controllarlo.;GitHub does not give the checksum of the file: it cannot be checked.
+Il file scaricato è incompleto o rovinato. Non ho cambiato niente: riprova.;The downloaded file is incomplete or damaged. Nothing was changed: try again.
+Su questo PC manca Flatpak: la versione ufficiale non si può aggiornare da qui.;Flatpak is missing on this PC: the official version cannot be updated from here.
+Flathub non risponde. Internet funziona?;Flathub does not answer. Is the internet working?
+La beta per Linux esiste solo per PC a 64 bit Intel o AMD.;The beta for Linux exists only for 64-bit Intel or AMD PCs.
+Oggi la beta per questo sistema non c'è: riprova più tardi.;Today there is no beta for this system: try again later.
+Nell'ultima uscita non trovo il pacchetto per Windows.;The latest release has no package for Windows.
+Su questo PC la scelta si fa dal sistema: tasto destro su un file .qet, Apri con.;On this PC the choice is made in the system: right click on a .qet file, Open with.
+Prima installa questa versione.;Install this version first.
+Il sistema non ha accettato la scelta.;The system did not accept the choice.
+Flatpak non è riuscito: {1};Flatpak failed: {1}
+La versione nuova non si avvia su questo PC. Ho lasciato quella di prima.;The new version does not start on this PC. The previous one was kept.
+Questa versione non si avvia su questo PC. Non ho cambiato niente.;This version does not start on this PC. Nothing was changed.
+Questo Windows non sa aprire i file .7z. Installa 7-Zip da https://www.7-zip.org e riprova.;This Windows cannot open .7z files. Install 7-Zip from https://www.7-zip.org and try again.
+Chiudi QElectroTech e riprova. Non ho cambiato niente.;Close QElectroTech and try again. Nothing was changed.
+Nel pacchetto non trovo il programma. Non ho cambiato niente.;The program is not in the package. Nothing was changed.
+Questa versione è incompleta. Non ho cambiato niente.;This version is incomplete. Nothing was changed.
+Questa vecchia versione non c'è più.;This old version is no longer there.
+C'è già un lavoro in corso: aspetta che finisca.;A job is already running: wait for it to finish.
+Nessuna risposta. Internet funziona?;No answer. Is the internet working?
+Versione;Version
+Stato;Status
