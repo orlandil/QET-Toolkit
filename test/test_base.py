@@ -2325,5 +2325,56 @@ class Prove(unittest.TestCase):
         self.assertEqual(sorted(p.name for p in d.glob("schema*")), ["schema.qet", "schema_controllo.bak"])
 
 
+class NienteEsceDalComputer(unittest.TestCase):
+    """Solo aggiornamenti.py usa internet, e solo verso GitHub. Se qualcuno aggiunge un altro collegamento, queste prove falliscono."""
+    RETE = {"urllib.request", "http.client", "socket", "ssl", "smtplib", "ftplib", "poplib", "imaplib", "telnetlib", "nntplib", "xmlrpc", "asyncio", "requests", "urllib3", "httpx", "aiohttp"}
+    FUORI = {"pacchetto_lavoro.py", "allinea_github.py"}        # attrezzi di chi sviluppa: non fanno parte del programma
+    INNOCUI = {"www.w3.org", "schemas.openxmlformats.org", "qelectrotech.org", "127.0.0.1:%d"}      # nomi di formati, non si aprono; e questo computer
+
+    def sorgenti(self):
+        return [f for f in sorted(BASE.glob("*.py")) if f.name not in self.FUORI]
+
+    def test_un_solo_programma_usa_la_rete(self):
+        for f in self.sorgenti():
+            usati = set()
+            for n in ast.walk(ast.parse(f.read_text(encoding="utf-8"))):
+                if isinstance(n, ast.Import):
+                    usati |= {a.name for a in n.names}
+                elif isinstance(n, ast.ImportFrom) and n.module:
+                    usati |= {n.module} | {n.module + "." + a.name for a in n.names}
+                elif isinstance(n, ast.Call) and getattr(n.func, "id", "") in ("eval", "exec", "__import__"):
+                    self.fail("%s riga %d: codice non controllabile" % (f.name, n.lineno))
+            self.assertEqual({u for u in usati if u in self.RETE or u.split(".")[0] in self.RETE}, {"urllib.request"} if f.name == "aggiornamenti.py" else set(), f.name)
+
+    def test_nessun_indirizzo_esterno(self):
+        for f in self.sorgenti():
+            trovati = set(re.findall(r"(?:https?|wss?|ftp)://([\w.%:-]+)", f.read_text(encoding="utf-8"))) - self.INNOCUI
+            self.assertEqual(trovati, {"api.github.com", "www.7-zip.org"} if f.name == "aggiornamenti.py" else set(), f.name)
+
+    def test_ogni_pagina_e_chiusa(self):
+        import aggiornamenti
+        import catalogo
+        import stile
+        for avvia in (aggiornamenti.avvia, catalogo.avvia, q.avvia_dati, lambda: nuovo_progetto.avvia(Path("."))):
+            with urllib.request.urlopen(avvia()[0], timeout=10) as r:
+                for k, v in stile.PROTEZIONE:
+                    self.assertEqual(r.headers[k], v)
+        self.assertEqual((BASE / "controlla_qet.py").read_text(encoding="utf-8").count("for k in stile.PROTEZIONE:"), 3)
+        c = q.Controllo(BASE / "esempi/nastro_di_prova.qet")
+        c.esegui()
+        self.assertIn(stile.PROTEZIONE_FILE, q.rapporto(c, "x"))
+        self.assertIn("connect-src 'none'", stile.PROTEZIONE_FILE)
+        self.assertNotIn(stile.PROTEZIONE_FILE, q.rapporto(c, "x", "g", {}))
+
+    def test_solo_github(self):
+        import aggiornamenti as a
+        for u in ("https://api.github.com/x", "https://github.com/x", "https://objects.githubusercontent.com/x"):
+            self.assertEqual(a.permesso(u), u)
+        for u in ("http://api.github.com/x", "https://esempio.it/x", "https://github.com.esempio.it/x", "https://github.com@esempio.it/x", "https://fintogithubusercontent.com/x", "file:///etc/hosts"):
+            for prova in (a.permesso, a.collega, lambda u: a._Rimando().redirect_request(urllib.request.Request("https://github.com/x"), None, 302, "", {}, u)):
+                with self.assertRaises(ValueError, msg=u):
+                    prova(u)
+
+
 if __name__ == "__main__":
     unittest.main()

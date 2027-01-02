@@ -6,7 +6,7 @@
 
 QET Toolkit lavora sugli schemi [QElectroTech](https://qelectrotech.org) (`.qet`). Disegna le pagine PLC e le morsettiere, cambia molti dati insieme, prepara la distinta e controlla lo schema prima della consegna.
 
-Si usa nel browser, ma tutto resta sul tuo computer: nessun file viene inviato. Internet serve solo se premi **Aggiorna QElectroTech**.
+Si usa nel browser, ma tutto resta sul tuo computer: nessun file viene inviato. Internet serve solo se premi **Aggiorna QElectroTech**. In quel caso chiede a GitHub e Flathub le versioni pubblicate: degli schemi e dei tuoi dati non parte niente.
 
 **Indice**
 

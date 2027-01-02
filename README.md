@@ -57,6 +57,7 @@ Open the [latest release](https://github.com/orlandil/QET-Toolkit/releases/lates
 
 | Version | New features |
 |---|---|
+| **2.8.2** | Safety: the browser blocks any background request from the pages to addresses outside your computer, and updates are accepted only from GitHub and Flathub |
 | **2.8.1** | Update QElectroTech: publication date of each version, and an **i** button with what changed |
 | **2.8.0** | Update QElectroTech from the start page: official version and beta, old versions, which one opens `.qet` files |
 | **2.7.2** | PLC pages: ET200SP module pins that supply sensors and loads, to be ticked if you use them |

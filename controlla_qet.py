@@ -3813,7 +3813,7 @@ def rapporto(c, nome, gettone=None, mors=None, copia=("", "", "")):
     """The whole HTML page. With gettone it is the interactive one (tabs, buttons, script), without it the static report saved next to the diagram."""
     h, conta = html.escape, collections.Counter(e[0] for e in c.esiti)
     tutto = "%d pagine, %d simboli, %d fili controllati." % (len(c.pagine), len(c.simboli), len(c.fili))
-    o = ["<!DOCTYPE html><html lang=it><meta charset=utf-8><meta name=viewport content='width=device-width'>" + lingua.script(bool(gettone)),
+    o = ["<!DOCTYPE html><html lang=it><meta charset=utf-8><meta name=viewport content='width=device-width'>" + ("" if gettone else stile.PROTEZIONE_FILE) + lingua.script(bool(gettone)),
          "<title>%s - %s</title>%s<style>%s</style>" % (h(nome), NOME, "<link rel=icon href='%s'>" % stile.icona() if stile.icona() else "", CSS),
          stile.testata(nome, copia[0] if gettone else tutto, copia[1], True), copia[2]]
     if not gettone:
@@ -4549,6 +4549,8 @@ def avvia_dati():
             self.send_header("Content-Type", tipo + "; charset=utf-8")
             self.send_header("Content-Length", str(len(corpo)))
             self.send_header("Cache-Control", "no-store")
+            for k in stile.PROTEZIONE:
+                self.send_header(*k)
             self.end_headers()
             self.wfile.write(corpo)
 
@@ -4626,6 +4628,8 @@ def avvio(standard=False):
             self.send_header("Content-Type", tipo + "; charset=utf-8")
             self.send_header("Content-Length", str(len(corpo)))
             self.send_header("Cache-Control", "no-store")
+            for k in stile.PROTEZIONE:
+                self.send_header(*k)
             self.end_headers()
             self.wfile.write(corpo)
 
@@ -4739,6 +4743,8 @@ def servi(c, f, mostra=webbrowser.open):
             self.send_header("Content-Type", tipo + "; charset=utf-8")
             self.send_header("Content-Length", str(len(corpo)))
             self.send_header("Cache-Control", "no-store")
+            for k in stile.PROTEZIONE:
+                self.send_header(*k)
             self.end_headers()
             self.wfile.write(corpo)
 
@@ -5011,7 +5017,7 @@ def installa():
     print(T("Fatto: cerca \"QET Toolkit\" tra le applicazioni. Se sposti la cartella, ripeti questo comando."))
 
 
-VERSIONE = "2.8.1"      # also the name of the release on GitHub
+VERSIONE = "2.8.2"      # also the name of the release on GitHub
 AIUTO_IT = """Controllo e correzione di uno schema QElectroTech (.qet). Linux e Windows.
 
 Uso:   python3 controlla_qet.py schema.qet

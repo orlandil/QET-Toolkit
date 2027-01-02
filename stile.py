@@ -14,6 +14,11 @@ import urllib.parse
 from pathlib import Path
 
 NOME = "QET Toolkit"
+# The browser itself refuses whatever is not on this page or on the program that serves it: no address outside this computer, not even by mistake.
+REGOLE = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src %s; form-action 'none'; base-uri 'none'"
+PROTEZIONE = (("Content-Security-Policy", REGOLE % "'self'" + "; frame-ancestors 'none'"), ("Referrer-Policy", "no-referrer"), ("X-Content-Type-Options", "nosniff"))
+# for the report saved as a file, which no program serves
+PROTEZIONE_FILE = '<meta http-equiv=Content-Security-Policy content="%s">' % REGOLE % "'none'"
 # drawings 24 x 24, lines only
 ICONE = {
     "ok": "M5 13l4 4L19 7",

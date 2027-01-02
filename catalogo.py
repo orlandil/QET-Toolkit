@@ -722,6 +722,8 @@ def avvia():
             self.send_header("Content-Type", tipo + "; charset=utf-8")
             self.send_header("Content-Length", str(len(corpo)))
             self.send_header("Cache-Control", "no-store")
+            for k in stile.PROTEZIONE:
+                self.send_header(*k)
             self.end_headers()
             self.wfile.write(corpo)
 

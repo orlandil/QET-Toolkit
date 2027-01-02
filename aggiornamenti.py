@@ -28,6 +28,7 @@ import sys
 import tempfile
 import threading
 import time
+import urllib.parse
 import urllib.request
 import webbrowser
 import zipfile
@@ -64,8 +65,23 @@ def esegui(*comando, **opzioni):
     return subprocess.run(comando, stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True, errors="replace", **opzioni)
 
 
+def permesso(indirizzo):
+    """Only GitHub, and only encrypted. Any other address is refused."""
+    u = urllib.parse.urlsplit(indirizzo)
+    if u.scheme != "https" or not (u.hostname in ("github.com", "api.github.com") or (u.hostname or "").endswith(".githubusercontent.com")):
+        raise ValueError("Indirizzo non previsto: non mi collego.")
+    return indirizzo
+
+
+class _Rimando(urllib.request.HTTPRedirectHandler):
+    """GitHub sends the downloads to another address of its own: that one is checked too."""
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return super().redirect_request(req, fp, code, msg, headers, permesso(newurl))
+
+
 def collega(indirizzo):
-    return urllib.request.urlopen(urllib.request.Request(indirizzo, headers={"User-Agent": "aggiorna-qet"}), timeout=30)
+    """The only function of the whole program that uses the internet. It asks for a public address and sends nothing of the user."""
+    return urllib.request.build_opener(_Rimando).open(urllib.request.Request(permesso(indirizzo), headers={"User-Agent": "aggiorna-qet"}), timeout=30)
 
 
 def numero(testo):
@@ -661,6 +677,8 @@ def avvia():
             self.send_header("Content-Type", tipo + "; charset=utf-8")
             self.send_header("Content-Length", str(len(corpo)))
             self.send_header("Cache-Control", "no-store")
+            for k in stile.PROTEZIONE:
+                self.send_header(*k)
             self.end_headers()
             self.wfile.write(corpo)
 
